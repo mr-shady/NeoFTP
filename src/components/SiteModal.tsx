@@ -841,31 +841,48 @@ export function SiteModal() {
               </div>
 
               <div>
-                <div className="mb-1.5 text-[12px] font-medium" style={{ color: 'var(--text-secondary)' }}>
-                  Avatar color
+                <div className="mb-1.5 flex items-center justify-between text-[12px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+                  <span>Avatar color</span>
+                  <span className="text-[11px] font-normal" style={{ color: 'var(--text-muted)' }}>
+                    {SITE_COLORS.find((c) => c.id === color)?.label || color}
+                  </span>
                 </div>
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="flex items-center gap-3">
                   <div
-                    className="mr-1 flex h-8 w-8 items-center justify-center rounded-lg text-[13px] font-bold text-white shadow-sm"
-                    style={{ backgroundColor: siteColorHex(color) }}
+                    className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl text-[18px] font-bold text-white shadow-sm"
+                    style={{
+                      backgroundColor: siteColorHex(color),
+                      border:
+                        color === 'black' || color === 'charcoal'
+                          ? '1px solid rgba(255,255,255,0.24)'
+                          : '1px solid rgba(255,255,255,0.1)',
+                    }}
                     title="Live avatar preview"
                   >
                     {((name || host || 'S').replace(/^[^a-zA-Z0-9\u0600-\u06FF]+/, '')[0] || 'S').toUpperCase()}
                   </div>
-                  {SITE_COLORS.map((c) => (
-                    <button
-                      key={c.id}
-                      type="button"
-                      title={c.label}
-                      onClick={() => setColor(c.id)}
-                      style={{ backgroundColor: c.hex }}
-                      className={`h-6 w-6 rounded-full cursor-pointer transition-transform ${
-                        color === c.id
-                          ? 'scale-110 ring-2 ring-offset-2 ring-[var(--accent)] ring-offset-[var(--bg-elevated)]'
-                          : 'opacity-70 hover:opacity-100 hover:scale-105'
-                      }`}
-                    />
-                  ))}
+                  <div className="grid flex-1 grid-cols-11 gap-1.5">
+                    {SITE_COLORS.map((c) => (
+                      <button
+                        key={c.id}
+                        type="button"
+                        title={c.label}
+                        onClick={() => setColor(c.id)}
+                        style={{
+                          backgroundColor: c.hex,
+                          border:
+                            c.id === 'black' || c.id === 'charcoal'
+                              ? '1px solid rgba(255,255,255,0.28)'
+                              : '1px solid rgba(0,0,0,0.12)',
+                        }}
+                        className={`h-6 w-full rounded-md cursor-pointer transition-transform ${
+                          color === c.id
+                            ? 'scale-105 ring-2 ring-offset-1 ring-[var(--accent)] ring-offset-[var(--bg-elevated)]'
+                            : 'opacity-85 hover:opacity-100 hover:scale-105'
+                        }`}
+                      />
+                    ))}
+                  </div>
                 </div>
               </div>
             </>

@@ -92,6 +92,14 @@ const EN = {
   dropSiteHere: 'Drop site here',
   moveFolderHere: 'Move folder here',
   dropBookmarkHere: 'Drop bookmark here',
+  connectionFailedTitle: 'Connection failed',
+  connectionFailedClose: 'Close',
+  connectionFailedRetry: 'Retry',
+  connectionFailedEdit: 'Edit site',
+  connectionFailedCopy: 'Copy error',
+  connectionFailedCopied: 'Copied',
+  disconnectTitle: 'Disconnect session?',
+  disconnectConfirm: 'Disconnect',
 } as const;
 
 export type I18nKey = keyof typeof EN;
@@ -188,6 +196,14 @@ const FA: Record<I18nKey, string> = {
   dropSiteHere: 'اینجا رها کنید',
   moveFolderHere: 'جابه‌جایی پوشه به اینجا',
   dropBookmarkHere: 'جابه‌جایی بوکمارک به اینجا',
+  connectionFailedTitle: 'اتصال برقرار نشد',
+  connectionFailedClose: 'بستن',
+  connectionFailedRetry: 'تلاش مجدد',
+  connectionFailedEdit: 'ویرایش سایت',
+  connectionFailedCopy: 'کپی خطا',
+  connectionFailedCopied: 'کپی شد',
+  disconnectTitle: 'قطع اتصال از سرور؟',
+  disconnectConfirm: 'قطع اتصال',
 };
 
 export function tr(lang: AppLang, key: I18nKey): string {

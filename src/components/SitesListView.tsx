@@ -333,16 +333,67 @@ export function SitesListView({
   const activeFormatMeta =
     IMPORT_FORMATS.find((f) => f.id === importFormat) || IMPORT_FORMATS[0];
 
-  const renderPlaceholder = (label: string) => (
+  // Update drop target only when it actually changes to prevent dragover re-render churn
+  const updateDropTarget = (
+    next:
+      | { kind: 'group'; groupName: string; edge: 'before' | 'into' | 'after' }
+      | { kind: 'site'; siteId: string; groupName: string; edge: 'before' | 'after' }
+      | null
+  ) => {
+    setDropTarget((prev) => {
+      if (prev === next) return prev;
+      if (!prev || !next || prev.kind !== next.kind) return next;
+      if (
+        prev.kind === 'group' &&
+        next.kind === 'group' &&
+        prev.groupName === next.groupName &&
+        prev.edge === next.edge
+      ) {
+        return prev;
+      }
+      if (
+        prev.kind === 'site' &&
+        next.kind === 'site' &&
+        prev.siteId === next.siteId &&
+        prev.groupName === next.groupName &&
+        prev.edge === next.edge
+      ) {
+        return prev;
+      }
+      return next;
+    });
+  };
+
+  // Zero-layout-shift drop indicator overlay — never shifts rows under the cursor (prevents DnD flicker)
+  const renderDropLine = (edge: 'before' | 'after', label: string) => (
     <div
-      className="my-1 flex h-8 items-center justify-center rounded-lg border-2 border-dashed text-[11px] font-semibold"
-      style={{
-        borderColor: 'var(--accent)',
-        backgroundColor: 'var(--accent-soft)',
-        color: 'var(--accent)',
-      }}
+      className={`pointer-events-none absolute inset-x-0 z-20 flex items-center ${
+        edge === 'before' ? '-top-[5px]' : '-bottom-[5px]'
+      }`}
     >
-      {label}
+      <span
+        className="h-2.5 w-2.5 shrink-0 rounded-full shadow-xs"
+        style={{
+          backgroundColor: 'var(--accent)',
+          boxShadow: '0 0 0 2px var(--bg-chrome)',
+        }}
+      />
+      <div
+        className="h-[2.5px] flex-1 rounded-full"
+        style={{
+          backgroundColor: 'var(--accent)',
+          boxShadow: '0 0 8px var(--accent)',
+        }}
+      />
+      <span
+        className="shrink-0 rounded-full px-1.5 py-0.5 text-[9.5px] font-semibold leading-none shadow-sm"
+        style={{
+          backgroundColor: 'var(--accent)',
+          color: 'var(--accent-fg)',
+        }}
+      >
+        {label}
+      </span>
     </div>
   );
 
@@ -484,9 +535,14 @@ export function SitesListView({
       {/* Draggable Folder Tree + Single-Line Avatar Site Rows */}
       <div
         className="flex-1 overflow-y-auto px-2 pb-2"
+        onDragLeave={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+            updateDropTarget(null);
+          }
+        }}
         onDragEnd={() => {
           setDragging(null);
-          setDropTarget(null);
+          updateDropTarget(null);
         }}
       >
         {grouped.length === 0 ? (
@@ -541,9 +597,10 @@ export function SitesListView({
                 dropTarget.edge === 'into';
 
               return (
-                <div key={groupName}>
+                <div key={groupName} className="relative">
                   {isGroupDropBefore &&
-                    renderPlaceholder(
+                    renderDropLine(
+                      'before',
                       dragging?.kind === 'group'
                         ? `${tr(lang, 'moveFolderHere')}: ${dragging.groupName}`
                         : tr(lang, 'moveFolderHere')
@@ -560,33 +617,30 @@ export function SitesListView({
                     }}
                     onDragOver={(e) => {
                       if (!dragging) return;
+                      if (dragging.kind === 'group' && dragging.groupName === groupName) return;
                       e.preventDefault();
+                      e.dataTransfer.dropEffect = 'move';
                       if (dragging.kind === 'site') {
-                        setDropTarget({ kind: 'group', groupName, edge: 'into' });
-                      } else if (dragging.kind === 'group' && dragging.groupName !== groupName) {
+                        updateDropTarget({ kind: 'group', groupName, edge: 'into' });
+                      } else if (dragging.kind === 'group') {
                         const rect = e.currentTarget.getBoundingClientRect();
                         const edge = e.clientY - rect.top < rect.height / 2 ? 'before' : 'after';
-                        setDropTarget({ kind: 'group', groupName, edge });
-                      }
-                    }}
-                    onDragLeave={(e) => {
-                      if (!e.currentTarget.contains(e.relatedTarget as Node)) {
-                        if (dropTarget?.kind === 'group' && dropTarget.groupName === groupName) {
-                          setDropTarget(null);
-                        }
+                        updateDropTarget({ kind: 'group', groupName, edge });
                       }
                     }}
                     onDrop={(e) => {
                       e.preventDefault();
+                      e.stopPropagation();
                       if (!dragging) return;
                       const d = dragging;
-                      const dt = dropTarget;
+                      const rect = e.currentTarget.getBoundingClientRect();
+                      const edge = e.clientY - rect.top < rect.height / 2 ? 'before' : 'after';
                       setDragging(null);
-                      setDropTarget(null);
+                      updateDropTarget(null);
                       if (d.kind === 'site') {
                         void commitSiteDrop(d.siteId, groupName, undefined, 'into');
-                      } else if (d.kind === 'group' && dt?.kind === 'group' && dt.edge !== 'into') {
-                        void commitGroupDrop(d.groupName, groupName, dt.edge);
+                      } else if (d.kind === 'group' && d.groupName !== groupName) {
+                        void commitGroupDrop(d.groupName, groupName, edge);
                       }
                     }}
                     onClick={() =>
@@ -597,6 +651,7 @@ export function SitesListView({
                     style={{
                       backgroundColor: isGroupDropInto ? 'var(--accent-soft)' : 'var(--bg-hover)',
                       borderColor: isGroupDropInto ? 'var(--accent)' : 'transparent',
+                      borderStyle: isGroupDropInto ? 'dashed' : 'solid',
                       opacity:
                         dragging?.kind === 'group' && dragging.groupName === groupName ? 0.4 : 1,
                     }}
@@ -610,6 +665,17 @@ export function SitesListView({
                     <span className="min-w-0 flex-1 truncate text-[12px] font-semibold">
                       {groupName}
                     </span>
+                    {isGroupDropInto && dragging?.kind === 'site' && (
+                      <span
+                        className="shrink-0 rounded-full px-1.5 py-0.5 text-[9.5px] font-semibold"
+                        style={{
+                          backgroundColor: 'var(--accent)',
+                          color: 'var(--accent-fg)',
+                        }}
+                      >
+                        {tr(lang, 'dropSiteHere')}
+                      </span>
+                    )}
                     {connectedInGroup > 0 && (
                       <span
                         className="rounded-full px-1.5 py-0.5 font-mono text-[9.5px] font-semibold tabular-nums"
@@ -632,13 +698,9 @@ export function SitesListView({
                     </span>
                   </button>
 
-                  {isGroupDropInto &&
-                    dragging?.kind === 'site' &&
-                    renderPlaceholder(`${tr(lang, 'dropSiteHere')} → ${groupName}`)}
-
                   {/* Ultra-Compact Single-Line Draggable Site Rows with Initial Avatars */}
                   {!isCollapsed && (
-                    <div className="mt-1 space-y-0.5 pl-1">
+                    <div className="mt-1 space-y-1 pl-1">
                       {groupSites.map((site) => {
                         const isConnected = sessions.some((sess) => sess.siteId === site.id);
                         const isConnecting = connectingSiteId === site.id;
@@ -651,16 +713,18 @@ export function SitesListView({
                           dropTarget.siteId === site.id &&
                           dropTarget.edge === 'after';
                         const avatarBg = siteColorHex(site.color);
+                        const isDarkAvatar = site.color === 'black' || site.color === 'charcoal';
                         const tooltip = `${site.name}\n${site.protocol.toUpperCase()} · ${
                           site.username ? `${site.username}@` : ''
                         }${site.host}:${site.port}\nDouble-click to connect · Drag to reorder · Right-click for options`;
 
                         return (
-                          <div key={site.id}>
+                          <div key={site.id} className="relative">
                             {isDropBefore &&
-                              renderPlaceholder(
+                              renderDropLine(
+                                'before',
                                 dragging?.kind === 'site'
-                                  ? `${tr(lang, 'dropSiteHere')}: ${dragging.label}`
+                                  ? `${tr(lang, 'dropSiteHere')}`
                                   : tr(lang, 'dropSiteHere')
                               )}
 
@@ -678,31 +742,35 @@ export function SitesListView({
                                 e.dataTransfer.setData('text/plain', `site:${site.id}`);
                               }}
                               onDragOver={(e) => {
-                                if (dragging?.kind !== 'site' || dragging.siteId === site.id) return;
-                                e.preventDefault();
-                                e.stopPropagation();
-                                const rect = e.currentTarget.getBoundingClientRect();
-                                const edge = e.clientY - rect.top < rect.height / 2 ? 'before' : 'after';
-                                setDropTarget({ kind: 'site', siteId: site.id, groupName, edge });
-                              }}
-                              onDragLeave={(e) => {
-                                if (!e.currentTarget.contains(e.relatedTarget as Node)) {
-                                  if (dropTarget?.kind === 'site' && dropTarget.siteId === site.id) {
-                                    setDropTarget(null);
-                                  }
+                                if (!dragging) return;
+                                if (dragging.kind === 'site') {
+                                  if (dragging.siteId === site.id) return;
+                                  e.preventDefault();
+                                  e.stopPropagation();
+                                  e.dataTransfer.dropEffect = 'move';
+                                  const rect = e.currentTarget.getBoundingClientRect();
+                                  const edge = e.clientY - rect.top < rect.height / 2 ? 'before' : 'after';
+                                  updateDropTarget({ kind: 'site', siteId: site.id, groupName, edge });
+                                } else if (dragging.kind === 'group' && dragging.groupName !== groupName) {
+                                  e.preventDefault();
+                                  e.stopPropagation();
+                                  e.dataTransfer.dropEffect = 'move';
+                                  updateDropTarget({ kind: 'group', groupName, edge: 'after' });
                                 }
                               }}
                               onDrop={(e) => {
-                                if (dragging?.kind !== 'site') return;
+                                if (!dragging) return;
                                 e.preventDefault();
                                 e.stopPropagation();
+                                const d = dragging;
                                 const rect = e.currentTarget.getBoundingClientRect();
                                 const edge = e.clientY - rect.top < rect.height / 2 ? 'before' : 'after';
-                                const dragId = dragging.siteId;
                                 setDragging(null);
-                                setDropTarget(null);
-                                if (dragId !== site.id) {
-                                  void commitSiteDrop(dragId, groupName, site.id, edge);
+                                updateDropTarget(null);
+                                if (d.kind === 'site' && d.siteId !== site.id) {
+                                  void commitSiteDrop(d.siteId, groupName, site.id, edge);
+                                } else if (d.kind === 'group' && d.groupName !== groupName) {
+                                  void commitGroupDrop(d.groupName, groupName, 'after');
                                 }
                               }}
                               onDoubleClick={() => void connectToSite(site.id)}
@@ -737,6 +805,9 @@ export function SitesListView({
                                   className="flex h-[22px] w-[22px] items-center justify-center rounded-md text-[11px] font-bold text-white shadow-xs"
                                   style={{
                                     backgroundColor: avatarBg,
+                                    border: isDarkAvatar
+                                      ? '1px solid rgba(255,255,255,0.24)'
+                                      : undefined,
                                     boxShadow: isConnected
                                       ? '0 0 0 2px var(--success)'
                                       : undefined,
@@ -823,9 +894,10 @@ export function SitesListView({
                             </div>
 
                             {isDropAfter &&
-                              renderPlaceholder(
+                              renderDropLine(
+                                'after',
                                 dragging?.kind === 'site'
-                                  ? `${tr(lang, 'dropSiteHere')}: ${dragging.label}`
+                                  ? `${tr(lang, 'dropSiteHere')}`
                                   : tr(lang, 'dropSiteHere')
                               )}
                           </div>
@@ -835,7 +907,8 @@ export function SitesListView({
                   )}
 
                   {isGroupDropAfter &&
-                    renderPlaceholder(
+                    renderDropLine(
+                      'after',
                       dragging?.kind === 'group'
                         ? `${tr(lang, 'moveFolderHere')}: ${dragging.groupName}`
                         : tr(lang, 'moveFolderHere')

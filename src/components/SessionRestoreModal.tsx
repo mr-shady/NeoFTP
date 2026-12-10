@@ -115,7 +115,13 @@ export function SessionRestoreModal() {
                 </div>
                 <div
                   className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[12px] font-bold text-white"
-                  style={{ backgroundColor: siteColorHex(snap.color) }}
+                  style={{
+                    backgroundColor: siteColorHex(snap.color),
+                    border:
+                      snap.color === 'black' || snap.color === 'charcoal'
+                        ? '1px solid rgba(255,255,255,0.24)'
+                        : undefined,
+                  }}
                 >
                   {initial}
                 </div>

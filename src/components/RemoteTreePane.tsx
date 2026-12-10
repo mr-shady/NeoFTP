@@ -20,7 +20,11 @@ interface TreeNode {
   path: string;
 }
 
-export function RemoteTreePane() {
+export function RemoteTreePane({
+  showHiddenFolders,
+}: {
+  showHiddenFolders?: boolean;
+}) {
   const {
     sessions,
     activeSessionId,
@@ -44,7 +48,8 @@ export function RemoteTreePane() {
   const treeRef = useRef<HTMLDivElement>(null);
 
   const activeSession = sessions.find((s) => s.id === activeSessionId) || null;
-  const showHiddenFolders = settings.showHiddenFoldersByDefault !== false;
+  const effectiveShowHiddenFolders =
+    showHiddenFolders ?? settings.showHiddenFoldersByDefault !== false;
 
   useEffect(() => {
     if (!ctx) return;
@@ -155,7 +160,7 @@ export function RemoteTreePane() {
     const isActive = remoteCwd === node.path;
     const rawKids = childrenMap[node.path];
     const kids = rawKids
-      ? rawKids.filter((k) => showHiddenFolders || !k.name.startsWith('.'))
+      ? rawKids.filter((k) => effectiveShowHiddenFolders || !k.name.startsWith('.'))
       : undefined;
 
     return (

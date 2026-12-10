@@ -10,18 +10,28 @@ export type Protocol =
   | 's3';
 export type AuthType = 'password' | 'key' | 'agent' | 'anonymous';
 export type SiteColor =
+  | 'black'
+  | 'charcoal'
   | 'neutral'
-  | 'blue'
-  | 'indigo'
-  | 'violet'
-  | 'purple'
-  | 'pink'
+  | 'red'
   | 'rose'
-  | 'orange'
-  | 'amber'
-  | 'emerald'
+  | 'pink'
+  | 'fuchsia'
+  | 'purple'
+  | 'violet'
+  | 'indigo'
+  | 'navy'
+  | 'blue'
+  | 'sky'
+  | 'cyan'
   | 'teal'
-  | 'cyan';
+  | 'emerald'
+  | 'green'
+  | 'lime'
+  | 'yellow'
+  | 'amber'
+  | 'orange'
+  | 'brown';
 export type AppLang = 'en' | 'fa';
 export type AiMode = 'disabled' | 'readonly' | 'readwrite';
 export type ProxyType = 'none' | 'global' | 'socks5' | 'socks4' | 'http';

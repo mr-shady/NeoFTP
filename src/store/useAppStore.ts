@@ -136,19 +136,90 @@ export interface SavedSessionSnapshot {
   color: SiteColor;
 }
 
+export interface ConnectionErrorInfo {
+  siteId?: string;
+  siteName: string;
+  protocol: Protocol;
+  host: string;
+  port: number;
+  username?: string;
+  message: string;
+  hint?: string;
+  retry?: () => Promise<void>;
+}
+
+function explainConnectionError(rawMessage: string, lang: AppLang): string | undefined {
+  const m = rawMessage.toLowerCase();
+  if (m.includes('econnrefused')) {
+    return lang === 'fa'
+      ? 'سرور اتصال را روی این پورت رد کرد؛ شماره پورت، پروتکل و فایروال سرور را بررسی کنید.'
+      : 'The server refused the connection on this port — verify the protocol, port, and firewall.';
+  }
+  if (m.includes('etimedout') || m.includes('timed out') || m.includes('timeout')) {
+    return lang === 'fa'
+      ? 'زمان اتصال به پایان رسید؛ آدرس هاست، اتصال اینترنت، فایروال یا تنظیمات پروکسی را بررسی کنید.'
+      : 'Connection timed out — check the host address, firewall, VPN, or proxy settings.';
+  }
+  if (m.includes('enotfound') || m.includes('eai_again') || m.includes('getaddrinfo')) {
+    return lang === 'fa'
+      ? 'دامنه یا آدرس سرور پیدا نشد؛ املای هاست و وضعیت DNS/اینترنت را بررسی کنید.'
+      : 'Hostname could not be resolved — check for typos in the host or your DNS/network connection.';
+  }
+  if (
+    m.includes('530') ||
+    m.includes('authentication') ||
+    m.includes('login incorrect') ||
+    m.includes('invalid password') ||
+    m.includes('access denied') ||
+    m.includes('permission denied')
+  ) {
+    return lang === 'fa'
+      ? 'نام کاربری، رمز عبور یا کلید SSH توسط سرور رد شد؛ مشخصات ورود را در ویرایش سایت بررسی کنید.'
+      : 'Authentication rejected — verify your username, password, or SSH private key in Edit Site.';
+  }
+  if (
+    m.includes('certificate') ||
+    m.includes('self signed') ||
+    m.includes('self-signed') ||
+    m.includes('tls') ||
+    m.includes('ssl') ||
+    m.includes('wrong version number')
+  ) {
+    return lang === 'fa'
+      ? 'خطای گواهی TLS/SSL؛ نوع FTPS (Explicit/Implicit) را چک کنید یا گزینه Verify TLS را در تنظیمات سایت بررسی کنید.'
+      : 'TLS/SSL error — try switching Explicit/Implicit FTPS or unchecking Verify TLS certificate in Edit Site -> Advanced.';
+  }
+  if (m.includes('econnreset') || m.includes('socket closed') || m.includes('connection closed')) {
+    return lang === 'fa'
+      ? 'سرور اتصال را به‌طور ناگهانی بست؛ حالت Passive (برای FTP) یا تطابق پروتکل را بررسی کنید.'
+      : 'The server closed the connection unexpectedly — check Passive mode (FTP) or protocol mismatch.';
+  }
+  return undefined;
+}
+
 export const SITE_COLORS: Array<{ id: SiteColor; hex: string; label: string }> = [
+  { id: 'black', hex: '#090a0d', label: 'Black' },
+  { id: 'charcoal', hex: '#27272a', label: 'Charcoal' },
   { id: 'neutral', hex: '#64748b', label: 'Slate' },
-  { id: 'blue', hex: '#3b82f6', label: 'Blue' },
-  { id: 'indigo', hex: '#6366f1', label: 'Indigo' },
-  { id: 'violet', hex: '#8b5cf6', label: 'Violet' },
-  { id: 'purple', hex: '#a855f7', label: 'Purple' },
-  { id: 'pink', hex: '#ec4899', label: 'Pink' },
+  { id: 'red', hex: '#dc2626', label: 'Red' },
   { id: 'rose', hex: '#f43f5e', label: 'Rose' },
-  { id: 'orange', hex: '#f97316', label: 'Orange' },
-  { id: 'amber', hex: '#f59e0b', label: 'Amber' },
-  { id: 'emerald', hex: '#10b981', label: 'Emerald' },
-  { id: 'teal', hex: '#14b8a6', label: 'Teal' },
-  { id: 'cyan', hex: '#06b6d4', label: 'Cyan' },
+  { id: 'pink', hex: '#ec4899', label: 'Pink' },
+  { id: 'fuchsia', hex: '#d946ef', label: 'Fuchsia' },
+  { id: 'purple', hex: '#9333ea', label: 'Purple' },
+  { id: 'violet', hex: '#7c3aed', label: 'Violet' },
+  { id: 'indigo', hex: '#4f46e5', label: 'Indigo' },
+  { id: 'navy', hex: '#1e3a8a', label: 'Navy' },
+  { id: 'blue', hex: '#2563eb', label: 'Blue' },
+  { id: 'sky', hex: '#0284c7', label: 'Sky' },
+  { id: 'cyan', hex: '#0891b2', label: 'Cyan' },
+  { id: 'teal', hex: '#0d9488', label: 'Teal' },
+  { id: 'emerald', hex: '#059669', label: 'Emerald' },
+  { id: 'green', hex: '#16a34a', label: 'Green' },
+  { id: 'lime', hex: '#65a30d', label: 'Lime' },
+  { id: 'yellow', hex: '#ca8a04', label: 'Yellow' },
+  { id: 'amber', hex: '#d97706', label: 'Amber' },
+  { id: 'orange', hex: '#ea580c', label: 'Orange' },
+  { id: 'brown', hex: '#92400e', label: 'Brown' },
 ];
 
 export function siteColorHex(color?: SiteColor): string {
@@ -421,6 +492,7 @@ interface AppStore {
   checkingUpdate: boolean;
   chmodTarget: { sessionId: string; entry: FileEntry } | null;
   hostKeyPrompt: PendingHostKeyRetry | null;
+  connectionError: ConnectionErrorInfo | null;
   dialog: DialogRequest | null;
   batchRenameTarget: {
     scope: 'local' | 'remote';
@@ -497,8 +569,9 @@ interface AppStore {
     acceptHostKey?: boolean
   ) => Promise<void>;
   selectSession: (sessionId: string) => Promise<void>;
-  disconnectSession: (sessionId: string) => Promise<void>;
-  disconnectSite: (siteId: string) => Promise<void>;
+  disconnectSession: (sessionId: string, opts?: { skipConfirm?: boolean }) => Promise<void>;
+  disconnectSite: (siteId: string, opts?: { skipConfirm?: boolean }) => Promise<void>;
+  dismissConnectionError: () => void;
 
   // Navigation
   loadLocal: (dirPath?: string, opts?: { recordHistory?: boolean }) => Promise<void>;
@@ -634,6 +707,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
   checkingUpdate: false,
   chmodTarget: null,
   hostKeyPrompt: null,
+  connectionError: null,
   dialog: null,
   batchRenameTarget: null,
   toasts: [],
@@ -1107,10 +1181,21 @@ export const useAppStore = create<AppStore>((set, get) => ({
         });
         return;
       }
-      get().toast(
-        'error',
-        err instanceof Error ? err.message : 'Connection failed'
-      );
+      const site = get().sites.find((s) => s.id === siteId);
+      const rawMessage = err instanceof Error ? err.message : 'Connection failed';
+      set({
+        connectionError: {
+          siteId,
+          siteName: site?.name || site?.host || 'Remote server',
+          protocol: site?.protocol || 'sftp',
+          host: site?.host || '',
+          port: site?.port || 22,
+          username: site?.username,
+          message: rawMessage,
+          hint: explainConnectionError(rawMessage, get().lang),
+          retry: () => get().connectToSite(siteId, opts),
+        },
+      });
     }
   },
 
@@ -1145,10 +1230,19 @@ export const useAppStore = create<AppStore>((set, get) => ({
         });
         return;
       }
-      get().toast(
-        'error',
-        err instanceof Error ? err.message : 'Quick connect failed'
-      );
+      const rawMessage = err instanceof Error ? err.message : 'Quick connect failed';
+      set({
+        connectionError: {
+          siteName: payload.host,
+          protocol: payload.protocol,
+          host: payload.host,
+          port: payload.port || 22,
+          username: payload.username,
+          message: rawMessage,
+          hint: explainConnectionError(rawMessage, get().lang),
+          retry: () => get().quickConnect(payload, acceptHostKey),
+        },
+      });
     }
   },
 
@@ -1191,7 +1285,25 @@ export const useAppStore = create<AppStore>((set, get) => ({
     }
   },
 
-  disconnectSession: async (sessionId) => {
+  dismissConnectionError: () => set({ connectionError: null }),
+
+  disconnectSession: async (sessionId, opts) => {
+    const sess = get().sessions.find((s) => s.id === sessionId);
+    if (!sess) return;
+    if (!opts?.skipConfirm) {
+      const lang = get().lang;
+      const ok = await get().confirmDialog({
+        title: lang === 'fa' ? 'قطع اتصال از سرور؟' : 'Disconnect session?',
+        message:
+          lang === 'fa'
+            ? `آیا می‌خواهید اتصال به «${sess.name}» را ببندید؟`
+            : `Close the active connection to "${sess.name}"?`,
+        detail: `${sess.protocol.toUpperCase()} · ${sess.username ? `${sess.username}@` : ''}${sess.host}:${sess.port}`,
+        confirmLabel: lang === 'fa' ? 'قطع اتصال' : 'Disconnect',
+        danger: true,
+      });
+      if (!ok) return;
+    }
     try {
       await api.disconnectSession(sessionId);
       const remaining = get().sessions.filter((s) => s.id !== sessionId);
@@ -1215,10 +1327,30 @@ export const useAppStore = create<AppStore>((set, get) => ({
     }
   },
 
-  disconnectSite: async (siteId) => {
+  disconnectSite: async (siteId, opts) => {
     const matching = get().sessions.filter((s) => s.siteId === siteId);
+    if (matching.length === 0) return;
+    if (!opts?.skipConfirm) {
+      const lang = get().lang;
+      const first = matching[0];
+      const ok = await get().confirmDialog({
+        title: lang === 'fa' ? 'قطع اتصال از سرور؟' : 'Disconnect session?',
+        message:
+          lang === 'fa'
+            ? matching.length > 1
+              ? `آیا می‌خواهید هر ${matching.length} اتصال باز به «${first.name}» را ببندید؟`
+              : `آیا می‌خواهید اتصال به «${first.name}» را ببندید؟`
+            : matching.length > 1
+              ? `Close all ${matching.length} active connections to "${first.name}"?`
+              : `Close the active connection to "${first.name}"?`,
+        detail: `${first.protocol.toUpperCase()} · ${first.username ? `${first.username}@` : ''}${first.host}:${first.port}`,
+        confirmLabel: lang === 'fa' ? 'قطع اتصال' : 'Disconnect',
+        danger: true,
+      });
+      if (!ok) return;
+    }
     for (const s of matching) {
-      await get().disconnectSession(s.id);
+      await get().disconnectSession(s.id, { skipConfirm: true });
     }
   },
 

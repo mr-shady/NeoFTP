@@ -14,6 +14,7 @@ import { CommandPalette } from './components/CommandPalette.js';
 import { ActionDialogModal } from './components/ActionDialogModal.js';
 import { SessionRestoreModal } from './components/SessionRestoreModal.js';
 import { AboutModal } from './components/AboutModal.js';
+import { ConnectionErrorModal } from './components/ConnectionErrorModal.js';
 
 export function App() {
   const { init, toasts, dismissToast } = useAppStore();
@@ -39,6 +40,7 @@ export function App() {
       <ActionDialogModal />
       <SessionRestoreModal />
       <AboutModal />
+      <ConnectionErrorModal />
 
       {/* Non-intrusive Toast Stack */}
       {toasts.length > 0 && (

@@ -1714,7 +1714,9 @@ export function FilePane({ scope }: FilePaneProps) {
 
       {/* Split Content: Optional Remote Host Directory Tree + Main File Area */}
       <div className="relative flex min-h-0 flex-1 overflow-hidden">
-        {!isLocal && remoteTreeOpen && <RemoteTreePane />}
+        {!isLocal && remoteTreeOpen && (
+          <RemoteTreePane showHiddenFolders={showHiddenFolders} />
+        )}
 
         <div className="@container relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
           {/* Unmistakable Floating Loading Pill Overlay */}
@@ -2546,53 +2548,6 @@ export function FilePane({ scope }: FilePaneProps) {
                   {showHiddenFolders ? tr(lang, 'hideHiddenFolders') : tr(lang, 'showHiddenFolders')}
                 </span>
               </button>
-
-              <div className="my-1 border-t" style={{ borderColor: 'var(--border-subtle)' }} />
-              <div className="px-2.5 py-1 text-[10.5px] font-semibold uppercase tracking-wide" style={{ color: 'var(--text-muted)' }}>
-                Sort by
-              </div>
-              <div className="grid grid-cols-2 gap-1 px-1 pb-1">
-                {SORT_FIELDS.map((sf) => (
-                  <button
-                    key={sf.id}
-                    type="button"
-                    onClick={() => {
-                      toggleSort(sf.id);
-                      setCtxMenu(null);
-                    }}
-                    className="flex items-center justify-between rounded-md px-2 py-1 text-[11.5px] hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
-                    style={{
-                      backgroundColor: sortKey === sf.id ? 'var(--accent-soft)' : 'transparent',
-                      color: sortKey === sf.id ? 'var(--accent)' : 'var(--text-primary)',
-                    }}
-                  >
-                    <span>{sf.label.split(' ')[0]}</span>
-                    {sortKey === sf.id && (sortAsc ? <ArrowUp size={10} /> : <ArrowDown size={10} />)}
-                  </button>
-                ))}
-              </div>
-
-              <div className="my-1 border-t" style={{ borderColor: 'var(--border-subtle)' }} />
-              {VIEW_MODES.map((vm) => {
-                const Icon = vm.icon;
-                return (
-                  <button
-                    key={vm.id}
-                    type="button"
-                    onClick={() => {
-                      setViewMode(scope, vm.id);
-                      setCtxMenu(null);
-                    }}
-                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
-                    style={{
-                      color: vm.id === viewMode ? 'var(--accent)' : 'var(--text-primary)',
-                    }}
-                  >
-                    <Icon size={14} />
-                    <span>{vm.label}</span>
-                  </button>
-                );
-              })}
             </>
           )}
         </div>
