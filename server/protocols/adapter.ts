@@ -17,13 +17,24 @@ export class HostKeyVerificationError extends Error {
   }
 }
 
+export interface InteractiveShell {
+  write(data: string): void;
+  resize(cols: number, rows: number): void;
+  close(): void;
+  onData(cb: (chunk: string) => void): void;
+  onClose(cb: () => void): void;
+}
+
 export interface RemoteAdapter {
   readonly protocol: string;
   readonly supportsExec: boolean;
+  readonly supportsTerminal?: boolean;
+  readonly filesAvailable?: boolean;
   serverBanner?: string;
   connect(): Promise<string>;
   disconnect(): Promise<void>;
   isConnected(): boolean;
+  openShell?(cols: number, rows: number): Promise<InteractiveShell>;
   pwd(): Promise<string>;
   list(remotePath: string): Promise<FileEntry[]>;
   stat(remotePath: string): Promise<FileEntry>;

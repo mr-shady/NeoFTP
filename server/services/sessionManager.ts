@@ -6,6 +6,7 @@ import {
   SessionSummary,
   SiteRecord,
   defaultPortForProtocol,
+  isSshProtocol,
 } from '../types.js';
 import { EncryptedVault } from '../security/vault.js';
 import { KnownHostsStore } from '../security/knownHosts.js';
@@ -16,6 +17,8 @@ import {
 } from '../protocols/adapter.js';
 import { SftpAdapter } from '../protocols/sftpAdapter.js';
 import { FtpAdapter } from '../protocols/ftpAdapter.js';
+import { WebDavAdapter } from '../protocols/webdavAdapter.js';
+import { S3Adapter } from '../protocols/s3Adapter.js';
 import { resolveEffectiveProxy } from '../protocols/proxySocket.js';
 
 export interface ActiveSession {
@@ -75,8 +78,14 @@ export class SessionManager extends EventEmitter {
     const onLog = (level: 'info' | 'warn' | 'error', msg: string) =>
       this.log(level, site.name || site.host, msg);
     const proxy = resolveEffectiveProxy(site.proxy, this.vault.getSettings().defaultProxy);
-    if (site.protocol === 'sftp') {
+    if (isSshProtocol(site.protocol)) {
       return new SftpAdapter(site, this.knownHosts, onLog, acceptHostKey, proxy);
+    }
+    if (site.protocol === 'webdav' || site.protocol === 'webdavs') {
+      return new WebDavAdapter(site, onLog, proxy);
+    }
+    if (site.protocol === 's3') {
+      return new S3Adapter(site, onLog, proxy);
     }
     return new FtpAdapter(site, onLog, proxy);
   }
@@ -100,6 +109,8 @@ export class SessionManager extends EventEmitter {
       defaultLocalDir: s.site.defaultLocalDir,
       defaultViewMode: s.site.defaultViewMode,
       supportsExec: s.adapter.supportsExec,
+      supportsTerminal: Boolean(s.adapter.supportsTerminal),
+      filesAvailable: s.adapter.filesAvailable !== false,
       proxyType: proxy ? proxy.type : 'none',
     };
   }
@@ -143,12 +154,16 @@ export class SessionManager extends EventEmitter {
       host: string;
       port?: number;
       username?: string;
-      authType?: 'password' | 'key' | 'anonymous';
+      authType?: 'password' | 'key' | 'agent' | 'anonymous';
       password?: string;
       privateKeyPath?: string;
       privateKeyContent?: string;
       passphrase?: string;
       defaultRemoteDir?: string;
+      s3Region?: string;
+      s3Bucket?: string;
+      s3ForcePathStyle?: boolean;
+      webdavBasePath?: string;
       verifyTls?: boolean;
       passive?: boolean;
       aiAllowed?: boolean;
@@ -170,6 +185,10 @@ export class SessionManager extends EventEmitter {
       privateKeyContent: input.privateKeyContent,
       passphrase: input.passphrase,
       defaultRemoteDir: input.defaultRemoteDir,
+      s3Region: input.s3Region,
+      s3Bucket: input.s3Bucket,
+      s3ForcePathStyle: input.s3ForcePathStyle,
+      webdavBasePath: input.webdavBasePath,
       color: 'blue',
       passive: input.passive ?? true,
       verifyTls: input.verifyTls ?? true,
@@ -275,6 +294,19 @@ export class SessionManager extends EventEmitter {
       passive: input.passive ?? existing?.passive ?? true,
       verifyTls: input.verifyTls ?? existing?.verifyTls ?? true,
       timeoutMs: input.timeoutMs ?? existing?.timeoutMs ?? 10000,
+      s3Region: input.s3Region ?? existing?.s3Region,
+      s3Bucket: input.s3Bucket ?? existing?.s3Bucket,
+      s3ForcePathStyle: input.s3ForcePathStyle ?? existing?.s3ForcePathStyle,
+      webdavBasePath: input.webdavBasePath ?? existing?.webdavBasePath,
+      jumpHost: input.jumpHost
+        ? {
+            ...input.jumpHost,
+            password:
+              input.jumpHost.password !== undefined && input.jumpHost.password !== ''
+                ? input.jumpHost.password
+                : existing?.jumpHost?.password,
+          }
+        : existing?.jumpHost,
       proxy: input.proxy
         ? {
             ...input.proxy,

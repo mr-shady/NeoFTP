@@ -1,16 +1,45 @@
 import { useEffect, useState } from 'react';
 import {
+  Cloud,
   DownloadSimple,
+  Globe,
+  HardDrives,
   Lightning,
+  LinkSimple,
   Plug,
   Plus,
   SpinnerGap,
+  TerminalWindow,
   UploadSimple,
   X,
 } from '@phosphor-icons/react';
-import type { Protocol } from '../../server/types.js';
+import {
+  defaultPortForProtocol,
+  isSshProtocol,
+  type AuthType,
+  type Protocol,
+} from '../../server/types.js';
 import { useAppStore } from '../store/useAppStore.js';
+import { api } from '../lib/api.js';
+import { parseConnectionUri } from '../lib/format.js';
 import { SitesListView, exportSitesJson } from './SitesListView.js';
+
+const QUICK_PROTOCOLS: Array<{
+  id: Protocol;
+  label: string;
+  desc: string;
+  icon: typeof TerminalWindow;
+}> = [
+  { id: 'ssh', label: 'SSH', desc: 'Terminal + Files', icon: TerminalWindow },
+  { id: 'sftp', label: 'SFTP', desc: 'SSH Transfer', icon: HardDrives },
+  { id: 'scp', label: 'SCP', desc: 'SSH Shell FS', icon: TerminalWindow },
+  { id: 'ftps-explicit', label: 'FTPS', desc: 'Explicit TLS', icon: Plug },
+  { id: 'ftps-implicit', label: 'FTPS 990', desc: 'Implicit TLS', icon: Plug },
+  { id: 'ftp', label: 'FTP', desc: 'Plain FTP', icon: Plug },
+  { id: 'webdavs', label: 'WebDAVS', desc: 'HTTPS DAV', icon: Globe },
+  { id: 'webdav', label: 'WebDAV', desc: 'HTTP DAV', icon: Globe },
+  { id: 's3', label: 'S3 / R2', desc: 'Object Storage', icon: Cloud },
+];
 
 export function SitesManagerModal() {
   const {
@@ -18,6 +47,7 @@ export function SitesManagerModal() {
     setSitesPopupOpen,
     openNewSiteModal,
     quickConnect,
+    refreshSites,
     connectingSiteId,
     toast,
   } = useAppStore();
@@ -25,11 +55,18 @@ export function SitesManagerModal() {
   const [tab, setTab] = useState<'sites' | 'quick'>('sites');
   const [importOpen, setImportOpen] = useState(false);
 
-  const [qcProto, setQcProto] = useState<Protocol>('sftp');
+  const [uriInput, setUriInput] = useState('');
+  const [qcProto, setQcProto] = useState<Protocol>('ssh');
   const [qcHost, setQcHost] = useState('');
   const [qcPort, setQcPort] = useState('22');
+  const [qcAuth, setQcAuth] = useState<AuthType>('password');
   const [qcUser, setQcUser] = useState('');
   const [qcPass, setQcPass] = useState('');
+  const [qcKeyPath, setQcKeyPath] = useState('');
+  const [qcRemoteDir, setQcRemoteDir] = useState('');
+  const [qcBucket, setQcBucket] = useState('');
+  const [qcRegion, setQcRegion] = useState('us-east-1');
+  const [qcDavBase, setQcDavBase] = useState('');
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -46,20 +83,51 @@ export function SitesManagerModal() {
 
   if (!sitesPopupOpen) return null;
 
+  const applyUri = (raw: string) => {
+    setUriInput(raw);
+    const parsed = parseConnectionUri(raw);
+    if (!parsed) return;
+    setQcProto(parsed.protocol);
+    setQcHost(parsed.host);
+    setQcPort(String(parsed.port));
+    if (parsed.username !== undefined) setQcUser(parsed.username);
+    if (parsed.password !== undefined) setQcPass(parsed.password);
+    if (parsed.remotePath) setQcRemoteDir(parsed.remotePath);
+    if (parsed.s3Bucket) setQcBucket(parsed.s3Bucket);
+  };
+
+  const handleImportSshConfig = async () => {
+    try {
+      const res = await api.importSshConfig();
+      await refreshSites();
+      toast('success', `Imported ${res.importedCount} host(s) from ~/.ssh/config`);
+    } catch (err) {
+      toast('error', err instanceof Error ? err.message : 'Failed to read ~/.ssh/config');
+    }
+  };
+
   const handleQuick = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!qcHost.trim()) return;
     await quickConnect({
       protocol: qcProto,
       host: qcHost.trim(),
-      port:
-        Number(qcPort) ||
-        (qcProto === 'sftp' ? 22 : qcProto === 'ftps-implicit' ? 990 : 21),
+      port: Number(qcPort) || defaultPortForProtocol(qcProto),
       username: qcUser.trim(),
       password: qcPass,
-      authType: qcUser.trim() ? 'password' : 'anonymous',
+      authType: qcProto === 's3' ? 'password' : qcAuth,
+      privateKeyPath: qcAuth === 'key' ? qcKeyPath.trim() || undefined : undefined,
+      defaultRemoteDir: qcRemoteDir.trim() || undefined,
+      ...(qcProto === 's3'
+        ? { s3Bucket: qcBucket.trim(), s3Region: qcRegion.trim() || 'us-east-1', s3ForcePathStyle: true }
+        : {}),
+      ...(qcProto === 'webdav' || qcProto === 'webdavs'
+        ? { webdavBasePath: qcDavBase.trim() || undefined }
+        : {}),
     });
   };
+
+  const isSsh = isSshProtocol(qcProto);
 
   return (
     <div
@@ -72,9 +140,9 @@ export function SitesManagerModal() {
           backgroundColor: 'var(--bg-elevated)',
           boxShadow: 'var(--shadow-modal)',
         }}
-        className="flex h-[620px] max-h-[88vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl"
+        className="flex h-[650px] max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl"
       >
-        {/* Header with prominent + New site button */}
+        {/* Header */}
         <div
           className="flex items-center justify-between gap-3 border-b px-5 py-3.5"
           style={{ borderColor: 'var(--border-subtle)' }}
@@ -84,7 +152,7 @@ export function SitesManagerModal() {
             <div>
               <h2 className="text-[15.5px] font-semibold">Connect to a Server</h2>
               <p className="text-[12px]" style={{ color: 'var(--text-muted)' }}>
-                Double-click any site or press Play to connect · Right-click to edit, copy, or delete
+                SSH Terminal · SFTP · SCP · FTP/FTPS · WebDAV · S3 / R2 / MinIO
               </p>
             </div>
           </div>
@@ -112,7 +180,7 @@ export function SitesManagerModal() {
           </div>
         </div>
 
-        {/* Sub-bar: Saved Sites | Quick Connect + Import / Export */}
+        {/* Sub-bar */}
         <div
           className="flex items-center justify-between border-b px-5 pt-2"
           style={{
@@ -144,6 +212,19 @@ export function SitesManagerModal() {
 
           {tab === 'sites' && (
             <div className="mb-1.5 flex items-center gap-1.5">
+              <button
+                type="button"
+                title="Import hosts from local ~/.ssh/config"
+                onClick={() => void handleImportSshConfig()}
+                className="neo-transition inline-flex h-7 items-center gap-1 rounded-md border px-2 text-[11.5px] font-medium cursor-pointer hover:bg-black/5 dark:hover:bg-white/10"
+                style={{
+                  backgroundColor: 'var(--bg-surface)',
+                  borderColor: 'var(--border-subtle)',
+                }}
+              >
+                <TerminalWindow size={13} style={{ color: 'var(--success)' }} />
+                <span>~/.ssh/config</span>
+              </button>
               <button
                 type="button"
                 onClick={() => setImportOpen((o) => !o)}
@@ -178,45 +259,87 @@ export function SitesManagerModal() {
             <SitesListView importOpen={importOpen} setImportOpen={setImportOpen} />
           </div>
         ) : (
-          <form onSubmit={(e) => void handleQuick(e)} className="space-y-4 p-6 text-[13px]">
-            <div className="grid grid-cols-3 gap-3">
-              <div>
-                <label className="mb-1 block text-[12px] font-medium" style={{ color: 'var(--text-secondary)' }}>
-                  Protocol
-                </label>
-                <select
-                  value={qcProto}
-                  onChange={(e) => {
-                    const p = e.target.value as Protocol;
-                    setQcProto(p);
-                    setQcPort(p === 'sftp' ? '22' : p === 'ftps-implicit' ? '990' : '21');
-                  }}
-                  className="h-9.5 w-full rounded-lg border px-2.5 outline-none"
-                  style={{ backgroundColor: 'var(--bg-input)', borderColor: 'var(--border-subtle)' }}
-                >
-                  <option value="sftp">SFTP</option>
-                  <option value="ftp">FTP</option>
-                  <option value="ftps-explicit">FTPS (Explicit)</option>
-                  <option value="ftps-implicit">FTPS (Implicit)</option>
-                </select>
+          <form onSubmit={(e) => void handleQuick(e)} className="flex-1 space-y-4 overflow-y-auto p-5 text-[13px]">
+            {/* Smart URI Auto-Fill */}
+            <div>
+              <label className="mb-1 flex items-center gap-1.5 text-[11.5px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+                <LinkSimple size={13} style={{ color: 'var(--accent)' }} />
+                <span>Paste connection URI or ssh command (optional auto-fill)</span>
+              </label>
+              <input
+                type="text"
+                value={uriInput}
+                onChange={(e) => applyUri(e.target.value)}
+                placeholder="ssh root@1.2.3.4 -p 22   or   sftp://user:pass@host/var/www   or   s3://endpoint/bucket"
+                className="h-9 w-full rounded-lg border px-3 font-mono text-[12px] outline-none focus:border-blue-500"
+                style={{ backgroundColor: 'var(--bg-input)', borderColor: 'var(--border-subtle)' }}
+              />
+            </div>
+
+            {/* Visual Protocol Selector Grid */}
+            <div>
+              <div className="mb-1.5 text-[11.5px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+                Connection type
               </div>
-              <div className="col-span-2">
+              <div className="grid grid-cols-3 gap-1.5">
+                {QUICK_PROTOCOLS.map((p) => {
+                  const Icon = p.icon;
+                  const active = qcProto === p.id;
+                  return (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() => {
+                        setQcProto(p.id);
+                        setQcPort(String(defaultPortForProtocol(p.id)));
+                        if (isSshProtocol(p.id) && qcAuth === 'anonymous') setQcAuth('password');
+                        if (!isSshProtocol(p.id) && (qcAuth === 'key' || qcAuth === 'agent')) {
+                          setQcAuth('password');
+                        }
+                      }}
+                      className="neo-transition flex items-center gap-2 rounded-xl border px-2.5 py-2 text-left cursor-pointer"
+                      style={{
+                        backgroundColor: active ? 'var(--accent-soft)' : 'var(--bg-surface)',
+                        borderColor: active ? 'var(--accent)' : 'var(--border-subtle)',
+                      }}
+                    >
+                      <Icon
+                        size={16}
+                        weight="duotone"
+                        style={{ color: active ? 'var(--accent)' : 'var(--text-muted)' }}
+                      />
+                      <div className="min-w-0">
+                        <div
+                          className="text-[12px] font-semibold leading-tight"
+                          style={{ color: active ? 'var(--accent)' : 'var(--text-primary)' }}
+                        >
+                          {p.label}
+                        </div>
+                        <div className="truncate text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                          {p.desc}
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-12 gap-2.5">
+              <div className="col-span-9">
                 <label className="mb-1 block text-[12px] font-medium" style={{ color: 'var(--text-secondary)' }}>
-                  Host / IP
+                  {qcProto === 's3' ? 'S3 Endpoint Host' : 'Host / IP'}
                 </label>
                 <input
                   required
                   value={qcHost}
                   onChange={(e) => setQcHost(e.target.value)}
-                  placeholder="server.example.com"
-                  className="h-9.5 w-full rounded-lg border px-3 font-mono outline-none focus:border-blue-500"
+                  placeholder={qcProto === 's3' ? 's3.amazonaws.com or s3.ir-thr-at1.arvanstorage.ir' : 'server.example.com'}
+                  className="h-9 w-full rounded-lg border px-3 font-mono outline-none focus:border-blue-500"
                   style={{ backgroundColor: 'var(--bg-input)', borderColor: 'var(--border-subtle)' }}
                 />
               </div>
-            </div>
-
-            <div className="grid grid-cols-3 gap-3">
-              <div>
+              <div className="col-span-3">
                 <label className="mb-1 block text-[12px] font-medium" style={{ color: 'var(--text-secondary)' }}>
                   Port
                 </label>
@@ -224,36 +347,127 @@ export function SitesManagerModal() {
                   type="number"
                   value={qcPort}
                   onChange={(e) => setQcPort(e.target.value)}
-                  className="h-9.5 w-full rounded-lg border px-3 font-mono tabular-nums outline-none focus:border-blue-500"
-                  style={{ backgroundColor: 'var(--bg-input)', borderColor: 'var(--border-subtle)' }}
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-[12px] font-medium" style={{ color: 'var(--text-secondary)' }}>
-                  Username
-                </label>
-                <input
-                  value={qcUser}
-                  onChange={(e) => setQcUser(e.target.value)}
-                  placeholder="root"
-                  className="h-9.5 w-full rounded-lg border px-3 outline-none focus:border-blue-500"
-                  style={{ backgroundColor: 'var(--bg-input)', borderColor: 'var(--border-subtle)' }}
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-[12px] font-medium" style={{ color: 'var(--text-secondary)' }}>
-                  Password
-                </label>
-                <input
-                  type="password"
-                  value={qcPass}
-                  onChange={(e) => setQcPass(e.target.value)}
-                  placeholder="••••••••"
-                  className="h-9.5 w-full rounded-lg border px-3 outline-none focus:border-blue-500"
+                  className="h-9 w-full rounded-lg border px-2.5 font-mono tabular-nums outline-none focus:border-blue-500"
                   style={{ backgroundColor: 'var(--bg-input)', borderColor: 'var(--border-subtle)' }}
                 />
               </div>
             </div>
+
+            {qcProto === 's3' && (
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label className="mb-1 block text-[12px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+                    Bucket name
+                  </label>
+                  <input
+                    required
+                    value={qcBucket}
+                    onChange={(e) => setQcBucket(e.target.value)}
+                    placeholder="my-assets-bucket"
+                    className="h-9 w-full rounded-lg border px-3 font-mono outline-none focus:border-blue-500"
+                    style={{ backgroundColor: 'var(--bg-input)', borderColor: 'var(--border-subtle)' }}
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-[12px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+                    Region
+                  </label>
+                  <input
+                    value={qcRegion}
+                    onChange={(e) => setQcRegion(e.target.value)}
+                    placeholder="us-east-1"
+                    className="h-9 w-full rounded-lg border px-3 font-mono outline-none focus:border-blue-500"
+                    style={{ backgroundColor: 'var(--bg-input)', borderColor: 'var(--border-subtle)' }}
+                  />
+                </div>
+              </div>
+            )}
+
+            {(qcProto === 'webdav' || qcProto === 'webdavs') && (
+              <div>
+                <label className="mb-1 block text-[12px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+                  WebDAV Base Path (optional)
+                </label>
+                <input
+                  value={qcDavBase}
+                  onChange={(e) => setQcDavBase(e.target.value)}
+                  placeholder="/remote.php/dav/files/username"
+                  className="h-9 w-full rounded-lg border px-3 font-mono outline-none focus:border-blue-500"
+                  style={{ backgroundColor: 'var(--bg-input)', borderColor: 'var(--border-subtle)' }}
+                />
+              </div>
+            )}
+
+            {qcProto !== 's3' && (
+              <div className="flex items-center gap-1.5">
+                {(
+                  [
+                    ['password', 'Password'],
+                    ...(isSsh ? [['key', 'SSH Key'], ['agent', 'SSH Agent']] : [['anonymous', 'Anonymous']]),
+                  ] as Array<[AuthType, string]>
+                ).map(([val, lbl]) => (
+                  <button
+                    key={val}
+                    type="button"
+                    onClick={() => setQcAuth(val)}
+                    className="rounded-lg border px-2.5 py-1 text-[12px] font-medium cursor-pointer"
+                    style={{
+                      backgroundColor: qcAuth === val ? 'var(--accent-soft)' : 'var(--bg-surface)',
+                      borderColor: qcAuth === val ? 'var(--accent)' : 'var(--border-subtle)',
+                      color: qcAuth === val ? 'var(--accent)' : 'var(--text-secondary)',
+                    }}
+                  >
+                    {lbl}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {qcAuth !== 'anonymous' && (
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label className="mb-1 block text-[12px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+                    {qcProto === 's3' ? 'Access Key ID' : 'Username'}
+                  </label>
+                  <input
+                    value={qcUser}
+                    onChange={(e) => setQcUser(e.target.value)}
+                    placeholder={qcProto === 's3' ? 'AKIA...' : 'root'}
+                    className="h-9 w-full rounded-lg border px-3 outline-none focus:border-blue-500"
+                    style={{ backgroundColor: 'var(--bg-input)', borderColor: 'var(--border-subtle)' }}
+                  />
+                </div>
+                {qcAuth === 'password' && (
+                  <div>
+                    <label className="mb-1 block text-[12px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+                      {qcProto === 's3' ? 'Secret Access Key' : 'Password'}
+                    </label>
+                    <input
+                      type="password"
+                      value={qcPass}
+                      onChange={(e) => setQcPass(e.target.value)}
+                      placeholder="••••••••"
+                      className="h-9 w-full rounded-lg border px-3 outline-none focus:border-blue-500"
+                      style={{ backgroundColor: 'var(--bg-input)', borderColor: 'var(--border-subtle)' }}
+                    />
+                  </div>
+                )}
+                {qcAuth === 'key' && (
+                  <div>
+                    <label className="mb-1 block text-[12px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+                      Private key path
+                    </label>
+                    <input
+                      value={qcKeyPath}
+                      onChange={(e) => setQcKeyPath(e.target.value)}
+                      placeholder="C:\Users\You\.ssh\id_ed25519"
+                      className="h-9 w-full rounded-lg border px-3 font-mono text-[12px] outline-none focus:border-blue-500"
+                      style={{ backgroundColor: 'var(--bg-input)', borderColor: 'var(--border-subtle)' }}
+                    />
+                  </div>
+                )}
+              </div>
+            )}
 
             <button
               type="submit"

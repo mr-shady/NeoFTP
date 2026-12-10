@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import ssh2 from 'ssh2';
+import { WebSocket } from 'ws';
 import { createNeoFtpServer } from '../server/index.js';
 import { EncryptedVault } from '../server/security/vault.js';
 
@@ -43,6 +45,15 @@ function startTestSftpServer(rootDir: string, user: string, pass: string) {
     client.on('ready', () => {
       client.on('session', (accept) => {
         const session = accept();
+        session.on('pty', (acceptPty) => acceptPty());
+        session.on('shell', (acceptShell) => {
+          const stream = acceptShell();
+          stream.write('neo-pty-ready> ');
+          stream.on('data', (d: Buffer) => {
+            const text = d.toString('utf8');
+            stream.write(`pty-echo:${text}`);
+          });
+        });
         session.on('exec', (acceptExec, _rejectExec, info) => {
           const stream = acceptExec();
           stream.write(`echo:${info.command}\n`);
@@ -292,13 +303,27 @@ async function run() {
     const reloaded = new EncryptedVault(dataDir);
     assert.equal(reloaded.getSite(siteId)?.password, 'super-secret-pass');
 
-    // WinSCP .ini import
+    // WinSCP .ini import + SSH config import + Drag-Drop reorder
     const iniRes = await uiFetch('POST', '/api/sites/import', {
       format: 'winscp-ini',
       content: '[Sessions\\Prod/Web01]\nHostName=10.0.0.5\nUserName=deploy\nPortNumber=2222\nFSProtocol=0\n',
     });
     assert.equal(iniRes.status, 200);
     assert.equal(iniRes.json.importedCount, 1);
+
+    const sshCfgRes = await uiFetch('POST', '/api/sites/import-ssh-config', {
+      content: 'Host prod-box\n  HostName 10.0.0.9\n  User ubuntu\n  Port 2200\n',
+    });
+    assert.equal(sshCfgRes.status, 200);
+    assert.equal(sshCfgRes.json.importedCount, 1);
+
+    const reorderRes = await uiFetch('POST', '/api/sites/reorder', {
+      groupOrder: ['SSH Config', 'Testing', 'Prod'],
+      sites: [{ id: siteId, group: 'SSH Config', sortOrder: 0 }],
+    });
+    assert.equal(reorderRes.status, 200);
+    assert.deepEqual(reorderRes.json.siteGroupOrder, ['SSH Config', 'Testing', 'Prod']);
+    assert.equal(reorderRes.json.sites[0].group, 'SSH Config');
 
     // 3. SFTP Host Key verification (TOFU)
     const firstConnect = await uiFetch('POST', '/api/sessions/connect', { siteId });
@@ -327,6 +352,134 @@ async function run() {
     });
     assert.equal(write.status, 200);
     assert.equal(fs.readFileSync(path.join(remoteRoot, 'edited.txt'), 'utf8'), 'Edited inline in NeoFTP');
+
+    // Verify both read (edit download) and write (file save) appeared in Transfer Queue!
+    const bootAfterEdit = await uiFetch('GET', '/api/bootstrap');
+    const qItems = bootAfterEdit.json.transfers as Array<{ direction: string; fileName: string; status: string }>;
+    assert.ok(
+      qItems.some((t) => t.direction === 'download' && t.fileName === 'welcome.txt' && t.status === 'completed'),
+      'Remote read for editing must be tracked as a completed download in Transfer Queue'
+    );
+    assert.ok(
+      qItems.some((t) => t.direction === 'upload' && t.fileName === 'edited.txt' && t.status === 'completed'),
+      'Remote file save must be tracked as a completed upload in Transfer Queue'
+    );
+
+    // 4d. Live interactive SSH PTY terminal over WebSocket
+    const sshTermConnect = await uiFetch('POST', '/api/sessions/connect', {
+      protocol: 'ssh',
+      host: '127.0.0.1',
+      port: sftp.port,
+      username: 'neo',
+      password: 'super-secret-pass',
+      acceptHostKey: true,
+    });
+    assert.equal(sshTermConnect.status, 200);
+    assert.equal(sshTermConnect.json.session.supportsTerminal, true);
+    const sshSid = sshTermConnect.json.session.id as string;
+    const ptyOutput = await new Promise<string>((resolve, reject) => {
+      const ws = new WebSocket(`ws://127.0.0.1:${srv.port}/ws?token=${encodeURIComponent(srv.uiToken)}`);
+      let collected = '';
+      const timer = setTimeout(() => {
+        ws.close();
+        reject(new Error(`PTY timeout, got: ${collected}`));
+      }, 4000);
+      ws.on('open', () => {
+        ws.send(JSON.stringify({ type: 'term:open', sessionId: sshSid, cols: 80, rows: 24 }));
+      });
+      ws.on('message', (raw) => {
+        const msg = JSON.parse(String(raw));
+        if (msg.event === 'term:ready') {
+          ws.send(JSON.stringify({ type: 'term:input', sessionId: sshSid, data: 'hello-pty' }));
+        } else if (msg.event === 'term:data' && msg.data?.sessionId === sshSid) {
+          collected += msg.data.data;
+          if (collected.includes('pty-echo:hello-pty')) {
+            clearTimeout(timer);
+            ws.close();
+            resolve(collected);
+          }
+        }
+      });
+      ws.on('error', reject);
+    });
+    assert.ok(ptyOutput.includes('neo-pty-ready>') && ptyOutput.includes('pty-echo:hello-pty'));
+    await uiFetch('DELETE', `/api/sessions/${sshSid}`);
+
+    // 4e. WebDAV & S3 (SigV4) mock server checks
+    const davFiles = new Map<string, Buffer>([['/hello.txt', Buffer.from('dav-ok')]]);
+    const davSrv = http.createServer((req, res) => {
+      const p = req.url || '/';
+      if (req.method === 'PROPFIND') {
+        const xml = `<?xml version="1.0"?><d:multistatus xmlns:d="DAV:"><d:response><d:href>/</d:href><d:propstat><d:prop><d:resourcetype><d:collection/></d:resourcetype></d:prop></d:propstat></d:response><d:response><d:href>/hello.txt</d:href><d:propstat><d:prop><d:resourcetype/><d:getcontentlength>6</d:getcontentlength></d:prop></d:propstat></d:response></d:multistatus>`;
+        res.writeHead(207, { 'Content-Type': 'application/xml' });
+        res.end(xml);
+      } else if (req.method === 'GET') {
+        const b = davFiles.get(p);
+        res.writeHead(b ? 200 : 404);
+        res.end(b || '');
+      } else if (req.method === 'PUT') {
+        const chunks: Buffer[] = [];
+        req.on('data', (c) => chunks.push(c));
+        req.on('end', () => {
+          davFiles.set(p, Buffer.concat(chunks));
+          res.writeHead(201);
+          res.end();
+        });
+      } else {
+        res.writeHead(204);
+        res.end();
+      }
+    });
+    const davPort = await new Promise<number>((r) =>
+      davSrv.listen(0, '127.0.0.1', () => r((davSrv.address() as any).port))
+    );
+    const davConn = await uiFetch('POST', '/api/sessions/connect', {
+      protocol: 'webdav',
+      host: '127.0.0.1',
+      port: davPort,
+      username: 'u',
+      password: 'p',
+    });
+    assert.equal(davConn.status, 200);
+    const davList = await uiFetch('GET', `/api/sessions/${davConn.json.session.id}/list?path=/`);
+    assert.ok(davList.json.entries.some((e: any) => e.name === 'hello.txt'));
+    await uiFetch('DELETE', `/api/sessions/${davConn.json.session.id}`);
+    davSrv.close();
+
+    let sawSigV4 = false;
+    const s3Srv = http.createServer((req, res) => {
+      if (String(req.headers.authorization || '').startsWith('AWS4-HMAC-SHA256 ')) {
+        sawSigV4 = true;
+      }
+      if (req.method === 'GET' && (req.url || '').includes('list-type=2')) {
+        res.writeHead(200, { 'Content-Type': 'application/xml' });
+        res.end(
+          '<ListBucketResult><Contents><Key>logo.png</Key><Size>123</Size><LastModified>2026-01-01T00:00:00Z</LastModified></Contents></ListBucketResult>'
+        );
+      } else {
+        res.writeHead(200);
+        res.end('s3-object-body');
+      }
+    });
+    const s3Port = await new Promise<number>((r) =>
+      s3Srv.listen(0, '127.0.0.1', () => r((s3Srv.address() as any).port))
+    );
+    const s3Conn = await uiFetch('POST', '/api/sessions/connect', {
+      protocol: 's3',
+      host: `http://127.0.0.1:${s3Port}`,
+      port: s3Port,
+      username: 'AKIAFAKE',
+      password: 'SECRETFAKE',
+      s3Bucket: 'test-bucket',
+      s3Region: 'us-east-1',
+      s3ForcePathStyle: true,
+    });
+    assert.equal(s3Conn.status, 200);
+    assert.equal(sawSigV4, true, 'S3 adapter must sign requests with AWS4-HMAC-SHA256');
+    const s3List = await uiFetch('GET', `/api/sessions/${s3Conn.json.session.id}/list?path=/`);
+    assert.ok(s3List.json.entries.some((e: any) => e.name === 'logo.png'));
+    await uiFetch('DELETE', `/api/sessions/${s3Conn.json.session.id}`);
+    s3Srv.close();
 
     const execRes = await uiFetch('POST', `/api/sessions/${sessionId}/exec`, { command: 'uname -a' });
     assert.equal(execRes.status, 200);

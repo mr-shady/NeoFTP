@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawn } from 'node:child_process';
 import { SessionManager } from './sessionManager.js';
+import type { TransferEngine } from './transferEngine.js';
 import { normalizeRemotePath } from '../protocols/adapter.js';
 
 export interface DetectedEditor {
@@ -221,10 +222,12 @@ export async function openRemoteInExternalEditor(
   sessionId: string,
   remotePath: string,
   editor: DetectedEditor,
-  onUploaded?: (info: { sessionId: string; remotePath: string; fileName: string }) => void
+  onUploaded?: (info: { sessionId: string; remotePath: string; fileName: string }) => void,
+  transfers?: TransferEngine
 ): Promise<{ localFile: string; editorName: string }> {
   const session = sessions.getSession(sessionId);
   const normRemote = normalizeRemotePath(remotePath);
+  const fileName = path.posix.basename(normRemote);
   const safeSegments = normRemote
     .split('/')
     .filter(Boolean)
@@ -233,7 +236,25 @@ export async function openRemoteInExternalEditor(
   const localFile = path.join(tempRoot, ...safeSegments);
   await fs.promises.mkdir(path.dirname(localFile), { recursive: true });
 
-  await session.adapter.downloadFile(normRemote, localFile);
+  const dlTracker = transfers?.createTrackedTransfer({
+    sessionId,
+    siteName: session.site.name || session.site.host,
+    direction: 'download',
+    fileName,
+    localPath: `Edit (${editor.name}) · ${localFile}`,
+    remotePath: normRemote,
+    totalBytes: 0,
+  });
+
+  try {
+    const bytes = await session.adapter.downloadFile(normRemote, localFile, (done, total) => {
+      dlTracker?.progress(done, total);
+    });
+    dlTracker?.complete(bytes);
+  } catch (err) {
+    dlTracker?.fail(err instanceof Error ? err.message : String(err));
+    throw err;
+  }
   const initialStat = await fs.promises.stat(localFile);
 
   const watchKey = `${sessionId}:${normRemote}`;
@@ -264,8 +285,26 @@ export async function openRemoteInExternalEditor(
           record.lastMtimeMs = st.mtimeMs;
           record.uploading = true;
           const liveSession = sessions.getSession(sessionId);
-          await liveSession.adapter.uploadFile(localFile, normRemote);
-          const fileName = path.posix.basename(normRemote);
+          const upTracker = transfers?.createTrackedTransfer({
+            sessionId,
+            siteName: liveSession.site.name || liveSession.site.host,
+            direction: 'upload',
+            fileName,
+            localPath: `Save (${editor.name}) · ${localFile}`,
+            remotePath: normRemote,
+            totalBytes: st.size,
+          });
+          try {
+            const uploadedBytes = await liveSession.adapter.uploadFile(
+              localFile,
+              normRemote,
+              (sent, total) => upTracker?.progress(sent, total)
+            );
+            upTracker?.complete(uploadedBytes);
+          } catch (upErr) {
+            upTracker?.fail(upErr instanceof Error ? upErr.message : String(upErr));
+            throw upErr;
+          }
           sessions.log(
             'success',
             liveSession.site.name,

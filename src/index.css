@@ -219,6 +219,14 @@ body,
   display: none;
 }
 
+.neo-drag {
+  -webkit-app-region: drag;
+}
+
+.neo-no-drag {
+  -webkit-app-region: no-drag;
+}
+
 .neo-splitter-h {
   width: 5px;
   cursor: col-resize;

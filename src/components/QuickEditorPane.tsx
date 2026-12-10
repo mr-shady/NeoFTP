@@ -175,23 +175,16 @@ export function QuickEditorPane({ width }: { width: number }) {
             </button>
           )}
 
-          {editorDoc && (
-            <button
-              type="button"
-              title="Close file"
-              onClick={closeEditorDoc}
-              className="neo-transition rounded-md p-1 opacity-60 hover:opacity-100 hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
-            >
-              <X size={13} />
-            </button>
-          )}
           <button
             type="button"
-            title="Hide Preview & Editor pane"
-            onClick={() => setPaneVisible('editor', false)}
-            className="neo-transition rounded-md p-1 opacity-60 hover:opacity-100 hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+            title="Close preview / editor"
+            onClick={() => {
+              closeEditorDoc();
+              setPaneVisible('editor', false);
+            }}
+            className="neo-transition rounded-md p-1 opacity-65 hover:opacity-100 hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
           >
-            <X size={13} />
+            <X size={14} />
           </button>
         </div>
       </div>

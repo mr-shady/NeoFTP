@@ -43,7 +43,19 @@ export interface PaneSizes {
   splitRatio: number;
   editorWidth: number;
   bottomHeight: number;
+  remoteTreeWidth: number;
 }
+
+export type SortKey = 'name' | 'size' | 'modifiedAt' | 'type';
+export type FolderOrder = 'first' | 'last' | 'mixed';
+
+export interface SortState {
+  key: SortKey;
+  asc: boolean;
+  folderOrder: FolderOrder;
+}
+
+export type ConsoleTab = 'logs' | 'terminal' | 'command';
 
 export type LayoutPreset = 'commander' | 'explorer' | 'studio' | 'operations';
 export type MediaKind = 'text' | 'image' | 'svg' | 'pdf' | 'audio' | 'video' | 'binary';
@@ -141,7 +153,11 @@ const STORAGE_PANES = 'neoftp.panes';
 const STORAGE_SIZES = 'neoftp.sizes';
 const STORAGE_LOCAL_VIEW = 'neoftp.view.local';
 const STORAGE_REMOTE_VIEW = 'neoftp.view.remote';
+const STORAGE_LOCAL_SORT = 'neoftp.sort.local';
+const STORAGE_REMOTE_SORT = 'neoftp.sort.remote';
 const STORAGE_REMOTE_TREE = 'neoftp.remoteTree';
+
+const DEFAULT_SORT: SortState = { key: 'name', asc: true, folderOrder: 'first' };
 
 const DEFAULT_PANES: PanesState = {
   sites: true,
@@ -153,10 +169,11 @@ const DEFAULT_PANES: PanesState = {
 };
 
 const DEFAULT_SIZES: PaneSizes = {
-  sidebarWidth: 252,
+  sidebarWidth: 248,
   splitRatio: 0.48,
   editorWidth: 400,
   bottomHeight: 200,
+  remoteTreeWidth: 220,
 };
 
 const DEFAULT_SETTINGS: PublicAppSettings = {
@@ -241,11 +258,15 @@ interface AppStore {
   sizes: PaneSizes;
   bottomView: 'split' | 'tabs';
   activeBottomTab: 'transfers' | 'console';
+  consoleTab: ConsoleTab;
+  terminalRequest: { sessionId: string; dir?: string; ts: number } | null;
   activePane: 'local' | 'remote';
   remoteTreeOpen: boolean;
 
   localViewMode: ViewMode;
   remoteViewMode: ViewMode;
+  localSort: SortState;
+  remoteSort: SortState;
 
   // Data
   sites: PublicSite[];
@@ -320,8 +341,15 @@ interface AppStore {
   setSize: <K extends keyof PaneSizes>(key: K, value: PaneSizes[K]) => void;
   setBottomView: (v: 'split' | 'tabs') => void;
   setActiveBottomTab: (tab: 'transfers' | 'console') => void;
+  setConsoleTab: (tab: ConsoleTab) => void;
+  openTerminalAt: (sessionId: string, dir?: string) => void;
   setActivePane: (pane: 'local' | 'remote') => void;
   setViewMode: (scope: 'local' | 'remote', mode: ViewMode) => void;
+  setSort: (scope: 'local' | 'remote', patch: Partial<SortState>) => void;
+  reorderSites: (payload: {
+    groupOrder?: string[];
+    sites?: Array<{ id: string; group?: string; sortOrder: number }>;
+  }) => Promise<void>;
 
   toast: (level: ToastMessage['level'], message: string) => void;
   dismissToast: (id: string) => void;
@@ -412,6 +440,22 @@ interface AppStore {
 }
 
 let wsRef: WebSocket | null = null;
+const wsListeners = new Set<(event: string, data: unknown) => void>();
+
+export function sendWsMessage(payload: Record<string, unknown>): boolean {
+  if (!wsRef || wsRef.readyState !== WebSocket.OPEN) return false;
+  wsRef.send(JSON.stringify(payload));
+  return true;
+}
+
+export function subscribeWsEvents(
+  listener: (event: string, data: unknown) => void
+): () => void {
+  wsListeners.add(listener);
+  return () => {
+    wsListeners.delete(listener);
+  };
+}
 
 export const useAppStore = create<AppStore>((set, get) => ({
   ready: false,
@@ -422,11 +466,15 @@ export const useAppStore = create<AppStore>((set, get) => ({
   sizes: loadJson(STORAGE_SIZES, DEFAULT_SIZES),
   bottomView: 'tabs',
   activeBottomTab: 'transfers',
+  consoleTab: 'logs',
+  terminalRequest: null,
   activePane: 'local',
   remoteTreeOpen: localStorage.getItem(STORAGE_REMOTE_TREE) === '1',
 
   localViewMode: loadViewMode(STORAGE_LOCAL_VIEW, 'details'),
   remoteViewMode: loadViewMode(STORAGE_REMOTE_VIEW, 'details'),
+  localSort: loadJson(STORAGE_LOCAL_SORT, DEFAULT_SORT),
+  remoteSort: loadJson(STORAGE_REMOTE_SORT, DEFAULT_SORT),
 
   sites: [],
   sessions: [],
@@ -604,6 +652,15 @@ export const useAppStore = create<AppStore>((set, get) => ({
 
   setBottomView: (bottomView) => set({ bottomView }),
   setActiveBottomTab: (activeBottomTab) => set({ activeBottomTab }),
+  setConsoleTab: (consoleTab) => set({ consoleTab }),
+  openTerminalAt: (sessionId, dir) => {
+    if (!get().panes.console) get().setPaneVisible('console', true);
+    set({
+      activeBottomTab: 'console',
+      consoleTab: 'terminal',
+      terminalRequest: { sessionId, dir, ts: Date.now() },
+    });
+  },
   setActivePane: (activePane) => set({ activePane }),
 
   setViewMode: (scope, mode) => {
@@ -613,6 +670,55 @@ export const useAppStore = create<AppStore>((set, get) => ({
     } else {
       localStorage.setItem(STORAGE_REMOTE_VIEW, mode);
       set({ remoteViewMode: mode });
+    }
+  },
+
+  setSort: (scope, patch) => {
+    if (scope === 'local') {
+      const next = { ...get().localSort, ...patch };
+      localStorage.setItem(STORAGE_LOCAL_SORT, JSON.stringify(next));
+      set({ localSort: next });
+    } else {
+      const next = { ...get().remoteSort, ...patch };
+      localStorage.setItem(STORAGE_REMOTE_SORT, JSON.stringify(next));
+      set({ remoteSort: next });
+    }
+  },
+
+  reorderSites: async (payload) => {
+    // Optimistically update local store so drag-drop feels instantaneous
+    set((s) => {
+      const nextSettings = payload.groupOrder
+        ? { ...s.settings, siteGroupOrder: payload.groupOrder }
+        : s.settings;
+      let nextSites = s.sites;
+      if (payload.sites) {
+        const map = new Map(payload.sites.map((x) => [x.id, x]));
+        nextSites = s.sites
+          .map((site) => {
+            const upd = map.get(site.id);
+            if (!upd) return site;
+            return {
+              ...site,
+              ...(upd.group !== undefined
+                ? { group: upd.group === 'General' ? '' : upd.group }
+                : {}),
+              sortOrder: upd.sortOrder,
+            };
+          })
+          .sort((a, b) => (a.sortOrder ?? 999999) - (b.sortOrder ?? 999999));
+      }
+      return { sites: nextSites, settings: nextSettings };
+    });
+    try {
+      const res = await api.reorderSites(payload);
+      set((s) => ({
+        sites: res.sites,
+        settings: { ...s.settings, siteGroupOrder: res.siteGroupOrder },
+      }));
+    } catch (err) {
+      get().toast('error', err instanceof Error ? err.message : 'Reorder failed');
+      await get().refreshSites();
     }
   },
 
@@ -655,6 +761,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
 
       if (wsRef) wsRef.close();
       wsRef = await connectWebSocket((event, data) => {
+        for (const fn of wsListeners) fn(event, data);
         if (event === 'log') {
           set((s) => ({ logs: [...s.logs.slice(-499), data as LogEntry] }));
         } else if (event === 'logs:cleared') {
@@ -684,7 +791,12 @@ export const useAppStore = create<AppStore>((set, get) => ({
           const item = data as TransferItem;
           if (item.direction === 'upload' && item.sessionId === get().activeSessionId) {
             void get().loadRemote(get().remoteCwd, item.sessionId, { recordHistory: false });
-          } else if (item.direction === 'download') {
+          } else if (
+            item.direction === 'download' &&
+            item.localPath &&
+            !item.localPath.startsWith('Edit (') &&
+            !item.localPath.startsWith('Built-in Editor')
+          ) {
             void get().loadLocal(get().localCwd, { recordHistory: false });
           }
         } else if (event === 'external:uploaded') {
@@ -743,6 +855,9 @@ export const useAppStore = create<AppStore>((set, get) => ({
       if (!get().panes.remote) get().setPaneVisible('remote', true);
       if (session.defaultLocalDir) void get().loadLocal(session.defaultLocalDir);
       await get().loadRemote(session.cwd, session.id);
+      if (session.protocol === 'ssh' && session.supportsTerminal) {
+        get().openTerminalAt(session.id, session.cwd);
+      }
       await get().refreshSites();
       get().toast('success', `Connected to ${session.name}`);
     } catch (err) {
@@ -779,6 +894,9 @@ export const useAppStore = create<AppStore>((set, get) => ({
       }));
       if (!get().panes.remote) get().setPaneVisible('remote', true);
       await get().loadRemote(session.cwd, session.id);
+      if (session.protocol === 'ssh' && session.supportsTerminal) {
+        get().openTerminalAt(session.id, session.cwd);
+      }
       get().toast('success', `Connected to ${session.host}`);
     } catch (err) {
       set({ connectingSiteId: null });

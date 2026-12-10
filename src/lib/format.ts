@@ -113,3 +113,68 @@ export function joinPath(base: string, name: string, isWindows: boolean): string
   const clean = base.replace(/[\\/]+$/, '');
   return `${clean}\\${name}`;
 }
+
+export interface ParsedConnectionUri {
+  protocol: import('../../server/types.js').Protocol;
+  host: string;
+  port: number;
+  username?: string;
+  password?: string;
+  remotePath?: string;
+  s3Bucket?: string;
+}
+
+export function parseConnectionUri(raw: string): ParsedConnectionUri | null {
+  const text = raw.trim();
+  if (!text) return null;
+  // Support shorthand `ssh user@host -p 2222` or `user@host`
+  const sshCmd = text.match(/^ssh\s+(?:-p\s+(\d+)\s+)?(?:([^@\s]+)@)?([^\s:]+)(?:\s+-p\s+(\d+))?/i);
+  if (sshCmd) {
+    return {
+      protocol: 'ssh',
+      host: sshCmd[3],
+      port: Number(sshCmd[1] || sshCmd[4] || 22),
+      username: sshCmd[2] || undefined,
+    };
+  }
+  if (!text.includes('://')) return null;
+  try {
+    const u = new URL(text);
+    const scheme = u.protocol.replace(/:$/, '').toLowerCase();
+    let protocol: import('../../server/types.js').Protocol = 'sftp';
+    if (scheme === 'ssh') protocol = 'ssh';
+    else if (scheme === 'sftp') protocol = 'sftp';
+    else if (scheme === 'scp') protocol = 'scp';
+    else if (scheme === 'ftp') protocol = 'ftp';
+    else if (scheme === 'ftps' || scheme === 'ftpes') protocol = 'ftps-explicit';
+    else if (scheme === 'webdav' || scheme === 'dav' || scheme === 'http') protocol = 'webdav';
+    else if (scheme === 'webdavs' || scheme === 'davs' || scheme === 'https') protocol = 'webdavs';
+    else if (scheme === 's3') protocol = 's3';
+    else return null;
+
+    const defaultPorts: Record<string, number> = {
+      ssh: 22,
+      sftp: 22,
+      scp: 22,
+      ftp: 21,
+      'ftps-explicit': 21,
+      'ftps-implicit': 990,
+      webdav: 80,
+      webdavs: 443,
+      s3: 443,
+    };
+    const pathname = u.pathname && u.pathname !== '/' ? decodeURIComponent(u.pathname) : undefined;
+    return {
+      protocol,
+      host: u.hostname,
+      port: u.port ? Number(u.port) : defaultPorts[protocol],
+      username: u.username ? decodeURIComponent(u.username) : undefined,
+      password: u.password ? decodeURIComponent(u.password) : undefined,
+      ...(protocol === 's3' && pathname
+        ? { s3Bucket: pathname.replace(/^\/+/, '').split('/')[0] }
+        : { remotePath: pathname }),
+    };
+  } catch {
+    return null;
+  }
+}

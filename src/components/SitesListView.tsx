@@ -12,10 +12,12 @@ import {
   Plus,
   Robot,
   SpinnerGap,
+  TerminalWindow,
   Trash,
   UploadSimple,
   X,
 } from '@phosphor-icons/react';
+import { protocolShortLabel } from '../../server/types.js';
 import { useAppStore } from '../store/useAppStore.js';
 import { api } from '../lib/api.js';
 import { FolderSvg } from './FileIcons.js';
@@ -28,14 +30,18 @@ interface SitesListViewProps {
   setImportOpen?: (open: boolean) => void;
 }
 
+type DragPayload =
+  | { kind: 'site'; siteId: string; fromGroup: string }
+  | { kind: 'group'; groupName: string };
+
 export function SitesListView({
-  compact = false,
   importOpen: externalImportOpen,
   setImportOpen: setExternalImportOpen,
 }: SitesListViewProps) {
   const {
     sites,
     sessions,
+    settings,
     connectingSiteId,
     iconPack,
     connectToSite,
@@ -43,6 +49,7 @@ export function SitesListView({
     openNewSiteModal,
     openEditSiteModal,
     refreshSites,
+    reorderSites,
     confirmDialog,
     toast,
   } = useAppStore();
@@ -54,6 +61,14 @@ export function SitesListView({
   const [importText, setImportText] = useState('');
   const [ctx, setCtx] = useState<{ x: number; y: number; site: PublicSite } | null>(null);
 
+  // Drag & Drop state for reordering folders and sites
+  const [dragging, setDragging] = useState<DragPayload | null>(null);
+  const [dropTarget, setDropTarget] = useState<
+    | { kind: 'group'; groupName: string; edge: 'before' | 'into' | 'after' }
+    | { kind: 'site'; siteId: string; groupName: string; edge: 'before' | 'after' }
+    | null
+  >(null);
+
   const importOpen = externalImportOpen ?? internalImportOpen;
   const setImportOpen = setExternalImportOpen ?? setInternalImportOpen;
 
@@ -63,6 +78,8 @@ export function SitesListView({
     window.addEventListener('click', close);
     return () => window.removeEventListener('click', close);
   }, [ctx]);
+
+  const groupOrder = settings.siteGroupOrder || [];
 
   const grouped = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -83,8 +100,84 @@ export function SitesListView({
       if (!map.has(g)) map.set(g, []);
       map.get(g)!.push(s);
     }
-    return Array.from(map.entries()).sort(([a], [b]) => a.localeCompare(b));
-  }, [sites, query]);
+
+    // Respect saved sortOrder within each group
+    for (const list of map.values()) {
+      list.sort((a, b) => (a.sortOrder ?? 999999) - (b.sortOrder ?? 999999));
+    }
+
+    // Respect saved folder order first, then alphabetical for any new groups
+    const orderIdx = new Map(groupOrder.map((name, idx) => [name, idx]));
+    return Array.from(map.entries()).sort(([a], [b]) => {
+      const ia = orderIdx.has(a) ? orderIdx.get(a)! : 999999;
+      const ib = orderIdx.has(b) ? orderIdx.get(b)! : 999999;
+      if (ia !== ib) return ia - ib;
+      return a.localeCompare(b);
+    });
+  }, [sites, query, groupOrder]);
+
+  const commitSiteDrop = async (
+    dragSiteId: string,
+    targetGroup: string,
+    targetSiteId?: string,
+    edge: 'before' | 'after' | 'into' = 'into'
+  ) => {
+    const groupNames = grouped.map(([g]) => g);
+    const map = new Map<string, PublicSite[]>();
+    for (const [g, list] of grouped) {
+      map.set(g, [...list]);
+    }
+
+    let moved: PublicSite | null = null;
+    for (const [, list] of map) {
+      const idx = list.findIndex((s) => s.id === dragSiteId);
+      if (idx >= 0) {
+        [moved] = list.splice(idx, 1);
+        break;
+      }
+    }
+    if (!moved) return;
+
+    const destList = map.get(targetGroup) || [];
+    if (!map.has(targetGroup)) {
+      map.set(targetGroup, destList);
+      groupNames.push(targetGroup);
+    }
+
+    if (targetSiteId) {
+      const idx = destList.findIndex((s) => s.id === targetSiteId);
+      if (idx >= 0) {
+        destList.splice(edge === 'after' ? idx + 1 : idx, 0, moved);
+      } else {
+        destList.push(moved);
+      }
+    } else {
+      destList.push(moved);
+    }
+
+    // Flatten into global sortOrder across all groups
+    const updates: Array<{ id: string; group: string; sortOrder: number }> = [];
+    let counter = 0;
+    for (const g of groupNames) {
+      for (const s of map.get(g) || []) {
+        updates.push({ id: s.id, group: g, sortOrder: counter++ });
+      }
+    }
+    await reorderSites({ groupOrder: groupNames, sites: updates });
+  };
+
+  const commitGroupDrop = async (
+    dragGroup: string,
+    targetGroup: string,
+    edge: 'before' | 'after'
+  ) => {
+    if (dragGroup === targetGroup) return;
+    const names = grouped.map(([g]) => g).filter((g) => g !== dragGroup);
+    const idx = names.indexOf(targetGroup);
+    if (idx < 0) return;
+    names.splice(edge === 'after' ? idx + 1 : idx, 0, dragGroup);
+    await reorderSites({ groupOrder: names });
+  };
 
   const handleDelete = async (site: PublicSite) => {
     const ok = await confirmDialog({
@@ -117,6 +210,10 @@ export function SitesListView({
         privateKeyPath: site.privateKeyPath,
         defaultLocalDir: site.defaultLocalDir,
         defaultRemoteDir: site.defaultRemoteDir,
+        s3Region: site.s3Region,
+        s3Bucket: site.s3Bucket,
+        s3ForcePathStyle: site.s3ForcePathStyle,
+        webdavBasePath: site.webdavBasePath,
         color: site.color,
         passive: site.passive,
         verifyTls: site.verifyTls,
@@ -149,24 +246,35 @@ export function SitesListView({
     }
   };
 
+  const handleImportSshConfig = async () => {
+    try {
+      const res = await api.importSshConfig();
+      await refreshSites();
+      setImportOpen(false);
+      toast('success', `Imported ${res.importedCount} host(s) from ~/.ssh/config`);
+    } catch (err) {
+      toast('error', err instanceof Error ? err.message : 'SSH config import failed');
+    }
+  };
+
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {/* Search Bar */}
-      <div className="p-2">
+      <div className="p-2 pb-1.5">
         <div
-          className="flex h-8.5 items-center gap-2 rounded-lg border px-2.5"
+          className="flex h-8 items-center gap-2 rounded-lg border px-2.5"
           style={{
             backgroundColor: 'var(--bg-input)',
             borderColor: 'var(--border-subtle)',
           }}
         >
-          <MagnifyingGlass size={14} style={{ color: 'var(--text-muted)' }} />
+          <MagnifyingGlass size={13} style={{ color: 'var(--text-muted)' }} />
           <input
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search sites, hosts, folders..."
-            className="w-full bg-transparent text-[12.5px] outline-none placeholder:text-[var(--text-muted)]"
+            className="w-full bg-transparent text-[12px] outline-none placeholder:text-[var(--text-muted)]"
           />
           {query && (
             <button
@@ -199,6 +307,18 @@ export function SitesListView({
               <X size={13} />
             </button>
           </div>
+          <button
+            type="button"
+            onClick={() => void handleImportSshConfig()}
+            className="neo-transition mb-2 flex w-full items-center justify-center gap-1.5 rounded-lg border py-1.5 text-[11.5px] font-medium cursor-pointer hover:border-blue-500/60"
+            style={{
+              backgroundColor: 'var(--bg-chrome)',
+              borderColor: 'var(--border-subtle)',
+            }}
+          >
+            <TerminalWindow size={13} style={{ color: 'var(--success)' }} />
+            <span>Auto-import from ~/.ssh/config</span>
+          </button>
           <div className="mb-2 flex gap-1">
             {(['winscp-ini', 'json'] as const).map((fmt) => (
               <button
@@ -243,8 +363,14 @@ export function SitesListView({
         </div>
       )}
 
-      {/* High-Contrast Folder Tree + Clean Play/Pause Site Rows */}
-      <div className="flex-1 overflow-y-auto px-2 pb-2">
+      {/* Compact Draggable Folder Tree + Single-Line Site Rows */}
+      <div
+        className="flex-1 overflow-y-auto px-2 pb-2"
+        onDragEnd={() => {
+          setDragging(null);
+          setDropTarget(null);
+        }}
+      >
         {grouped.length === 0 ? (
           <div className="flex flex-col items-center justify-center px-3 py-10 text-center">
             <div
@@ -261,7 +387,7 @@ export function SitesListView({
               className="mt-1 text-[12px] leading-relaxed"
               style={{ color: 'var(--text-muted)' }}
             >
-              Add an SFTP, FTP, or FTPS server or import your WinSCP.ini sites.
+              Add an SSH, SFTP, FTP, WebDAV, or S3 server or import from WinSCP / ~/.ssh/config.
             </p>
             <button
               type="button"
@@ -277,45 +403,104 @@ export function SitesListView({
             </button>
           </div>
         ) : (
-          <div className="space-y-2.5">
+          <div className="space-y-1.5">
             {grouped.map(([groupName, groupSites]) => {
               const isCollapsed = collapsed[groupName];
               const connectedInGroup = groupSites.filter((s) =>
                 sessions.some((sess) => sess.siteId === s.id)
               ).length;
+              const isGroupDropBefore =
+                dropTarget?.kind === 'group' &&
+                dropTarget.groupName === groupName &&
+                dropTarget.edge === 'before';
+              const isGroupDropAfter =
+                dropTarget?.kind === 'group' &&
+                dropTarget.groupName === groupName &&
+                dropTarget.edge === 'after';
+              const isGroupDropInto =
+                dropTarget?.kind === 'group' &&
+                dropTarget.groupName === groupName &&
+                dropTarget.edge === 'into';
+
               return (
-                <div key={groupName}>
-                  {/* Prominent High-Contrast Folder Header */}
+                <div
+                  key={groupName}
+                  className="relative"
+                  style={{
+                    borderTop: isGroupDropBefore ? '2px solid var(--accent)' : undefined,
+                    borderBottom: isGroupDropAfter ? '2px solid var(--accent)' : undefined,
+                  }}
+                >
+                  {/* Draggable Folder Header (drag folder to reorder OR drop a site onto folder to move it!) */}
                   <button
                     type="button"
+                    draggable={!query.trim()}
+                    onDragStart={(e) => {
+                      setDragging({ kind: 'group', groupName });
+                      e.dataTransfer.effectAllowed = 'move';
+                      e.dataTransfer.setData('text/plain', `group:${groupName}`);
+                    }}
+                    onDragOver={(e) => {
+                      if (!dragging) return;
+                      e.preventDefault();
+                      if (dragging.kind === 'site') {
+                        setDropTarget({ kind: 'group', groupName, edge: 'into' });
+                      } else if (dragging.kind === 'group' && dragging.groupName !== groupName) {
+                        const rect = e.currentTarget.getBoundingClientRect();
+                        const edge = e.clientY - rect.top < rect.height / 2 ? 'before' : 'after';
+                        setDropTarget({ kind: 'group', groupName, edge });
+                      }
+                    }}
+                    onDragLeave={() => {
+                      if (dropTarget?.kind === 'group' && dropTarget.groupName === groupName) {
+                        setDropTarget(null);
+                      }
+                    }}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      if (!dragging) return;
+                      const d = dragging;
+                      const dt = dropTarget;
+                      setDragging(null);
+                      setDropTarget(null);
+                      if (d.kind === 'site') {
+                        void commitSiteDrop(d.siteId, groupName, undefined, 'into');
+                      } else if (d.kind === 'group' && dt?.kind === 'group' && dt.edge !== 'into') {
+                        void commitGroupDrop(d.groupName, groupName, dt.edge);
+                      }
+                    }}
                     onClick={() =>
                       setCollapsed((c) => ({ ...c, [groupName]: !c[groupName] }))
                     }
-                    className="neo-transition flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left cursor-pointer hover:bg-black/5 dark:hover:bg-white/6"
-                    style={{ backgroundColor: 'var(--bg-hover)' }}
+                    title="Click to expand/collapse · Drag to reorder folders or drop a site here"
+                    className="neo-transition flex w-full items-center gap-1.5 rounded-lg border px-2 py-1 text-left cursor-pointer hover:bg-black/5 dark:hover:bg-white/6"
+                    style={{
+                      backgroundColor: isGroupDropInto ? 'var(--accent-soft)' : 'var(--bg-hover)',
+                      borderColor: isGroupDropInto ? 'var(--accent)' : 'transparent',
+                    }}
                   >
                     {isCollapsed ? (
-                      <CaretRight size={13} weight="bold" style={{ color: 'var(--text-secondary)' }} />
+                      <CaretRight size={12} weight="bold" style={{ color: 'var(--text-secondary)' }} />
                     ) : (
-                      <CaretDown size={13} weight="bold" style={{ color: 'var(--text-secondary)' }} />
+                      <CaretDown size={12} weight="bold" style={{ color: 'var(--text-secondary)' }} />
                     )}
-                    <FolderSvg name={groupName} pack={iconPack} size={16} open={!isCollapsed} />
-                    <span className="min-w-0 flex-1 truncate text-[12.5px] font-semibold">
+                    <FolderSvg name={groupName} pack={iconPack} size={15} open={!isCollapsed} />
+                    <span className="min-w-0 flex-1 truncate text-[12px] font-semibold">
                       {groupName}
                     </span>
                     {connectedInGroup > 0 && (
                       <span
-                        className="rounded-full px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums"
+                        className="rounded-full px-1.5 py-0.5 font-mono text-[9.5px] font-semibold tabular-nums"
                         style={{
                           backgroundColor: 'var(--success-soft)',
                           color: 'var(--success)',
                         }}
                       >
-                        {connectedInGroup} live
+                        {connectedInGroup}
                       </span>
                     )}
                     <span
-                      className="rounded-md px-1.5 py-0.5 font-mono text-[10.5px] font-medium tabular-nums"
+                      className="rounded px-1.5 py-0.5 font-mono text-[10px] font-medium tabular-nums"
                       style={{
                         backgroundColor: 'var(--bg-surface)',
                         color: 'var(--text-secondary)',
@@ -325,15 +510,64 @@ export function SitesListView({
                     </span>
                   </button>
 
-                  {/* Site Rows */}
+                  {/* Ultra-Compact Single-Line Draggable Site Rows */}
                   {!isCollapsed && (
-                    <div className="mt-1 space-y-1 pl-1">
+                    <div className="mt-1 space-y-0.5 pl-1">
                       {groupSites.map((site) => {
                         const isConnected = sessions.some((sess) => sess.siteId === site.id);
                         const isConnecting = connectingSiteId === site.id;
+                        const isDropBefore =
+                          dropTarget?.kind === 'site' &&
+                          dropTarget.siteId === site.id &&
+                          dropTarget.edge === 'before';
+                        const isDropAfter =
+                          dropTarget?.kind === 'site' &&
+                          dropTarget.siteId === site.id &&
+                          dropTarget.edge === 'after';
+                        const tooltip = `${site.name}\n${site.protocol.toUpperCase()} · ${
+                          site.username ? `${site.username}@` : ''
+                        }${site.host}:${site.port}\nDouble-click to connect · Drag to reorder · Right-click for options`;
+
                         return (
                           <div
                             key={site.id}
+                            draggable={!query.trim()}
+                            onDragStart={(e) => {
+                              e.stopPropagation();
+                              setDragging({
+                                kind: 'site',
+                                siteId: site.id,
+                                fromGroup: groupName,
+                              });
+                              e.dataTransfer.effectAllowed = 'move';
+                              e.dataTransfer.setData('text/plain', `site:${site.id}`);
+                            }}
+                            onDragOver={(e) => {
+                              if (dragging?.kind !== 'site' || dragging.siteId === site.id) return;
+                              e.preventDefault();
+                              e.stopPropagation();
+                              const rect = e.currentTarget.getBoundingClientRect();
+                              const edge = e.clientY - rect.top < rect.height / 2 ? 'before' : 'after';
+                              setDropTarget({ kind: 'site', siteId: site.id, groupName, edge });
+                            }}
+                            onDragLeave={() => {
+                              if (dropTarget?.kind === 'site' && dropTarget.siteId === site.id) {
+                                setDropTarget(null);
+                              }
+                            }}
+                            onDrop={(e) => {
+                              if (dragging?.kind !== 'site') return;
+                              e.preventDefault();
+                              e.stopPropagation();
+                              const rect = e.currentTarget.getBoundingClientRect();
+                              const edge = e.clientY - rect.top < rect.height / 2 ? 'before' : 'after';
+                              const dragId = dragging.siteId;
+                              setDragging(null);
+                              setDropTarget(null);
+                              if (dragId !== site.id) {
+                                void commitSiteDrop(dragId, groupName, site.id, edge);
+                              }
+                            }}
                             onDoubleClick={() => void connectToSite(site.id)}
                             onContextMenu={(e) => {
                               e.preventDefault();
@@ -343,10 +577,8 @@ export function SitesListView({
                                 site,
                               });
                             }}
-                            title="Double-click to connect · Right-click for Edit / Copy / Delete"
-                            className={`neo-transition group flex items-center gap-2 rounded-lg border px-2.5 ${
-                              compact ? 'py-1.5' : 'py-2'
-                            } cursor-pointer`}
+                            title={tooltip}
+                            className="neo-transition group relative flex items-center gap-1.5 rounded-lg border px-2 py-1 cursor-pointer"
                             style={{
                               backgroundColor: isConnected
                                 ? 'var(--success-soft)'
@@ -358,11 +590,18 @@ export function SitesListView({
                                 : isConnecting
                                   ? 'var(--accent)'
                                   : 'var(--border-subtle)',
+                              boxShadow: isDropBefore
+                                ? 'inset 0 2px 0 0 var(--accent)'
+                                : isDropAfter
+                                  ? 'inset 0 -2px 0 0 var(--accent)'
+                                  : undefined,
+                              opacity:
+                                dragging?.kind === 'site' && dragging.siteId === site.id ? 0.45 : 1,
                             }}
                           >
-                            {/* Status Indicator Dot */}
+                            {/* Status Dot */}
                             <span
-                              className="h-2.5 w-2.5 shrink-0 rounded-full"
+                              className="h-2 w-2 shrink-0 rounded-full"
                               style={{
                                 backgroundColor: isConnected
                                   ? 'var(--success)'
@@ -370,60 +609,45 @@ export function SitesListView({
                                     ? 'var(--accent)'
                                     : 'var(--border-strong)',
                                 boxShadow: isConnected
-                                  ? '0 0 8px rgba(16, 185, 129, 0.7)'
+                                  ? '0 0 6px rgba(16, 185, 129, 0.7)'
                                   : 'none',
                               }}
                             />
 
-                            {/* Name & Host */}
-                            <div className="min-w-0 flex-1">
-                              <div className="flex items-center gap-1.5">
-                                <span
-                                  className="truncate text-[13px] font-medium"
-                                  style={{
-                                    color: isConnected
-                                      ? 'var(--success)'
-                                      : 'var(--text-primary)',
-                                  }}
-                                >
-                                  {site.name}
-                                </span>
-                                {site.aiAllowed && (
-                                  <span title="AI Bridge allowed">
-                                    <Robot
-                                      size={12}
-                                      weight="duotone"
-                                      style={{ color: 'var(--accent)' }}
-                                    />
-                                  </span>
-                                )}
-                              </div>
-                              <div className="flex items-center gap-1.5">
-                                <span
-                                  className="truncate font-mono text-[11px]"
-                                  style={{ color: 'var(--text-muted)' }}
-                                >
-                                  {isConnecting
-                                    ? 'Connecting...'
-                                    : `${site.username ? `${site.username}@` : ''}${site.host}:${site.port}`}
-                                </span>
-                              </div>
-                            </div>
-
-                            {/* Protocol Pill */}
+                            {/* Single-line Site Name */}
                             <span
-                              className="shrink-0 rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase"
+                              className="min-w-0 flex-1 truncate text-[12.5px] font-medium"
+                              style={{
+                                color: isConnected
+                                  ? 'var(--success)'
+                                  : 'var(--text-primary)',
+                              }}
+                            >
+                              {site.name}
+                            </span>
+
+                            {site.aiAllowed && (
+                              <span title="AI Bridge allowed" className="shrink-0">
+                                <Robot
+                                  size={11}
+                                  weight="duotone"
+                                  style={{ color: 'var(--accent)' }}
+                                />
+                              </span>
+                            )}
+
+                            {/* Compact Protocol Pill */}
+                            <span
+                              className="shrink-0 rounded px-1 py-0.5 font-mono text-[9.5px] font-semibold uppercase"
                               style={{
                                 backgroundColor: 'var(--bg-chrome)',
                                 color: 'var(--text-secondary)',
                               }}
                             >
-                              {site.protocol.startsWith('ftps')
-                                ? 'FTPS'
-                                : site.protocol.toUpperCase()}
+                              {protocolShortLabel(site.protocol)}
                             </span>
 
-                            {/* Play (Connect) / Pause (Disconnect) / Live Spinner Button */}
+                            {/* Play / Pause / Spinner */}
                             <button
                               type="button"
                               disabled={isConnecting}
@@ -439,7 +663,7 @@ export function SitesListView({
                                 if (isConnected) void disconnectSite(site.id);
                                 else void connectToSite(site.id);
                               }}
-                              className="neo-transition flex h-7 w-7 shrink-0 items-center justify-center rounded-lg cursor-pointer active:scale-95"
+                              className="neo-transition flex h-6 w-6 shrink-0 items-center justify-center rounded-md cursor-pointer active:scale-95"
                               style={{
                                 backgroundColor: isConnecting
                                   ? 'var(--accent)'
@@ -451,11 +675,11 @@ export function SitesListView({
                               }}
                             >
                               {isConnecting ? (
-                                <SpinnerGap size={14} weight="bold" className="animate-spin" />
+                                <SpinnerGap size={12} weight="bold" className="animate-spin" />
                               ) : isConnected ? (
-                                <Pause size={13} weight="fill" />
+                                <Pause size={11} weight="fill" />
                               ) : (
-                                <Play size={13} weight="fill" />
+                                <Play size={11} weight="fill" />
                               )}
                             </button>
                           </div>

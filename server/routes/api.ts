@@ -210,7 +210,7 @@ export async function handleApiRequest(
       return sendJson(res, 200, {
         ok: true,
         name: 'NeoFTP',
-        version: '0.1.0',
+        version: '0.4.0',
         role,
         aiMode: settings.aiPolicy.mode,
       });
@@ -306,6 +306,30 @@ export async function handleApiRequest(
       return sendJson(res, 201, { site: toPublicSite(saved) });
     }
 
+    if (method === 'POST' && pathname === '/api/sites/reorder') {
+      if (role !== 'ui') throw new HttpError(403, 'UI-only endpoint');
+      const body = await readJsonBody<{
+        groupOrder?: string[];
+        sites?: Array<{ id: string; group?: string; sortOrder: number }>;
+      }>(req);
+      const updated = ctx.vault.reorderSites(body);
+      return sendJson(res, 200, {
+        sites: updated.sites.map(toPublicSite),
+        siteGroupOrder: updated.siteGroupOrder,
+      });
+    }
+
+    if (method === 'POST' && pathname === '/api/sites/import-ssh-config') {
+      if (role !== 'ui') throw new HttpError(403, 'UI-only endpoint');
+      const body = await readJsonBody<{ content?: string }>(req);
+      const imported = ctx.vault.importSshConfig(body.content);
+      ctx.sessions.log('success', 'Site Manager', `Imported ${imported.length} SSH config host(s).`);
+      return sendJson(res, 200, {
+        importedCount: imported.length,
+        sites: ctx.vault.listSites().map(toPublicSite),
+      });
+    }
+
     if (method === 'POST' && pathname === '/api/sites/import') {
       if (role !== 'ui') throw new HttpError(403, 'UI-only endpoint');
       const body = await readJsonBody<{ format: 'json' | 'winscp-ini'; content: string }>(req);
@@ -377,12 +401,16 @@ export async function handleApiRequest(
         host?: string;
         port?: number;
         username?: string;
-        authType?: 'password' | 'key' | 'anonymous';
+        authType?: 'password' | 'key' | 'agent' | 'anonymous';
         password?: string;
         privateKeyPath?: string;
         privateKeyContent?: string;
         passphrase?: string;
         defaultRemoteDir?: string;
+        s3Region?: string;
+        s3Bucket?: string;
+        s3ForcePathStyle?: boolean;
+        webdavBasePath?: string;
         verifyTls?: boolean;
         passive?: boolean;
         name?: string;
@@ -428,6 +456,10 @@ export async function handleApiRequest(
           privateKeyContent: body.privateKeyContent,
           passphrase: body.passphrase,
           defaultRemoteDir: body.defaultRemoteDir,
+          s3Region: body.s3Region,
+          s3Bucket: body.s3Bucket,
+          s3ForcePathStyle: body.s3ForcePathStyle,
+          webdavBasePath: body.webdavBasePath,
           verifyTls: body.verifyTls,
           passive: body.passive,
         },
@@ -472,11 +504,30 @@ export async function handleApiRequest(
           role === 'ai'
             ? settings.aiPolicy.maxReadBytes
             : Math.max(settings.aiPolicy.maxReadBytes, 5 * 1024 * 1024);
-        const file = await session.adapter.readFile(targetPath, maxBytes);
-        return sendJson(res, 200, {
-          path: normalizeRemotePath(targetPath),
-          ...file,
-        });
+        const normPath = normalizeRemotePath(targetPath);
+        const trackInQueue = role === 'ui' && url.searchParams.get('track') !== '0';
+        const tracker = trackInQueue
+          ? ctx.transfers.createTrackedTransfer({
+              sessionId,
+              siteName: session.site.name || session.site.host,
+              direction: 'download',
+              fileName: path.posix.basename(normPath),
+              localPath: 'Built-in Editor (Preview)',
+              remotePath: normPath,
+              totalBytes: 0,
+            })
+          : null;
+        try {
+          const file = await session.adapter.readFile(normPath, maxBytes);
+          tracker?.complete(file.size);
+          return sendJson(res, 200, {
+            path: normPath,
+            ...file,
+          });
+        } catch (err) {
+          tracker?.fail(err instanceof Error ? err.message : String(err));
+          throw err;
+        }
       }
 
       if (method === 'GET' && action === 'media') {
@@ -516,16 +567,36 @@ export async function handleApiRequest(
           throw new HttpError(400, 'path and content are required');
         }
         enforceAiPolicy(true, `Wrote remote file ${session.site.name}:${body.path}`);
-        const bytes = await session.adapter.writeFile(body.path, body.content);
-        ctx.sessions.log(
-          'success',
-          session.site.name,
-          `Saved ${normalizeRemotePath(body.path)} (${bytes} bytes)`
-        );
-        return sendJson(res, 200, {
-          path: normalizeRemotePath(body.path),
-          bytes,
-        });
+        const normPath = normalizeRemotePath(body.path);
+        const byteLen = Buffer.byteLength(body.content, 'utf8');
+        const tracker =
+          role === 'ui'
+            ? ctx.transfers.createTrackedTransfer({
+                sessionId,
+                siteName: session.site.name || session.site.host,
+                direction: 'upload',
+                fileName: path.posix.basename(normPath),
+                localPath: 'Built-in Editor (Save)',
+                remotePath: normPath,
+                totalBytes: byteLen,
+              })
+            : null;
+        try {
+          const bytes = await session.adapter.writeFile(normPath, body.content);
+          tracker?.complete(bytes);
+          ctx.sessions.log(
+            'success',
+            session.site.name,
+            `Saved ${normPath} (${bytes} bytes)`
+          );
+          return sendJson(res, 200, {
+            path: normPath,
+            bytes,
+          });
+        } catch (err) {
+          tracker?.fail(err instanceof Error ? err.message : String(err));
+          throw err;
+        }
       }
 
       if (method === 'POST' && action === 'mkdir') {
@@ -625,7 +696,8 @@ export async function handleApiRequest(
           sessionId,
           body.path,
           editor,
-          (uploaded) => ctx.broadcast?.('external:uploaded', uploaded)
+          (uploaded) => ctx.broadcast?.('external:uploaded', uploaded),
+          ctx.transfers
         );
         return sendJson(res, 200, { useBuiltin: false, ...info });
       }

@@ -346,11 +346,13 @@ export class TransferEngine extends EventEmitter {
     this.emit('transfers:reset', this.list());
   }
 
-  // Tracks direct HTTP/drag-drop uploads in the live Transfer Queue so users always see progress
-  createExternalUploadTracker(params: {
+  // Tracks direct uploads/downloads, inline saves, and external editor transfers in the live Transfer Queue
+  createTrackedTransfer(params: {
     sessionId: string;
     siteName: string;
+    direction: 'upload' | 'download';
     fileName: string;
+    localPath?: string;
     remotePath: string;
     totalBytes: number;
   }) {
@@ -358,8 +360,8 @@ export class TransferEngine extends EventEmitter {
       id: crypto.randomUUID(),
       sessionId: params.sessionId,
       siteName: params.siteName,
-      direction: 'upload',
-      localPath: params.fileName,
+      direction: params.direction,
+      localPath: params.localPath || params.fileName,
       remotePath: params.remotePath,
       fileName: params.fileName,
       isDirectory: false,
@@ -412,6 +414,16 @@ export class TransferEngine extends EventEmitter {
         this.emitUpdate(item);
       },
     };
+  }
+
+  createExternalUploadTracker(params: {
+    sessionId: string;
+    siteName: string;
+    fileName: string;
+    remotePath: string;
+    totalBytes: number;
+  }) {
+    return this.createTrackedTransfer({ ...params, direction: 'upload' });
   }
 
   private pump(): void {

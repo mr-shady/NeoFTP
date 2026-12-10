@@ -1,27 +1,52 @@
 import { useEffect, useState } from 'react';
 import {
   CheckCircle,
+  Cloud,
   FolderOpen,
   Globe,
+  HardDrives,
   Key,
   Lightning,
+  LinkSimple,
   Lock,
   Plug,
   Robot,
   Sliders,
+  TerminalWindow,
   WarningCircle,
   X,
 } from '@phosphor-icons/react';
-import type {
-  AuthType,
-  Protocol,
-  ProxyType,
-  SiteColor,
-  TransferMode,
-  ViewMode,
+import {
+  defaultPortForProtocol,
+  isSshProtocol,
+  type AuthType,
+  type Protocol,
+  type ProxyType,
+  type SiteColor,
+  type TransferMode,
+  type ViewMode,
 } from '../../server/types.js';
 import { useAppStore } from '../store/useAppStore.js';
 import { api } from '../lib/api.js';
+import { parseConnectionUri } from '../lib/format.js';
+
+const PROTOCOL_CARDS: Array<{
+  id: Protocol;
+  label: string;
+  desc: string;
+  group: 'ssh' | 'ftp' | 'cloud';
+  icon: typeof TerminalWindow;
+}> = [
+  { id: 'ssh', label: 'SSH', desc: 'Terminal + SFTP', group: 'ssh', icon: TerminalWindow },
+  { id: 'sftp', label: 'SFTP', desc: 'SSH Files', group: 'ssh', icon: HardDrives },
+  { id: 'scp', label: 'SCP', desc: 'Shell FS', group: 'ssh', icon: TerminalWindow },
+  { id: 'ftps-explicit', label: 'FTPS', desc: 'Explicit TLS', group: 'ftp', icon: Lock },
+  { id: 'ftps-implicit', label: 'FTPS 990', desc: 'Implicit TLS', group: 'ftp', icon: Lock },
+  { id: 'ftp', label: 'FTP', desc: 'Plain FTP', group: 'ftp', icon: Plug },
+  { id: 'webdavs', label: 'WebDAVS', desc: 'HTTPS DAV', group: 'cloud', icon: Globe },
+  { id: 'webdav', label: 'WebDAV', desc: 'HTTP DAV', group: 'cloud', icon: Globe },
+  { id: 's3', label: 'S3 / R2', desc: 'Object Store', group: 'cloud', icon: Cloud },
+];
 
 const COLORS: Array<{ id: SiteColor; cls: string; label: string }> = [
   { id: 'neutral', cls: 'bg-slate-400', label: 'Neutral' },
@@ -72,12 +97,28 @@ export function SiteModal() {
   const [aiAllowed, setAiAllowed] = useState(false);
   const [notes, setNotes] = useState('');
 
-  // Per-site proxy settings
+  // Per-site proxy & SSH jump host settings
   const [proxyType, setProxyType] = useState<ProxyType>('global');
   const [proxyHost, setProxyHost] = useState('');
   const [proxyPort, setProxyPort] = useState('1080');
   const [proxyUser, setProxyUser] = useState('');
   const [proxyPass, setProxyPass] = useState('');
+
+  // SSH Jump Host / Bastion
+  const [jumpEnabled, setJumpEnabled] = useState(false);
+  const [jumpHost, setJumpHost] = useState('');
+  const [jumpPort, setJumpPort] = useState('22');
+  const [jumpUser, setJumpUser] = useState('');
+  const [jumpPass, setJumpPass] = useState('');
+  const [jumpKeyPath, setJumpKeyPath] = useState('');
+
+  // Protocol-specific fields
+  const [s3Bucket, setS3Bucket] = useState('');
+  const [s3Region, setS3Region] = useState('us-east-1');
+  const [s3ForcePathStyle, setS3ForcePathStyle] = useState(true);
+  const [webdavBasePath, setWebdavBasePath] = useState('');
+  const [startupCommand, setStartupCommand] = useState('');
+  const [uriDraft, setUriDraft] = useState('');
 
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
@@ -121,6 +162,18 @@ export function SiteModal() {
       setProxyPort(String(editingSite.proxy?.port || 1080));
       setProxyUser(editingSite.proxy?.username || '');
       setProxyPass('');
+      setJumpEnabled(Boolean(editingSite.jumpHost?.enabled));
+      setJumpHost(editingSite.jumpHost?.host || '');
+      setJumpPort(String(editingSite.jumpHost?.port || 22));
+      setJumpUser(editingSite.jumpHost?.username || '');
+      setJumpPass('');
+      setJumpKeyPath(editingSite.jumpHost?.privateKeyPath || '');
+      setS3Bucket(editingSite.s3Bucket || '');
+      setS3Region(editingSite.s3Region || 'us-east-1');
+      setS3ForcePathStyle(editingSite.s3ForcePathStyle ?? true);
+      setWebdavBasePath(editingSite.webdavBasePath || '');
+      setStartupCommand(editingSite.startupCommand || '');
+      setUriDraft('');
     } else {
       setName('');
       setGroup('Production');
@@ -152,6 +205,18 @@ export function SiteModal() {
       setProxyPort('1080');
       setProxyUser('');
       setProxyPass('');
+      setJumpEnabled(false);
+      setJumpHost('');
+      setJumpPort('22');
+      setJumpUser('');
+      setJumpPass('');
+      setJumpKeyPath('');
+      setS3Bucket('');
+      setS3Region('us-east-1');
+      setS3ForcePathStyle(true);
+      setWebdavBasePath('');
+      setStartupCommand('');
+      setUriDraft('');
     }
   }, [siteModalOpen, editingSite]);
 
@@ -166,16 +231,23 @@ export function SiteModal() {
     };
     if (proxyPass !== '') proxyPayload.password = proxyPass;
 
+    const jumpPayload: Record<string, unknown> = {
+      enabled: jumpEnabled,
+      host: jumpHost.trim() || undefined,
+      port: Number(jumpPort) || 22,
+      username: jumpUser.trim() || undefined,
+      privateKeyPath: jumpKeyPath.trim() || undefined,
+    };
+    if (jumpPass !== '') jumpPayload.password = jumpPass;
+
     const payload: Record<string, unknown> = {
       name: name.trim() || host.trim(),
       group: group.trim(),
       protocol,
       host: host.trim(),
-      port:
-        Number(port) ||
-        (protocol === 'sftp' ? 22 : protocol === 'ftps-implicit' ? 990 : 21),
+      port: Number(port) || defaultPortForProtocol(protocol),
       username: username.trim(),
-      authType,
+      authType: protocol === 's3' ? 'password' : authType,
       privateKeyPath: privateKeyPath.trim() || undefined,
       defaultLocalDir: defaultLocalDir.trim() || undefined,
       defaultRemoteDir: defaultRemoteDir.trim() || undefined,
@@ -190,6 +262,15 @@ export function SiteModal() {
       maxRetries: Math.max(0, Number(maxRetries) || 0),
       speedLimitKbps: Math.max(0, Number(speedLimitKbps) || 0),
       proxy: proxyPayload,
+      jumpHost: isSshProtocol(protocol) ? jumpPayload : undefined,
+      s3Bucket: protocol === 's3' ? s3Bucket.trim() || undefined : undefined,
+      s3Region: protocol === 's3' ? s3Region.trim() || 'us-east-1' : undefined,
+      s3ForcePathStyle: protocol === 's3' ? s3ForcePathStyle : undefined,
+      webdavBasePath:
+        protocol === 'webdav' || protocol === 'webdavs'
+          ? webdavBasePath.trim() || undefined
+          : undefined,
+      startupCommand: isSshProtocol(protocol) ? startupCommand.trim() || undefined : undefined,
       aiAllowed,
       notes: notes.trim() || undefined,
     };
@@ -279,9 +360,28 @@ export function SiteModal() {
   const tabs: Array<{ id: SiteTab; label: string; icon: typeof Lock }> = [
     { id: 'connection', label: 'Connection', icon: Lock },
     { id: 'directories', label: 'Directories & View', icon: FolderOpen },
-    { id: 'proxy', label: 'Proxy', icon: Globe },
+    { id: 'proxy', label: 'Proxy & Tunnel', icon: Globe },
     { id: 'advanced', label: 'Advanced & AI', icon: Sliders },
   ];
+
+  const isSsh = isSshProtocol(protocol);
+  const isFtp = protocol === 'ftp' || protocol === 'ftps-explicit' || protocol === 'ftps-implicit';
+  const isDav = protocol === 'webdav' || protocol === 'webdavs';
+  const isS3 = protocol === 's3';
+
+  const applyUriPaste = (raw: string) => {
+    setUriDraft(raw);
+    const parsed = parseConnectionUri(raw);
+    if (!parsed) return;
+    setProtocol(parsed.protocol);
+    setHost(parsed.host);
+    setPort(String(parsed.port));
+    if (!name.trim()) setName(parsed.host);
+    if (parsed.username !== undefined) setUsername(parsed.username);
+    if (parsed.password !== undefined) setPassword(parsed.password);
+    if (parsed.remotePath) setDefaultRemoteDir(parsed.remotePath);
+    if (parsed.s3Bucket) setS3Bucket(parsed.s3Bucket);
+  };
 
   return (
     <div
@@ -354,6 +454,75 @@ export function SiteModal() {
         <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4 text-[13px]">
           {tab === 'connection' && (
             <>
+              {/* Quick Paste Connection URI */}
+              {!editingSite && (
+                <div
+                  className="flex items-center gap-2 rounded-xl border px-3 py-2"
+                  style={{
+                    backgroundColor: 'var(--bg-chrome)',
+                    borderColor: 'var(--border-subtle)',
+                  }}
+                >
+                  <LinkSimple size={14} style={{ color: 'var(--accent)' }} className="shrink-0" />
+                  <input
+                    type="text"
+                    value={uriDraft}
+                    onChange={(e) => applyUriPaste(e.target.value)}
+                    placeholder="Auto-fill from URI: ssh root@1.2.3.4, sftp://user@host/var/www, ftps://..., s3://endpoint/bucket"
+                    className="w-full bg-transparent font-mono text-[11.5px] outline-none placeholder:text-[var(--text-muted)]"
+                  />
+                </div>
+              )}
+
+              {/* Categorized Protocol Grid */}
+              <div>
+                <div className="mb-1.5 text-[12px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+                  Connection type
+                </div>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {PROTOCOL_CARDS.map((p) => {
+                    const Icon = p.icon;
+                    const active = protocol === p.id;
+                    return (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() => {
+                          setProtocol(p.id);
+                          setPort(String(defaultPortForProtocol(p.id)));
+                          if (isSshProtocol(p.id) && authType === 'anonymous') setAuthType('password');
+                          if (!isSshProtocol(p.id) && (authType === 'key' || authType === 'agent')) {
+                            setAuthType('password');
+                          }
+                        }}
+                        className="neo-transition flex items-center gap-2 rounded-xl border px-2.5 py-2 text-left cursor-pointer"
+                        style={{
+                          backgroundColor: active ? 'var(--accent-soft)' : 'var(--bg-surface)',
+                          borderColor: active ? 'var(--accent)' : 'var(--border-subtle)',
+                        }}
+                      >
+                        <Icon
+                          size={15}
+                          weight="duotone"
+                          style={{ color: active ? 'var(--accent)' : 'var(--text-muted)' }}
+                        />
+                        <div className="min-w-0">
+                          <div
+                            className="text-[12px] font-semibold leading-tight"
+                            style={{ color: active ? 'var(--accent)' : 'var(--text-primary)' }}
+                          >
+                            {p.label}
+                          </div>
+                          <div className="truncate text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                            {p.desc}
+                          </div>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <div className="sm:col-span-2">
                   <label className="mb-1 block text-[12px] font-medium" style={{ color: 'var(--text-secondary)' }}>
@@ -390,40 +559,16 @@ export function SiteModal() {
               </div>
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-12">
-                <div className="sm:col-span-4">
+                <div className="sm:col-span-9">
                   <label className="mb-1 block text-[12px] font-medium" style={{ color: 'var(--text-secondary)' }}>
-                    Protocol
-                  </label>
-                  <select
-                    value={protocol}
-                    onChange={(e) => {
-                      const p = e.target.value as Protocol;
-                      setProtocol(p);
-                      setPort(p === 'sftp' ? '22' : p === 'ftps-implicit' ? '990' : '21');
-                      if (p === 'sftp' && authType === 'anonymous') setAuthType('password');
-                    }}
-                    className="h-9 w-full rounded-lg border px-2.5 outline-none"
-                    style={{
-                      backgroundColor: 'var(--bg-input)',
-                      borderColor: 'var(--border-subtle)',
-                    }}
-                  >
-                    <option value="sftp">SFTP (SSH File Transfer)</option>
-                    <option value="ftps-explicit">FTPS (Explicit TLS)</option>
-                    <option value="ftps-implicit">FTPS (Implicit TLS)</option>
-                    <option value="ftp">FTP (Plain)</option>
-                  </select>
-                </div>
-                <div className="sm:col-span-6">
-                  <label className="mb-1 block text-[12px] font-medium" style={{ color: 'var(--text-secondary)' }}>
-                    Host name / IP
+                    {isS3 ? 'S3 Endpoint Host (e.g. s3.amazonaws.com, play.min.io, s3.ir-thr-at1.arvanstorage.ir)' : 'Host name / IP'}
                   </label>
                   <input
                     type="text"
                     required
                     value={host}
                     onChange={(e) => setHost(e.target.value)}
-                    placeholder="192.168.1.10 or files.example.com"
+                    placeholder={isS3 ? 's3.amazonaws.com' : '192.168.1.10 or files.example.com'}
                     className="h-9 w-full rounded-lg border px-3 font-mono outline-none focus:border-blue-500"
                     style={{
                       backgroundColor: 'var(--bg-input)',
@@ -431,7 +576,7 @@ export function SiteModal() {
                     }}
                   />
                 </div>
-                <div className="sm:col-span-2">
+                <div className="sm:col-span-3">
                   <label className="mb-1 block text-[12px] font-medium" style={{ color: 'var(--text-secondary)' }}>
                     Port
                   </label>
@@ -448,6 +593,82 @@ export function SiteModal() {
                 </div>
               </div>
 
+              {/* S3-Specific Fields */}
+              {isS3 && (
+                <div
+                  className="space-y-3 rounded-xl border p-3.5"
+                  style={{
+                    backgroundColor: 'var(--bg-chrome)',
+                    borderColor: 'var(--border-subtle)',
+                  }}
+                >
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="mb-1 block text-[12px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+                        Bucket name
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={s3Bucket}
+                        onChange={(e) => setS3Bucket(e.target.value)}
+                        placeholder="my-production-bucket"
+                        className="h-9 w-full rounded-lg border px-3 font-mono outline-none focus:border-blue-500"
+                        style={{
+                          backgroundColor: 'var(--bg-surface)',
+                          borderColor: 'var(--border-subtle)',
+                        }}
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-[12px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+                        Region
+                      </label>
+                      <input
+                        type="text"
+                        value={s3Region}
+                        onChange={(e) => setS3Region(e.target.value)}
+                        placeholder="us-east-1 or auto (R2)"
+                        className="h-9 w-full rounded-lg border px-3 font-mono outline-none focus:border-blue-500"
+                        style={{
+                          backgroundColor: 'var(--bg-surface)',
+                          borderColor: 'var(--border-subtle)',
+                        }}
+                      />
+                    </div>
+                  </div>
+                  <label className="flex items-center justify-between text-[12.5px] cursor-pointer">
+                    <span>Force path-style URLs (recommended for MinIO, R2, ArvanCloud)</span>
+                    <input
+                      type="checkbox"
+                      checked={s3ForcePathStyle}
+                      onChange={(e) => setS3ForcePathStyle(e.target.checked)}
+                      className="h-4 w-4 accent-blue-500"
+                    />
+                  </label>
+                </div>
+              )}
+
+              {/* WebDAV-Specific Base Path */}
+              {isDav && (
+                <div>
+                  <label className="mb-1 block text-[12px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+                    WebDAV base path (optional)
+                  </label>
+                  <input
+                    type="text"
+                    value={webdavBasePath}
+                    onChange={(e) => setWebdavBasePath(e.target.value)}
+                    placeholder="/remote.php/dav/files/username"
+                    className="h-9 w-full rounded-lg border px-3 font-mono outline-none focus:border-blue-500"
+                    style={{
+                      backgroundColor: 'var(--bg-input)',
+                      borderColor: 'var(--border-subtle)',
+                    }}
+                  />
+                </div>
+              )}
+
               <div
                 className="space-y-3 rounded-xl border p-3.5"
                 style={{
@@ -458,51 +679,57 @@ export function SiteModal() {
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="flex items-center gap-1.5 text-[12.5px] font-semibold">
                     <Lock size={14} style={{ color: 'var(--accent)' }} />
-                    <span>Authentication</span>
+                    <span>{isS3 ? 'S3 Credentials (SigV4)' : 'Authentication'}</span>
                   </span>
-                  <div
-                    className="flex rounded-lg border p-0.5 text-[12px]"
-                    style={{
-                      backgroundColor: 'var(--bg-canvas)',
-                      borderColor: 'var(--border-subtle)',
-                    }}
-                  >
-                    {(
-                      [
-                        ['password', 'Password'],
-                        ...(protocol === 'sftp' ? [['key', 'SSH Key']] : []),
-                        ...(protocol !== 'sftp' ? [['anonymous', 'Anonymous']] : []),
-                      ] as Array<[AuthType, string]>
-                    ).map(([val, lbl]) => (
-                      <button
-                        key={val}
-                        type="button"
-                        onClick={() => setAuthType(val)}
-                        className="rounded-md px-2.5 py-1 font-medium cursor-pointer"
-                        style={{
-                          backgroundColor:
-                            authType === val ? 'var(--bg-surface)' : 'transparent',
-                          color:
-                            authType === val ? 'var(--text-primary)' : 'var(--text-muted)',
-                        }}
-                      >
-                        {lbl}
-                      </button>
-                    ))}
-                  </div>
+                  {!isS3 && (
+                    <div
+                      className="flex rounded-lg border p-0.5 text-[12px]"
+                      style={{
+                        backgroundColor: 'var(--bg-canvas)',
+                        borderColor: 'var(--border-subtle)',
+                      }}
+                    >
+                      {(
+                        [
+                          ['password', 'Password'],
+                          ...(isSsh
+                            ? [
+                                ['key', 'SSH Key'],
+                                ['agent', 'SSH Agent'],
+                              ]
+                            : [['anonymous', 'Anonymous']]),
+                        ] as Array<[AuthType, string]>
+                      ).map(([val, lbl]) => (
+                        <button
+                          key={val}
+                          type="button"
+                          onClick={() => setAuthType(val)}
+                          className="rounded-md px-2.5 py-1 font-medium cursor-pointer"
+                          style={{
+                            backgroundColor:
+                              authType === val ? 'var(--bg-surface)' : 'transparent',
+                            color:
+                              authType === val ? 'var(--text-primary)' : 'var(--text-muted)',
+                          }}
+                        >
+                          {lbl}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
 
                 {authType !== 'anonymous' && (
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div>
                       <label className="mb-1 block text-[12px] font-medium" style={{ color: 'var(--text-secondary)' }}>
-                        Username
+                        {isS3 ? 'Access Key ID' : 'Username'}
                       </label>
                       <input
                         type="text"
                         value={username}
                         onChange={(e) => setUsername(e.target.value)}
-                        placeholder="ubuntu"
+                        placeholder={isS3 ? 'AKIAIOSFODNN7EXAMPLE' : 'ubuntu'}
                         className="h-9 w-full rounded-lg border px-3 outline-none focus:border-blue-500"
                         style={{
                           backgroundColor: 'var(--bg-surface)',
@@ -510,17 +737,17 @@ export function SiteModal() {
                         }}
                       />
                     </div>
-                    {authType === 'password' && (
+                    {(authType === 'password' || isS3) && (
                       <div>
                         <label className="mb-1 block text-[12px] font-medium" style={{ color: 'var(--text-secondary)' }}>
-                          Password
+                          {isS3 ? 'Secret Access Key' : 'Password'}
                         </label>
                         <input
                           type="password"
                           value={password}
                           onChange={(e) => setPassword(e.target.value)}
                           placeholder={
-                            editingSite?.hasPassword ? '•••••••• (unchanged)' : 'Enter password'
+                            editingSite?.hasPassword ? '•••••••• (unchanged)' : isS3 ? 'Enter secret key' : 'Enter password'
                           }
                           className="h-9 w-full rounded-lg border px-3 outline-none focus:border-blue-500"
                           style={{
@@ -530,7 +757,14 @@ export function SiteModal() {
                         />
                       </div>
                     )}
-                    {authType === 'key' && (
+                    {authType === 'agent' && !isS3 && (
+                      <div className="flex items-end">
+                        <div className="rounded-lg border px-3 py-2 text-[11.5px]" style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}>
+                          Uses local OpenSSH Agent (<code>SSH_AUTH_SOCK</code> or Windows OpenSSH Agent pipe).
+                        </div>
+                      </div>
+                    )}
+                    {authType === 'key' && !isS3 && (
                       <div>
                         <label className="mb-1 block text-[12px] font-medium" style={{ color: 'var(--text-secondary)' }}>
                           Key passphrase (optional)
@@ -848,6 +1082,104 @@ export function SiteModal() {
                   </div>
                 </div>
               )}
+
+              {/* SSH Jump Host / Bastion Tunnel (for SSH / SFTP / SCP) */}
+              {isSsh && (
+                <div
+                  className="space-y-3 rounded-xl border p-4"
+                  style={{
+                    backgroundColor: 'var(--bg-chrome)',
+                    borderColor: 'var(--border-subtle)',
+                  }}
+                >
+                  <label className="flex items-center justify-between cursor-pointer">
+                    <div>
+                      <div className="text-[13px] font-semibold">SSH Jump Host / Bastion</div>
+                      <div className="text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
+                        Tunnel through an intermediate bastion SSH host (ProxyJump).
+                      </div>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={jumpEnabled}
+                      onChange={(e) => setJumpEnabled(e.target.checked)}
+                      className="h-4 w-4 accent-blue-500"
+                    />
+                  </label>
+                  {jumpEnabled && (
+                    <div className="space-y-2.5 pt-1">
+                      <div className="grid grid-cols-3 gap-2.5">
+                        <div className="col-span-2">
+                          <label className="mb-1 block text-[11.5px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+                            Bastion host
+                          </label>
+                          <input
+                            type="text"
+                            value={jumpHost}
+                            onChange={(e) => setJumpHost(e.target.value)}
+                            placeholder="bastion.company.com"
+                            className="h-8.5 w-full rounded-lg border px-3 font-mono outline-none"
+                            style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
+                          />
+                        </div>
+                        <div>
+                          <label className="mb-1 block text-[11.5px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+                            Port
+                          </label>
+                          <input
+                            type="number"
+                            value={jumpPort}
+                            onChange={(e) => setJumpPort(e.target.value)}
+                            className="h-8.5 w-full rounded-lg border px-2.5 font-mono outline-none"
+                            style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
+                          />
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2.5">
+                        <div>
+                          <label className="mb-1 block text-[11.5px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+                            Bastion username
+                          </label>
+                          <input
+                            type="text"
+                            value={jumpUser}
+                            onChange={(e) => setJumpUser(e.target.value)}
+                            placeholder="ubuntu"
+                            className="h-8.5 w-full rounded-lg border px-3 outline-none"
+                            style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
+                          />
+                        </div>
+                        <div>
+                          <label className="mb-1 block text-[11.5px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+                            Bastion password (optional)
+                          </label>
+                          <input
+                            type="password"
+                            value={jumpPass}
+                            onChange={(e) => setJumpPass(e.target.value)}
+                            placeholder={editingSite?.jumpHost?.hasPassword ? '•••••••• (unchanged)' : ''}
+                            className="h-8.5 w-full rounded-lg border px-3 outline-none"
+                            style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
+                          />
+                        </div>
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-[11.5px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+                          Bastion private key path (optional)
+                        </label>
+                        <input
+                          type="text"
+                          value={jumpKeyPath}
+                          onChange={(e) => setJumpKeyPath(e.target.value)}
+                          placeholder="C:\Users\You\.ssh\id_ed25519"
+                          className="h-8.5 w-full rounded-lg border px-3 font-mono text-[12px] outline-none"
+                          style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
+                        />
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           )}
 
@@ -961,6 +1293,25 @@ export function SiteModal() {
                 </div>
               </div>
 
+              {isSsh && (
+                <div>
+                  <label className="mb-1 block text-[12px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+                    Terminal startup command (optional)
+                  </label>
+                  <input
+                    type="text"
+                    value={startupCommand}
+                    onChange={(e) => setStartupCommand(e.target.value)}
+                    placeholder="e.g. tmux attach || tmux"
+                    className="h-9 w-full rounded-lg border px-3 font-mono text-[12px] outline-none focus:border-blue-500"
+                    style={{
+                      backgroundColor: 'var(--bg-input)',
+                      borderColor: 'var(--border-subtle)',
+                    }}
+                  />
+                </div>
+              )}
+
               <div
                 className="space-y-2.5 rounded-xl border p-3.5"
                 style={{
@@ -968,7 +1319,7 @@ export function SiteModal() {
                   borderColor: 'var(--border-subtle)',
                 }}
               >
-                {protocol !== 'sftp' && (
+                {isFtp && (
                   <label className="flex items-center justify-between cursor-pointer">
                     <span>FTP Passive Mode (PASV)</span>
                     <input
@@ -979,7 +1330,7 @@ export function SiteModal() {
                     />
                   </label>
                 )}
-                {protocol.startsWith('ftps') && (
+                {(protocol.startsWith('ftps') || protocol === 'webdavs' || protocol === 's3') && (
                   <label className="flex items-center justify-between cursor-pointer">
                     <span>Strict TLS certificate verification</span>
                     <input

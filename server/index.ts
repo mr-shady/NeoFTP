@@ -9,6 +9,7 @@ import { LocalAuthGuard } from './security/auth.js';
 import { SessionManager } from './services/sessionManager.js';
 import { TransferEngine } from './services/transferEngine.js';
 import { closeAllExternalWatches } from './services/externalEditor.js';
+import type { InteractiveShell } from './protocols/adapter.js';
 import { handleApiRequest, sendJson } from './routes/api.js';
 
 const RESOLVED_FILENAME =
@@ -191,16 +192,87 @@ export async function createNeoFtpServer(options?: {
     }
     wss.handleUpgrade(req, socket, head, (ws) => {
       wsClients.add(ws);
-      ws.on('close', () => wsClients.delete(ws));
-      ws.send(
-        JSON.stringify({
-          event: 'hello',
-          data: {
-            sessions: sessions.listSessions(),
-            transfers: transfers.list(),
-          },
-        })
-      );
+      const shells = new Map<string, InteractiveShell>();
+
+      const sendWs = (event: string, data: unknown) => {
+        if (ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({ event, data }));
+        }
+      };
+
+      ws.on('message', async (raw) => {
+        if (verdict.role !== 'ui') return;
+        try {
+          const msg = JSON.parse(String(raw)) as {
+            type?: string;
+            sessionId?: string;
+            cols?: number;
+            rows?: number;
+            data?: string;
+            cwd?: string;
+          };
+          if (!msg.sessionId) return;
+          const sid = msg.sessionId;
+
+          if (msg.type === 'term:open') {
+            if (shells.has(sid)) {
+              sendWs('term:ready', { sessionId: sid });
+              return;
+            }
+            const sess = sessions.getSession(sid);
+            if (!sess.adapter.openShell) {
+              sendWs('term:error', {
+                sessionId: sid,
+                error: `${sess.site.protocol.toUpperCase()} sessions do not support interactive SSH terminals.`,
+              });
+              return;
+            }
+            const sh = await sess.adapter.openShell(msg.cols || 100, msg.rows || 28);
+            shells.set(sid, sh);
+            sh.onData((chunk) => sendWs('term:data', { sessionId: sid, data: chunk }));
+            sh.onClose(() => {
+              shells.delete(sid);
+              sendWs('term:closed', { sessionId: sid });
+            });
+            sendWs('term:ready', { sessionId: sid });
+            if (msg.cwd && msg.cwd !== '/') {
+              const safeDir = msg.cwd.replace(/'/g, `'\\''`);
+              sh.write(`cd '${safeDir}'\n`);
+            }
+            if (sess.site.startupCommand?.trim()) {
+              sh.write(`${sess.site.startupCommand.trim()}\n`);
+            }
+          } else if (msg.type === 'term:input' && typeof msg.data === 'string') {
+            shells.get(sid)?.write(msg.data);
+          } else if (msg.type === 'term:resize' && msg.cols && msg.rows) {
+            shells.get(sid)?.resize(msg.cols, msg.rows);
+          } else if (msg.type === 'term:close') {
+            shells.get(sid)?.close();
+            shells.delete(sid);
+          }
+        } catch (err) {
+          sendWs('term:error', {
+            error: err instanceof Error ? err.message : String(err),
+          });
+        }
+      });
+
+      ws.on('close', () => {
+        for (const sh of shells.values()) {
+          try {
+            sh.close();
+          } catch {
+            // ignore
+          }
+        }
+        shells.clear();
+        wsClients.delete(ws);
+      });
+
+      sendWs('hello', {
+        sessions: sessions.listSessions(),
+        transfers: transfers.list(),
+      });
     });
   });
 

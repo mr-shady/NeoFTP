@@ -1,11 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowBendLeftUp,
   ArrowClockwise,
   ArrowDown,
   ArrowLeft,
   ArrowRight,
   ArrowUp,
+  ArrowsDownUp,
   CaretRight,
+  Check,
   CloudArrowUp,
   Code,
   Copy,
@@ -24,19 +27,34 @@ import {
   MagnifyingGlass,
   PencilSimple,
   Plug,
+  SelectionAll,
   SpinnerGap,
   SquaresFour,
+  TerminalWindow,
   Trash,
   TreeStructure,
   UploadSimple,
   X,
 } from '@phosphor-icons/react';
-import type { FileEntry, IconPackId, Protocol, ViewMode } from '../../server/types.js';
-import { isImageFile, useAppStore } from '../store/useAppStore.js';
+import {
+  defaultPortForProtocol,
+  protocolShortLabel,
+  type FileEntry,
+  type IconPackId,
+  type Protocol,
+  type ViewMode,
+} from '../../server/types.js';
+import {
+  type FolderOrder,
+  type SortKey,
+  isImageFile,
+  useAppStore,
+} from '../store/useAppStore.js';
 import { api, getMediaUrl } from '../lib/api.js';
 import {
   formatBytes,
   formatDate,
+  getExtension,
   joinPath,
   parentPath,
   splitBreadcrumbs,
@@ -44,7 +62,18 @@ import {
 import { FileEntryIcon } from './FileIcons.js';
 import { RemoteTreePane } from './RemoteTreePane.js';
 
-type SortKey = 'name' | 'size' | 'modifiedAt';
+const SORT_FIELDS: Array<{ id: SortKey; label: string }> = [
+  { id: 'name', label: 'Name' },
+  { id: 'modifiedAt', label: 'Date modified' },
+  { id: 'size', label: 'Size' },
+  { id: 'type', label: 'Type (extension)' },
+];
+
+const FOLDER_ORDERS: Array<{ id: FolderOrder; label: string }> = [
+  { id: 'first', label: 'Folders first' },
+  { id: 'last', label: 'Folders last' },
+  { id: 'mixed', label: 'Mixed with files' },
+];
 
 const VIEW_MODES: Array<{ id: ViewMode; label: string; icon: typeof List }> = [
   { id: 'details', label: 'Details list', icon: List },
@@ -136,6 +165,7 @@ export function FilePane({ scope }: FilePaneProps) {
     localHistory,
     localHistoryIdx,
     localViewMode,
+    localSort,
     remoteCwd,
     remoteEntries,
     remoteLoading,
@@ -144,7 +174,10 @@ export function FilePane({ scope }: FilePaneProps) {
     remoteHistory,
     remoteHistoryIdx,
     remoteViewMode,
+    remoteSort,
     setViewMode,
+    setSort,
+    openTerminalAt,
     loadLocal,
     loadRemote,
     navigateBack,
@@ -173,6 +206,10 @@ export function FilePane({ scope }: FilePaneProps) {
   const selected = isLocal ? localSelected : remoteSelected;
   const setSelected = isLocal ? setLocalSelected : setRemoteSelected;
   const viewMode = isLocal ? localViewMode : remoteViewMode;
+  const sortState = isLocal ? localSort : remoteSort;
+  const sortKey = sortState.key;
+  const sortAsc = sortState.asc;
+  const folderOrder = sortState.folderOrder;
   const canBack = isLocal ? localHistoryIdx > 0 : remoteHistoryIdx > 0;
   const canForward = isLocal
     ? localHistoryIdx < localHistory.length - 1
@@ -186,11 +223,10 @@ export function FilePane({ scope }: FilePaneProps) {
 
   const [filter, setFilter] = useState('');
   const [showHidden, setShowHidden] = useState(settings.showHiddenByDefault);
-  const [sortKey, setSortKey] = useState<SortKey>('name');
-  const [sortAsc, setSortAsc] = useState(true);
   const [editingPath, setEditingPath] = useState(false);
   const [pathDraft, setPathDraft] = useState('');
   const [viewMenuOpen, setViewMenuOpen] = useState(false);
+  const [sortMenuOpen, setSortMenuOpen] = useState(false);
   const [dropActive, setDropActive] = useState(false);
   const [deepSearchResults, setDeepSearchResults] = useState<FileEntry[] | null>(null);
   const [deepSearching, setDeepSearching] = useState(false);
@@ -206,11 +242,15 @@ export function FilePane({ scope }: FilePaneProps) {
   const [qcPort, setQcPort] = useState('22');
   const [qcUser, setQcUser] = useState('');
   const [qcPass, setQcPass] = useState('');
+  const [qcBucket, setQcBucket] = useState('');
+  const [qcRegion, setQcRegion] = useState('us-east-1');
 
   const paneRef = useRef<HTMLDivElement>(null);
   const viewMenuRef = useRef<HTMLDivElement>(null);
+  const sortMenuRef = useRef<HTMLDivElement>(null);
   const pathInputRef = useRef<HTMLInputElement>(null);
   const crumbsRef = useRef<HTMLDivElement>(null);
+  const uploadInputRef = useRef<HTMLInputElement>(null);
 
   const defaultEditorLabel = useMemo(() => {
     const pref = settings.defaultEditor || 'auto';
@@ -245,15 +285,18 @@ export function FilePane({ scope }: FilePaneProps) {
   }, [ctxMenu]);
 
   useEffect(() => {
-    if (!viewMenuOpen) return;
+    if (!viewMenuOpen && !sortMenuOpen) return;
     const onDown = (e: MouseEvent) => {
       if (viewMenuRef.current && !viewMenuRef.current.contains(e.target as Node)) {
         setViewMenuOpen(false);
       }
+      if (sortMenuRef.current && !sortMenuRef.current.contains(e.target as Node)) {
+        setSortMenuOpen(false);
+      }
     };
     window.addEventListener('mousedown', onDown);
     return () => window.removeEventListener('mousedown', onDown);
-  }, [viewMenuOpen]);
+  }, [viewMenuOpen, sortMenuOpen]);
 
   const enterPathEdit = () => {
     setPathDraft(cwd);
@@ -273,16 +316,30 @@ export function FilePane({ scope }: FilePaneProps) {
       return true;
     });
     list.sort((a, b) => {
-      if (a.type === 'dir' && b.type !== 'dir') return -1;
-      if (a.type !== 'dir' && b.type === 'dir') return 1;
+      if (folderOrder !== 'mixed') {
+        const aDir = a.type === 'dir';
+        const bDir = b.type === 'dir';
+        if (aDir !== bDir) {
+          if (folderOrder === 'first') return aDir ? -1 : 1;
+          return aDir ? 1 : -1;
+        }
+      }
       let cmp = 0;
-      if (sortKey === 'name') cmp = a.name.localeCompare(b.name);
-      else if (sortKey === 'size') cmp = a.size - b.size;
-      else cmp = a.modifiedAt - b.modifiedAt;
+      if (sortKey === 'name') {
+        cmp = a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
+      } else if (sortKey === 'size') {
+        cmp = a.size - b.size;
+      } else if (sortKey === 'type') {
+        const extA = a.type === 'dir' ? '' : getExtension(a.name);
+        const extB = b.type === 'dir' ? '' : getExtension(b.name);
+        cmp = extA.localeCompare(extB) || a.name.localeCompare(b.name);
+      } else {
+        cmp = a.modifiedAt - b.modifiedAt;
+      }
       return sortAsc ? cmp : -cmp;
     });
     return list;
-  }, [entries, deepSearchResults, filter, showHidden, sortKey, sortAsc]);
+  }, [entries, deepSearchResults, filter, showHidden, sortKey, sortAsc, folderOrder]);
 
   const selectedEntries = useMemo(() => {
     const set = new Set(selected);
@@ -290,11 +347,34 @@ export function FilePane({ scope }: FilePaneProps) {
   }, [visibleEntries, selected]);
 
   const toggleSort = (key: SortKey) => {
-    if (sortKey === key) setSortAsc(!sortAsc);
-    else {
-      setSortKey(key);
-      setSortAsc(true);
+    if (sortKey === key) setSort(scope, { asc: !sortAsc });
+    else setSort(scope, { key, asc: true });
+  };
+
+  const handleUploadFromPicker = async (files: FileList | null) => {
+    if (!files || files.length === 0 || !activeSession) return;
+    setPaneVisible('transfers', true);
+    const list = Array.from(files);
+    const nativePaths = list
+      .map((f) => window.neoftpDesktop?.getPathForFile?.(f) || '')
+      .filter(Boolean);
+    if (nativePaths.length === list.length) {
+      try {
+        await api.enqueueUploads(activeSession.id, nativePaths, remoteCwd);
+        toast('info', `Uploading ${nativePaths.length} file(s)...`);
+      } catch (err) {
+        toast('error', err instanceof Error ? err.message : 'Upload failed');
+      }
+      return;
     }
+    for (const f of list) {
+      try {
+        await api.uploadBrowserFile(activeSession.id, remoteCwd, f);
+      } catch (err) {
+        toast('error', `Upload failed (${f.name}): ${err instanceof Error ? err.message : 'error'}`);
+      }
+    }
+    refresh();
   };
 
   const navigateTo = (target: string, recordHistory = true) => {
@@ -645,12 +725,13 @@ export function FilePane({ scope }: FilePaneProps) {
       await quickConnect({
         protocol: qcProto,
         host: qcHost.trim(),
-        port:
-          Number(qcPort) ||
-          (qcProto === 'sftp' ? 22 : qcProto === 'ftps-implicit' ? 990 : 21),
+        port: Number(qcPort) || defaultPortForProtocol(qcProto),
         username: qcUser.trim(),
         password: qcPass,
         authType: qcUser.trim() ? 'password' : 'anonymous',
+        ...(qcProto === 's3'
+          ? { s3Bucket: qcBucket.trim(), s3Region: qcRegion.trim() || 'us-east-1', s3ForcePathStyle: true }
+          : {}),
       });
     };
 
@@ -712,7 +793,7 @@ export function FilePane({ scope }: FilePaneProps) {
               Connect to a remote server
             </h2>
             <p className="mt-1 text-[13px]" style={{ color: 'var(--text-secondary)' }}>
-              Quick connect over SFTP, FTP, or FTPS, or open your saved sites.
+              Quick connect over SSH, SFTP, SCP, FTP/FTPS, WebDAV, or S3 — or open your saved sites.
             </p>
 
             <form
@@ -733,7 +814,7 @@ export function FilePane({ scope }: FilePaneProps) {
                     onChange={(e) => {
                       const p = e.target.value as Protocol;
                       setQcProto(p);
-                      setQcPort(p === 'sftp' ? '22' : p === 'ftps-implicit' ? '990' : '21');
+                      setQcPort(String(defaultPortForProtocol(p)));
                     }}
                     className="h-9 w-full rounded-lg border px-2 text-[13px] outline-none"
                     style={{
@@ -741,22 +822,27 @@ export function FilePane({ scope }: FilePaneProps) {
                       borderColor: 'var(--border-subtle)',
                     }}
                   >
+                    <option value="ssh">SSH (Terminal + Files)</option>
                     <option value="sftp">SFTP</option>
-                    <option value="ftp">FTP</option>
+                    <option value="scp">SCP (Shell FS)</option>
                     <option value="ftps-explicit">FTPS (Explicit)</option>
                     <option value="ftps-implicit">FTPS (Implicit)</option>
+                    <option value="ftp">FTP</option>
+                    <option value="webdavs">WebDAV (HTTPS)</option>
+                    <option value="webdav">WebDAV (HTTP)</option>
+                    <option value="s3">S3 / R2 / MinIO</option>
                   </select>
                 </div>
                 <div className="@[340px]:col-span-2">
                   <label className="mb-1 block whitespace-nowrap text-[11.5px] font-medium" style={{ color: 'var(--text-secondary)' }}>
-                    Host
+                    {qcProto === 's3' ? 'Endpoint Host' : 'Host / IP'}
                   </label>
                   <input
                     type="text"
                     required
                     value={qcHost}
                     onChange={(e) => setQcHost(e.target.value)}
-                    placeholder="server.example.com"
+                    placeholder={qcProto === 's3' ? 's3.amazonaws.com or play.min.io' : 'server.example.com'}
                     className="h-9 w-full rounded-lg border px-2.5 font-mono text-[13px] outline-none focus:border-blue-500"
                     style={{
                       backgroundColor: 'var(--bg-surface)',
@@ -765,6 +851,44 @@ export function FilePane({ scope }: FilePaneProps) {
                   />
                 </div>
               </div>
+
+              {qcProto === 's3' && (
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="mb-1 block text-[11.5px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+                      Bucket name
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={qcBucket}
+                      onChange={(e) => setQcBucket(e.target.value)}
+                      placeholder="my-bucket"
+                      className="h-9 w-full rounded-lg border px-2.5 font-mono text-[13px] outline-none focus:border-blue-500"
+                      style={{
+                        backgroundColor: 'var(--bg-surface)',
+                        borderColor: 'var(--border-subtle)',
+                      }}
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11.5px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+                      Region
+                    </label>
+                    <input
+                      type="text"
+                      value={qcRegion}
+                      onChange={(e) => setQcRegion(e.target.value)}
+                      placeholder="us-east-1"
+                      className="h-9 w-full rounded-lg border px-2.5 font-mono text-[13px] outline-none focus:border-blue-500"
+                      style={{
+                        backgroundColor: 'var(--bg-surface)',
+                        borderColor: 'var(--border-subtle)',
+                      }}
+                    />
+                  </div>
+                </div>
+              )}
 
               <div className="grid grid-cols-1 gap-2 @[360px]:grid-cols-3">
                 <div>
@@ -784,13 +908,13 @@ export function FilePane({ scope }: FilePaneProps) {
                 </div>
                 <div>
                   <label className="mb-1 block whitespace-nowrap text-[11.5px] font-medium" style={{ color: 'var(--text-secondary)' }}>
-                    Username
+                    {qcProto === 's3' ? 'Access Key' : 'Username'}
                   </label>
                   <input
                     type="text"
                     value={qcUser}
                     onChange={(e) => setQcUser(e.target.value)}
-                    placeholder="root"
+                    placeholder={qcProto === 's3' ? 'AKIA...' : 'root'}
                     className="h-9 w-full rounded-lg border px-2.5 text-[13px] outline-none focus:border-blue-500"
                     style={{
                       backgroundColor: 'var(--bg-surface)',
@@ -800,7 +924,7 @@ export function FilePane({ scope }: FilePaneProps) {
                 </div>
                 <div>
                   <label className="mb-1 block whitespace-nowrap text-[11.5px] font-medium" style={{ color: 'var(--text-secondary)' }}>
-                    Password
+                    {qcProto === 's3' ? 'Secret Key' : 'Password'}
                   </label>
                   <input
                     type="password"
@@ -859,7 +983,7 @@ export function FilePane({ scope }: FilePaneProps) {
                     >
                       <span className="truncate text-[13px] font-medium">{s.name}</span>
                       <span className="truncate font-mono text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                        {s.protocol.toUpperCase()} · {s.host}
+                        {protocolShortLabel(s.protocol)} · {s.host}
                       </span>
                     </button>
                   ))}
@@ -1243,8 +1367,19 @@ export function FilePane({ scope }: FilePaneProps) {
           </button>
         </div>
 
-        {/* Right: Hidden Toggle + View Mode Switcher */}
+        {/* Right: Hidden Toggle + Sort Order Switcher + View Mode Switcher */}
         <div className="flex shrink-0 items-center gap-1">
+          <input
+            ref={uploadInputRef}
+            type="file"
+            multiple
+            className="hidden"
+            onChange={(e) => {
+              void handleUploadFromPicker(e.target.files);
+              e.target.value = '';
+            }}
+          />
+
           <button
             type="button"
             title={showHidden ? 'Hide dotfiles' : 'Show dotfiles'}
@@ -1255,11 +1390,127 @@ export function FilePane({ scope }: FilePaneProps) {
             {showHidden ? <Eye size={14} /> : <EyeSlash size={14} />}
           </button>
 
+          {/* Sort Order Dropdown (works across all 5 view modes) */}
+          <div className="relative" ref={sortMenuRef}>
+            <button
+              type="button"
+              title="Sort files and folders"
+              onClick={() => {
+                setViewMenuOpen(false);
+                setSortMenuOpen((o) => !o);
+              }}
+              className="neo-transition inline-flex h-7 items-center gap-1 rounded-md border px-2 text-[11.5px] font-medium cursor-pointer hover:bg-black/5 dark:hover:bg-white/10"
+              style={{
+                backgroundColor: sortMenuOpen ? 'var(--bg-hover)' : 'var(--bg-chrome)',
+                borderColor: 'var(--border-subtle)',
+              }}
+            >
+              <ArrowsDownUp size={13} style={{ color: 'var(--accent)' }} />
+              <span className="hidden @[560px]:inline whitespace-nowrap">
+                {SORT_FIELDS.find((f) => f.id === sortKey)?.label.split(' ')[0]}
+              </span>
+              {sortAsc ? <ArrowUp size={11} /> : <ArrowDown size={11} />}
+            </button>
+
+            {sortMenuOpen && (
+              <div
+                className="absolute right-0 top-8 z-50 w-56 rounded-xl p-1.5"
+                style={{
+                  backgroundColor: 'var(--bg-elevated)',
+                  boxShadow: 'var(--shadow-popover)',
+                }}
+              >
+                <div className="px-2 py-1 text-[11px] font-semibold" style={{ color: 'var(--text-muted)' }}>
+                  Sort by
+                </div>
+                {SORT_FIELDS.map((sf) => {
+                  const active = sortKey === sf.id;
+                  return (
+                    <button
+                      key={sf.id}
+                      type="button"
+                      onClick={() => setSort(scope, { key: sf.id })}
+                      className="neo-transition flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-[12px] cursor-pointer"
+                      style={{
+                        backgroundColor: active ? 'var(--accent-soft)' : 'transparent',
+                        color: active ? 'var(--accent)' : 'var(--text-primary)',
+                        fontWeight: active ? 600 : 400,
+                      }}
+                    >
+                      <span>{sf.label}</span>
+                      {active && <Check size={13} weight="bold" />}
+                    </button>
+                  );
+                })}
+
+                <div className="my-1.5 border-t" style={{ borderColor: 'var(--border-subtle)' }} />
+                <div className="px-2 py-1 text-[11px] font-semibold" style={{ color: 'var(--text-muted)' }}>
+                  Order
+                </div>
+                <div className="grid grid-cols-2 gap-1 px-1">
+                  <button
+                    type="button"
+                    onClick={() => setSort(scope, { asc: true })}
+                    className="flex items-center justify-center gap-1 rounded-lg border py-1 text-[11.5px] font-medium cursor-pointer"
+                    style={{
+                      backgroundColor: sortAsc ? 'var(--accent-soft)' : 'var(--bg-surface)',
+                      borderColor: sortAsc ? 'var(--accent)' : 'var(--border-subtle)',
+                      color: sortAsc ? 'var(--accent)' : 'var(--text-secondary)',
+                    }}
+                  >
+                    <ArrowUp size={12} />
+                    <span>Ascending</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSort(scope, { asc: false })}
+                    className="flex items-center justify-center gap-1 rounded-lg border py-1 text-[11.5px] font-medium cursor-pointer"
+                    style={{
+                      backgroundColor: !sortAsc ? 'var(--accent-soft)' : 'var(--bg-surface)',
+                      borderColor: !sortAsc ? 'var(--accent)' : 'var(--border-subtle)',
+                      color: !sortAsc ? 'var(--accent)' : 'var(--text-secondary)',
+                    }}
+                  >
+                    <ArrowDown size={12} />
+                    <span>Descending</span>
+                  </button>
+                </div>
+
+                <div className="my-1.5 border-t" style={{ borderColor: 'var(--border-subtle)' }} />
+                <div className="px-2 py-1 text-[11px] font-semibold" style={{ color: 'var(--text-muted)' }}>
+                  Folder placement
+                </div>
+                {FOLDER_ORDERS.map((fo) => {
+                  const active = folderOrder === fo.id;
+                  return (
+                    <button
+                      key={fo.id}
+                      type="button"
+                      onClick={() => setSort(scope, { folderOrder: fo.id })}
+                      className="neo-transition flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-[12px] cursor-pointer"
+                      style={{
+                        backgroundColor: active ? 'var(--accent-soft)' : 'transparent',
+                        color: active ? 'var(--accent)' : 'var(--text-primary)',
+                        fontWeight: active ? 600 : 400,
+                      }}
+                    >
+                      <span>{fo.label}</span>
+                      {active && <Check size={13} weight="bold" />}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
           <div className="relative" ref={viewMenuRef}>
             <button
               type="button"
               title={`View mode: ${currentViewMeta.label}`}
-              onClick={() => setViewMenuOpen((o) => !o)}
+              onClick={() => {
+                setSortMenuOpen(false);
+                setViewMenuOpen((o) => !o);
+              }}
               className="neo-transition inline-flex h-7 items-center gap-1.5 rounded-md border px-2 text-[11.5px] font-medium cursor-pointer hover:bg-black/5 dark:hover:bg-white/10"
               style={{
                 backgroundColor: viewMenuOpen ? 'var(--bg-hover)' : 'var(--bg-chrome)',
@@ -1332,7 +1583,7 @@ export function FilePane({ scope }: FilePaneProps) {
       <div className="relative flex min-h-0 flex-1 overflow-hidden">
         {!isLocal && remoteTreeOpen && <RemoteTreePane />}
 
-        <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+        <div className="@container relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
           {/* Unmistakable Floating Loading Pill Overlay */}
           {showBusy && (
             <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center bg-black/10 backdrop-blur-[1px]">
@@ -1401,21 +1652,22 @@ export function FilePane({ scope }: FilePaneProps) {
             </div>
           )}
 
-          {/* File List / Grid */}
+          {/* File List / Grid — right-clicking ANY empty area opens directory context menu */}
           <div
             className="flex-1 overflow-y-auto"
             onClick={(e) => {
-              if (e.target === e.currentTarget) setSelected([]);
+              const target = e.target as HTMLElement;
+              if (!target.closest('[data-file-item="true"]')) {
+                setSelected([]);
+              }
             }}
             onContextMenu={(e) => {
-              if (e.target === e.currentTarget) {
-                e.preventDefault();
-                setCtxMenu({
-                  x: Math.min(e.clientX, window.innerWidth - 220),
-                  y: Math.min(e.clientY, window.innerHeight - 280),
-                  entry: null,
-                });
-              }
+              e.preventDefault();
+              setCtxMenu({
+                x: Math.min(e.clientX, window.innerWidth - 230),
+                y: Math.min(e.clientY, window.innerHeight - 360),
+                entry: null,
+              });
             }}
           >
             {visibleEntries.length === 0 && atRoot && !loading ? (
@@ -1434,15 +1686,20 @@ export function FilePane({ scope }: FilePaneProps) {
               <div className="py-0.5">
                 {!atRoot && !filter && !deepSearchResults && (
                   <div
+                    data-file-item="true"
                     onDoubleClick={() => navigateTo(parentPath(cwd, isWindowsPath))}
+                    title="Go up to parent folder (Backspace)"
                     className="flex cursor-pointer items-center gap-2.5 border-b px-3 py-1.5 text-[13px] select-none hover:bg-[var(--bg-hover)]"
                     style={{
                       borderColor: 'var(--border-subtle)',
                       color: 'var(--text-secondary)',
                     }}
                   >
-                    <ArrowUp size={16} className="shrink-0 opacity-70" />
-                    <span className="font-mono text-[12.5px]">..</span>
+                    <ArrowBendLeftUp size={16} weight="bold" className="shrink-0" style={{ color: 'var(--accent)' }} />
+                    <span className="font-mono text-[13px] font-semibold">../</span>
+                    <span className="text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
+                      Parent folder
+                    </span>
                   </div>
                 )}
 
@@ -1451,6 +1708,7 @@ export function FilePane({ scope }: FilePaneProps) {
                   return (
                     <div
                       key={entry.path}
+                      data-file-item="true"
                       draggable
                       onDragStart={(e) => handleDragStart(entry, e)}
                       onClick={(e) => handleRowClick(entry, e)}
@@ -1535,12 +1793,17 @@ export function FilePane({ scope }: FilePaneProps) {
               <div className="grid grid-cols-[repeat(auto-fill,minmax(165px,1fr))] gap-1.5 p-2.5">
                 {!atRoot && !filter && !deepSearchResults && (
                   <div
+                    data-file-item="true"
                     onDoubleClick={() => navigateTo(parentPath(cwd, isWindowsPath))}
+                    title="Go up to parent folder (Backspace)"
                     className="flex cursor-pointer items-center gap-2 rounded-lg border px-2.5 py-2 text-[12.5px] select-none hover:bg-[var(--bg-hover)]"
                     style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
                   >
-                    <ArrowUp size={16} />
-                    <span className="font-mono">..</span>
+                    <ArrowBendLeftUp size={16} weight="bold" style={{ color: 'var(--accent)' }} />
+                    <span className="font-mono font-semibold">../</span>
+                    <span className="truncate text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                      Up
+                    </span>
                   </div>
                 )}
                 {visibleEntries.map((entry) => {
@@ -1548,6 +1811,7 @@ export function FilePane({ scope }: FilePaneProps) {
                   return (
                     <div
                       key={entry.path}
+                      data-file-item="true"
                       draggable
                       onDragStart={(e) => handleDragStart(entry, e)}
                       onClick={(e) => handleRowClick(entry, e)}
@@ -1585,15 +1849,39 @@ export function FilePane({ scope }: FilePaneProps) {
               >
                 {!atRoot && !filter && !deepSearchResults && (
                   <div
+                    data-file-item="true"
                     onDoubleClick={() => navigateTo(parentPath(cwd, isWindowsPath))}
-                    className="flex cursor-pointer flex-col items-center justify-center rounded-xl border p-3 text-center select-none hover:bg-[var(--bg-hover)]"
+                    title="Go up to parent folder (Backspace)"
+                    className="neo-transition flex cursor-pointer flex-col items-center rounded-xl border p-2.5 text-center select-none hover:bg-[var(--bg-hover)]"
                     style={{
                       borderColor: 'var(--border-subtle)',
                       color: 'var(--text-secondary)',
                     }}
                   >
-                    <ArrowUp size={26} />
-                    <span className="mt-1.5 font-mono text-[12px]">.. (Up)</span>
+                    <div
+                      className={`flex shrink-0 items-center justify-center rounded-lg ${
+                        viewMode === 'large-thumbs' ? 'h-28 w-full' : 'h-20 w-full'
+                      }`}
+                      style={{ backgroundColor: 'var(--bg-chrome)' }}
+                    >
+                      <ArrowBendLeftUp
+                        size={viewMode === 'large-thumbs' ? 38 : 30}
+                        weight="duotone"
+                        style={{ color: 'var(--accent)' }}
+                      />
+                    </div>
+                    <div
+                      className="mt-2 w-full truncate font-mono text-[13px] font-semibold"
+                      style={{ color: 'var(--text-primary)' }}
+                    >
+                      ../
+                    </div>
+                    <div
+                      className="mt-0.5 font-mono text-[10.5px]"
+                      style={{ color: 'var(--text-muted)' }}
+                    >
+                      Parent folder
+                    </div>
                   </div>
                 )}
                 {visibleEntries.map((entry) => {
@@ -1602,6 +1890,7 @@ export function FilePane({ scope }: FilePaneProps) {
                   return (
                     <div
                       key={entry.path}
+                      data-file-item="true"
                       draggable
                       onDragStart={(e) => handleDragStart(entry, e)}
                       onClick={(e) => handleRowClick(entry, e)}
@@ -1907,9 +2196,9 @@ export function FilePane({ scope }: FilePaneProps) {
                   setCtxMenu(null);
                   void handleNewFolder();
                 }}
-                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left font-medium hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
               >
-                <FolderPlus size={14} />
+                <FolderPlus size={14} weight="duotone" className="text-amber-500" />
                 <span>New folder</span>
               </button>
               <button
@@ -1918,11 +2207,42 @@ export function FilePane({ scope }: FilePaneProps) {
                   setCtxMenu(null);
                   void handleNewFile();
                 }}
-                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left font-medium hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
               >
-                <FilePlus size={14} />
+                <FilePlus size={14} weight="duotone" className="text-blue-500" />
                 <span>New file</span>
               </button>
+
+              {!isLocal && activeSession && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCtxMenu(null);
+                    uploadInputRef.current?.click();
+                  }}
+                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+                >
+                  <UploadSimple size={14} style={{ color: 'var(--accent)' }} />
+                  <span>Upload files here...</span>
+                </button>
+              )}
+
+              {!isLocal && activeSession?.supportsTerminal && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCtxMenu(null);
+                    openTerminalAt(activeSession.id, cwd);
+                  }}
+                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+                >
+                  <TerminalWindow size={14} weight="duotone" style={{ color: 'var(--success)' }} />
+                  <span>Open SSH Terminal here</span>
+                </button>
+              )}
+
+              <div className="my-1 border-t" style={{ borderColor: 'var(--border-subtle)' }} />
+
               <button
                 type="button"
                 onClick={() => {
@@ -1934,6 +2254,69 @@ export function FilePane({ scope }: FilePaneProps) {
                 <ArrowClockwise size={14} />
                 <span>Refresh</span>
               </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setSelected(visibleEntries.map((x) => x.path));
+                  setCtxMenu(null);
+                }}
+                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+              >
+                <SelectionAll size={14} />
+                <span>Select all</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  void navigator.clipboard.writeText(cwd);
+                  toast('info', `Copied path: ${cwd}`);
+                  setCtxMenu(null);
+                }}
+                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+              >
+                <Copy size={14} />
+                <span>Copy current path</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setShowHidden((h) => !h);
+                  setCtxMenu(null);
+                }}
+                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+              >
+                {showHidden ? <EyeSlash size={14} /> : <Eye size={14} />}
+                <span>{showHidden ? 'Hide dotfiles' : 'Show dotfiles'}</span>
+              </button>
+
+              <div className="my-1 border-t" style={{ borderColor: 'var(--border-subtle)' }} />
+              <div className="px-2.5 py-1 text-[10.5px] font-semibold uppercase tracking-wide" style={{ color: 'var(--text-muted)' }}>
+                Sort by
+              </div>
+              <div className="grid grid-cols-2 gap-1 px-1 pb-1">
+                {SORT_FIELDS.map((sf) => (
+                  <button
+                    key={sf.id}
+                    type="button"
+                    onClick={() => {
+                      toggleSort(sf.id);
+                      setCtxMenu(null);
+                    }}
+                    className="flex items-center justify-between rounded-md px-2 py-1 text-[11.5px] hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+                    style={{
+                      backgroundColor: sortKey === sf.id ? 'var(--accent-soft)' : 'transparent',
+                      color: sortKey === sf.id ? 'var(--accent)' : 'var(--text-primary)',
+                    }}
+                  >
+                    <span>{sf.label.split(' ')[0]}</span>
+                    {sortKey === sf.id && (sortAsc ? <ArrowUp size={10} /> : <ArrowDown size={10} />)}
+                  </button>
+                ))}
+              </div>
+
               <div className="my-1 border-t" style={{ borderColor: 'var(--border-subtle)' }} />
               {VIEW_MODES.map((vm) => {
                 const Icon = vm.icon;

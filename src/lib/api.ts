@@ -19,6 +19,11 @@ declare global {
       platform: string;
       pickFolder: () => Promise<string | null>;
       pickFile: () => Promise<string | null>;
+      windowMinimize?: () => Promise<void>;
+      windowToggleMaximize?: () => Promise<boolean>;
+      windowClose?: () => Promise<void>;
+      windowIsMaximized?: () => Promise<boolean>;
+      onMaximizeChange?: (cb: (maximized: boolean) => void) => () => void;
       getPathForFile?: (file: File) => string;
     };
   }
@@ -171,6 +176,21 @@ export const api = {
       '/api/sites/import',
       { format, content }
     ),
+  importSshConfig: (content?: string) =>
+    request<{ importedCount: number; sites: PublicSite[] }>(
+      'POST',
+      '/api/sites/import-ssh-config',
+      content ? { content } : {}
+    ),
+  reorderSites: (payload: {
+    groupOrder?: string[];
+    sites?: Array<{ id: string; group?: string; sortOrder: number }>;
+  }) =>
+    request<{ sites: PublicSite[]; siteGroupOrder: string[] }>(
+      'POST',
+      '/api/sites/reorder',
+      payload
+    ),
   exportSites: () => request<Record<string, unknown>>('GET', '/api/sites/export'),
   testSite: (payload: Record<string, unknown>) =>
     request<{
@@ -196,9 +216,14 @@ export const api = {
       host: string;
       port?: number;
       username?: string;
-      authType?: 'password' | 'key' | 'anonymous';
+      authType?: 'password' | 'key' | 'agent' | 'anonymous';
       password?: string;
       privateKeyPath?: string;
+      defaultRemoteDir?: string;
+      s3Region?: string;
+      s3Bucket?: string;
+      s3ForcePathStyle?: boolean;
+      webdavBasePath?: string;
       verifyTls?: boolean;
       passive?: boolean;
     },

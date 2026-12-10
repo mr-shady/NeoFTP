@@ -1,5 +1,14 @@
-export type Protocol = 'sftp' | 'ftp' | 'ftps-explicit' | 'ftps-implicit';
-export type AuthType = 'password' | 'key' | 'anonymous';
+export type Protocol =
+  | 'sftp'
+  | 'ssh'
+  | 'scp'
+  | 'ftp'
+  | 'ftps-explicit'
+  | 'ftps-implicit'
+  | 'webdav'
+  | 'webdavs'
+  | 's3';
+export type AuthType = 'password' | 'key' | 'agent' | 'anonymous';
 export type SiteColor = 'neutral' | 'blue' | 'emerald' | 'amber' | 'rose' | 'cyan';
 export type AiMode = 'disabled' | 'readonly' | 'readwrite';
 export type ProxyType = 'none' | 'global' | 'socks5' | 'socks4' | 'http';
@@ -11,6 +20,19 @@ export type ViewMode =
   | 'large-thumbs';
 export type TransferMode = 'auto' | 'binary' | 'ascii';
 export type ConflictPolicy = 'overwrite' | 'skip' | 'overwrite-if-newer';
+
+export interface JumpHostConfig {
+  enabled?: boolean;
+  host?: string;
+  port?: number;
+  username?: string;
+  password?: string;
+  privateKeyPath?: string;
+}
+
+export type PublicJumpHostConfig = Omit<JumpHostConfig, 'password'> & {
+  hasPassword: boolean;
+};
 
 export interface ProxyConfig {
   type: ProxyType;
@@ -57,6 +79,13 @@ export interface SiteRecord {
   maxRetries?: number;
   speedLimitKbps?: number;
   proxy?: ProxyConfig;
+  jumpHost?: JumpHostConfig;
+  s3Region?: string;
+  s3Bucket?: string;
+  s3ForcePathStyle?: boolean;
+  webdavBasePath?: string;
+  startupCommand?: string;
+  sortOrder?: number;
   aiAllowed: boolean;
   notes?: string;
   bookmarks: Bookmark[];
@@ -67,12 +96,13 @@ export interface SiteRecord {
 
 export type PublicSite = Omit<
   SiteRecord,
-  'password' | 'privateKeyContent' | 'passphrase' | 'proxy'
+  'password' | 'privateKeyContent' | 'passphrase' | 'proxy' | 'jumpHost'
 > & {
   hasPassword: boolean;
   hasPrivateKey: boolean;
   hasPassphrase: boolean;
   proxy?: PublicProxyConfig;
+  jumpHost?: PublicJumpHostConfig;
 };
 
 export interface FileEntry {
@@ -125,6 +155,8 @@ export interface SessionSummary {
   defaultLocalDir?: string;
   defaultViewMode?: ViewMode;
   supportsExec: boolean;
+  supportsTerminal?: boolean;
+  filesAvailable?: boolean;
   proxyType?: ProxyType;
 }
 
@@ -206,6 +238,7 @@ export interface AppSettings {
   defaultTimeoutMs: number;
   defaultKeepaliveSec: number;
   defaultProxy: ProxyConfig;
+  siteGroupOrder?: string[];
   aiPolicy: AiPolicy;
 }
 
@@ -230,8 +263,17 @@ export function toPublicSettings(settings: AppSettings): PublicAppSettings {
   };
 }
 
+export function toPublicJumpHost(jump?: JumpHostConfig): PublicJumpHostConfig | undefined {
+  if (!jump) return undefined;
+  const { password, ...rest } = jump;
+  return {
+    ...rest,
+    hasPassword: Boolean(password && password.length > 0),
+  };
+}
+
 export function toPublicSite(site: SiteRecord): PublicSite {
-  const { password, privateKeyContent, passphrase, proxy, ...rest } = site;
+  const { password, privateKeyContent, passphrase, proxy, jumpHost, ...rest } = site;
   return {
     ...rest,
     hasPassword: Boolean(password && password.length > 0),
@@ -241,15 +283,40 @@ export function toPublicSite(site: SiteRecord): PublicSite {
     ),
     hasPassphrase: Boolean(passphrase && passphrase.length > 0),
     proxy: proxy ? toPublicProxy(proxy) : { type: 'global', hasPassword: false },
+    jumpHost: toPublicJumpHost(jumpHost),
   };
+}
+
+export function isSshProtocol(protocol: Protocol): boolean {
+  return protocol === 'sftp' || protocol === 'ssh' || protocol === 'scp';
+}
+
+export function protocolShortLabel(protocol: Protocol): string {
+  switch (protocol) {
+    case 'ftps-explicit':
+    case 'ftps-implicit':
+      return 'FTPS';
+    case 'webdavs':
+    case 'webdav':
+      return 'DAV';
+    default:
+      return protocol.toUpperCase();
+  }
 }
 
 export function defaultPortForProtocol(protocol: Protocol): number {
   switch (protocol) {
     case 'sftp':
+    case 'ssh':
+    case 'scp':
       return 22;
     case 'ftps-implicit':
       return 990;
+    case 'webdav':
+      return 80;
+    case 'webdavs':
+    case 's3':
+      return 443;
     case 'ftp':
     case 'ftps-explicit':
     default:

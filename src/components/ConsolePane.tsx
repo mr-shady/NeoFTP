@@ -1,13 +1,23 @@
-import { useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import {
+  ArrowClockwise,
   Broom,
+  FolderSimple,
   PaperPlaneRight,
+  SpinnerGap,
   TerminalWindow,
   X,
 } from '@phosphor-icons/react';
-import { useAppStore } from '../store/useAppStore.js';
+import { isSshProtocol } from '../../server/types.js';
+import {
+  type ConsoleTab,
+  sendWsMessage,
+  useAppStore,
+} from '../store/useAppStore.js';
 import { api } from '../lib/api.js';
 import { formatTime } from '../lib/format.js';
+
+const SshTerminalHost = lazy(() => import('./SshTerminalHost.js'));
 
 interface CommandOutput {
   id: string;
@@ -19,20 +29,48 @@ interface CommandOutput {
 }
 
 export function ConsolePane({ showHeader = true }: { showHeader?: boolean }) {
-  const { logs, sessions, activeSessionId, setPaneVisible, toast } = useAppStore();
-  const [tab, setTab] = useState<'logs' | 'terminal'>('logs');
+  const {
+    logs,
+    sessions,
+    activeSessionId,
+    remoteCwd,
+    themeId,
+    consoleTab,
+    setConsoleTab,
+    terminalRequest,
+    setPaneVisible,
+    toast,
+  } = useAppStore();
+
   const [cmd, setCmd] = useState('');
   const [cmdBusy, setCmdBusy] = useState(false);
   const [outputs, setOutputs] = useState<CommandOutput[]>([]);
   const [history, setHistory] = useState<string[]>([]);
   const [histIdx, setHistIdx] = useState(-1);
+  const [reconnectKey, setReconnectKey] = useState(0);
 
   const endRef = useRef<HTMLDivElement>(null);
+  const lastTermReqTs = useRef<number>(0);
   const activeSession = sessions.find((s) => s.id === activeSessionId) || null;
+  const canInteractiveTerminal = Boolean(activeSession?.supportsTerminal);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: 'auto' });
-  }, [logs.length, outputs.length, tab]);
+  }, [logs.length, outputs.length, consoleTab]);
+
+  // When user clicks "Open SSH Terminal here" while already open, cd into target folder cleanly
+  useEffect(() => {
+    if (!terminalRequest || terminalRequest.ts === lastTermReqTs.current) return;
+    lastTermReqTs.current = terminalRequest.ts;
+    if (terminalRequest.dir && activeSession && terminalRequest.sessionId === activeSession.id) {
+      const safe = terminalRequest.dir.replace(/'/g, `'\\''`);
+      sendWsMessage({
+        type: 'term:input',
+        sessionId: activeSession.id,
+        data: `cd '${safe}'\n`,
+      });
+    }
+  }, [terminalRequest, activeSession]);
 
   const runCommand = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -79,6 +117,12 @@ export function ConsolePane({ showHeader = true }: { showHeader?: boolean }) {
     }
   };
 
+  const tabs: Array<{ id: ConsoleTab; label: string }> = [
+    { id: 'terminal', label: 'SSH Terminal' },
+    { id: 'logs', label: 'Activity log' },
+    { id: 'command', label: 'Quick command' },
+  ];
+
   return (
     <div
       className="flex h-full min-w-0 flex-1 flex-col overflow-hidden"
@@ -93,34 +137,73 @@ export function ConsolePane({ showHeader = true }: { showHeader?: boolean }) {
           }}
         >
           <div className="flex items-center gap-1">
-            {(['logs', 'terminal'] as const).map((t) => (
+            {tabs.map((t) => (
               <button
-                key={t}
+                key={t.id}
                 type="button"
-                onClick={() => setTab(t)}
-                className="neo-transition whitespace-nowrap rounded-md px-2 py-1 text-[12px] font-medium cursor-pointer"
+                onClick={() => setConsoleTab(t.id)}
+                className="neo-transition inline-flex items-center gap-1.5 whitespace-nowrap rounded-md px-2 py-1 text-[12px] font-medium cursor-pointer"
                 style={{
-                  backgroundColor: tab === t ? 'var(--bg-surface)' : 'transparent',
-                  color: tab === t ? 'var(--text-primary)' : 'var(--text-muted)',
+                  backgroundColor: consoleTab === t.id ? 'var(--bg-surface)' : 'transparent',
+                  color: consoleTab === t.id ? 'var(--text-primary)' : 'var(--text-muted)',
                 }}
               >
-                {t === 'logs' ? 'Activity log' : 'Remote command'}
+                {t.id === 'terminal' && (
+                  <span
+                    className="h-1.5 w-1.5 rounded-full"
+                    style={{
+                      backgroundColor: canInteractiveTerminal ? 'var(--success)' : 'var(--border-strong)',
+                    }}
+                  />
+                )}
+                <span>{t.label}</span>
               </button>
             ))}
           </div>
 
           <div className="flex shrink-0 items-center gap-1">
-            <button
-              type="button"
-              title="Clear output"
-              onClick={() => {
-                if (tab === 'logs') void api.clearLogs();
-                else setOutputs([]);
-              }}
-              className="neo-transition rounded p-1 hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
-            >
-              <Broom size={13} />
-            </button>
+            {consoleTab === 'terminal' && canInteractiveTerminal && activeSession && (
+              <>
+                <button
+                  type="button"
+                  title={`cd to current remote folder (${remoteCwd})`}
+                  onClick={() => {
+                    const safe = remoteCwd.replace(/'/g, `'\\''`);
+                    sendWsMessage({
+                      type: 'term:input',
+                      sessionId: activeSession.id,
+                      data: `cd '${safe}'\n`,
+                    });
+                  }}
+                  className="neo-transition inline-flex h-6 items-center gap-1 rounded px-1.5 font-mono text-[11px] hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+                  style={{ color: 'var(--text-secondary)' }}
+                >
+                  <FolderSimple size={12} />
+                  <span>cd cwd</span>
+                </button>
+                <button
+                  type="button"
+                  title="Reconnect SSH PTY shell"
+                  onClick={() => setReconnectKey((k) => k + 1)}
+                  className="neo-transition rounded p-1 hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+                >
+                  <ArrowClockwise size={13} />
+                </button>
+              </>
+            )}
+            {consoleTab !== 'terminal' && (
+              <button
+                type="button"
+                title="Clear output"
+                onClick={() => {
+                  if (consoleTab === 'logs') void api.clearLogs();
+                  else setOutputs([]);
+                }}
+                className="neo-transition rounded p-1 hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+              >
+                <Broom size={13} />
+              </button>
+            )}
             <button
               type="button"
               title="Hide Console pane"
@@ -133,7 +216,45 @@ export function ConsolePane({ showHeader = true }: { showHeader?: boolean }) {
         </div>
       )}
 
-      {tab === 'logs' ? (
+      {consoleTab === 'terminal' ? (
+        canInteractiveTerminal && activeSession ? (
+          <Suspense
+            fallback={
+              <div
+                className="flex flex-1 items-center justify-center gap-2 text-[12.5px]"
+                style={{ color: 'var(--text-muted)' }}
+              >
+                <SpinnerGap size={18} className="animate-spin" style={{ color: 'var(--accent)' }} />
+                <span>Loading interactive SSH terminal...</span>
+              </div>
+            }
+          >
+            <SshTerminalHost
+              key={`${activeSession.id}:${reconnectKey}`}
+              sessionId={activeSession.id}
+              sessionName={activeSession.name}
+              themeId={themeId}
+              initialDir={terminalRequest?.dir || remoteCwd}
+              reconnectKey={reconnectKey}
+            />
+          </Suspense>
+        ) : (
+          <div
+            className="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center text-[12.5px]"
+            style={{ color: 'var(--text-muted)' }}
+          >
+            <TerminalWindow size={26} weight="duotone" className="opacity-60" />
+            <div className="font-medium" style={{ color: 'var(--text-secondary)' }}>
+              {activeSession
+                ? `${activeSession.protocol.toUpperCase()} does not provide an SSH shell`
+                : 'Connect to an SSH, SFTP, or SCP server to open a live interactive terminal'}
+            </div>
+            <p className="max-w-sm text-[11.5px]">
+              Supports full ANSI colors, tab completion, vim/nano, htop, and synced file browsing side by side.
+            </p>
+          </div>
+        )
+      ) : consoleTab === 'logs' ? (
         <div className="flex-1 overflow-y-auto px-3 py-1.5 font-mono text-[11.5px] leading-relaxed">
           {logs.length === 0 ? (
             <div className="py-4 text-center" style={{ color: 'var(--text-muted)' }}>
@@ -174,8 +295,8 @@ export function ConsolePane({ showHeader = true }: { showHeader?: boolean }) {
                 <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
                   Snippets:
                 </span>
-                {(activeSession.protocol === 'sftp'
-                  ? ['ls -la', 'df -h', 'du -sh *', 'uname -a', 'uptime']
+                {(isSshProtocol(activeSession.protocol)
+                  ? ['ls -la', 'df -h', 'du -sh *', 'uname -a', 'uptime', 'docker ps']
                   : ['PWD', 'SYST', 'STAT', 'FEAT']
                 ).map((snip) => (
                   <button
@@ -202,8 +323,8 @@ export function ConsolePane({ showHeader = true }: { showHeader?: boolean }) {
                 <TerminalWindow size={16} />
                 <span>
                   {activeSession
-                    ? activeSession.protocol === 'sftp'
-                      ? `Run SSH commands on ${activeSession.name} (e.g. ls -la, df -h, uname -a)`
+                    ? isSshProtocol(activeSession.protocol)
+                      ? `Run one-shot SSH commands on ${activeSession.name} (or switch to SSH Terminal for interactive shell)`
                       : `Run raw FTP commands on ${activeSession.name} (e.g. SYST, STAT, PWD)`
                     : 'Connect to a server to execute remote commands.'}
                 </span>
@@ -211,7 +332,10 @@ export function ConsolePane({ showHeader = true }: { showHeader?: boolean }) {
             ) : (
               outputs.map((o) => (
                 <div key={o.id} className="mb-3">
-                  <div className="flex items-center gap-2 font-semibold" style={{ color: 'var(--accent)' }}>
+                  <div
+                    className="flex items-center gap-2 font-semibold"
+                    style={{ color: 'var(--accent)' }}
+                  >
                     <span>{o.sessionName} $</span>
                     <span>{o.command}</span>
                     {o.exitCode !== 0 && (
@@ -247,7 +371,7 @@ export function ConsolePane({ showHeader = true }: { showHeader?: boolean }) {
             </span>
             <input
               type="text"
-              disabled={!activeSession || cmdBusy}
+              disabled={!activeSession || !activeSession.supportsExec || cmdBusy}
               value={cmd}
               onChange={(e) => setCmd(e.target.value)}
               onKeyDown={(e) => {
@@ -265,16 +389,18 @@ export function ConsolePane({ showHeader = true }: { showHeader?: boolean }) {
               }}
               placeholder={
                 activeSession
-                  ? activeSession.protocol === 'sftp'
-                    ? 'Enter SSH command...'
-                    : 'Enter raw FTP command...'
+                  ? !activeSession.supportsExec
+                    ? `${activeSession.protocol.toUpperCase()} does not support exec commands`
+                    : isSshProtocol(activeSession.protocol)
+                      ? 'Enter SSH command...'
+                      : 'Enter raw FTP command...'
                   : 'Not connected'
               }
               className="flex-1 bg-transparent font-mono text-[12px] outline-none placeholder:text-[var(--text-muted)] disabled:opacity-50"
             />
             <button
               type="submit"
-              disabled={!activeSession || !cmd.trim() || cmdBusy}
+              disabled={!activeSession || !activeSession.supportsExec || !cmd.trim() || cmdBusy}
               className="neo-transition inline-flex h-7 items-center gap-1 rounded-md px-2.5 text-[12px] font-medium cursor-pointer disabled:opacity-40"
               style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-fg)' }}
             >

@@ -92,6 +92,7 @@ function createWindow(port: number): BrowserWindow {
     process.platform === 'win32' ? 'icon.ico' : 'icon.png'
   );
 
+  const isMac = process.platform === 'darwin';
   const win = new BrowserWindow({
     width: state.width,
     height: state.height,
@@ -102,7 +103,9 @@ function createWindow(port: number): BrowserWindow {
     title: 'NeoFTP',
     backgroundColor: '#090b0f',
     show: false,
-    autoHideMenuBar: process.platform !== 'darwin',
+    frame: isMac,
+    ...(isMac ? { titleBarStyle: 'hiddenInset' as const } : {}),
+    autoHideMenuBar: !isMac,
     ...(fs.existsSync(iconPath) ? { icon: iconPath } : {}),
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
@@ -113,6 +116,13 @@ function createWindow(port: number): BrowserWindow {
   });
 
   if (state.maximized) win.maximize();
+
+  win.on('maximize', () => {
+    win.webContents.send('neoftp:maximizeChanged', true);
+  });
+  win.on('unmaximize', () => {
+    win.webContents.send('neoftp:maximizeChanged', false);
+  });
 
   win.once('ready-to-show', () => {
     win.show();
@@ -208,6 +218,25 @@ ipcMain.handle('neoftp:pickFile', async () => {
     properties: ['openFile'],
   });
   return res.canceled || res.filePaths.length === 0 ? null : res.filePaths[0];
+});
+
+ipcMain.handle('neoftp:windowMinimize', () => {
+  mainWindow?.minimize();
+});
+
+ipcMain.handle('neoftp:windowToggleMaximize', () => {
+  if (!mainWindow) return false;
+  if (mainWindow.isMaximized()) mainWindow.unmaximize();
+  else mainWindow.maximize();
+  return mainWindow.isMaximized();
+});
+
+ipcMain.handle('neoftp:windowClose', () => {
+  mainWindow?.close();
+});
+
+ipcMain.handle('neoftp:windowIsMaximized', () => {
+  return Boolean(mainWindow?.isMaximized());
 });
 
 app.whenReady().then(async () => {

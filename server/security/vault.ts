@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import {
@@ -45,6 +46,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   defaultTimeoutMs: 15000,
   defaultKeepaliveSec: 20,
   defaultProxy: { type: 'none' },
+  siteGroupOrder: [],
   aiPolicy: {
     mode: 'readonly',
     maxReadBytes: 2 * 1024 * 1024,
@@ -324,6 +326,40 @@ export class EncryptedVault {
                   : existing?.proxy?.password,
             }
           : existing?.proxy ?? { type: 'global' },
+      jumpHost:
+        input.jumpHost !== undefined
+          ? {
+              enabled: Boolean(input.jumpHost.enabled),
+              host: input.jumpHost.host?.trim() || undefined,
+              port: input.jumpHost.port ? Number(input.jumpHost.port) : 22,
+              username: input.jumpHost.username?.trim() || undefined,
+              privateKeyPath: input.jumpHost.privateKeyPath?.trim() || undefined,
+              password:
+                input.jumpHost.password !== undefined && input.jumpHost.password !== ''
+                  ? input.jumpHost.password
+                  : existing?.jumpHost?.password,
+            }
+          : existing?.jumpHost,
+      s3Region:
+        input.s3Region !== undefined ? input.s3Region.trim() || undefined : existing?.s3Region,
+      s3Bucket:
+        input.s3Bucket !== undefined ? input.s3Bucket.trim() || undefined : existing?.s3Bucket,
+      s3ForcePathStyle:
+        input.s3ForcePathStyle !== undefined
+          ? Boolean(input.s3ForcePathStyle)
+          : existing?.s3ForcePathStyle,
+      webdavBasePath:
+        input.webdavBasePath !== undefined
+          ? input.webdavBasePath.trim() || undefined
+          : existing?.webdavBasePath,
+      startupCommand:
+        input.startupCommand !== undefined
+          ? input.startupCommand.trim() || undefined
+          : existing?.startupCommand,
+      sortOrder:
+        typeof input.sortOrder === 'number'
+          ? input.sortOrder
+          : existing?.sortOrder ?? this.state.sites.length,
       aiAllowed: input.aiAllowed ?? existing?.aiAllowed ?? false,
       notes: input.notes !== undefined ? input.notes : existing?.notes,
       bookmarks: input.bookmarks ?? existing?.bookmarks ?? [],
@@ -354,6 +390,91 @@ export class EncryptedVault {
     if (this.state.sites.length === before) return false;
     this.persist();
     return true;
+  }
+
+  reorderSites(payload: {
+    groupOrder?: string[];
+    sites?: Array<{ id: string; group?: string; sortOrder: number }>;
+  }): { sites: SiteRecord[]; siteGroupOrder: string[] } {
+    if (Array.isArray(payload.groupOrder)) {
+      this.state.settings.siteGroupOrder = payload.groupOrder
+        .map((g) => String(g).trim())
+        .filter(Boolean);
+    }
+    if (Array.isArray(payload.sites)) {
+      const orderMap = new Map(payload.sites.map((x) => [x.id, x]));
+      for (const site of this.state.sites) {
+        const upd = orderMap.get(site.id);
+        if (!upd) continue;
+        if (upd.group !== undefined) {
+          site.group = upd.group === 'General' ? '' : upd.group.trim();
+        }
+        site.sortOrder = upd.sortOrder;
+      }
+      this.state.sites.sort((a, b) => (a.sortOrder ?? 999999) - (b.sortOrder ?? 999999));
+    }
+    this.persist();
+    return {
+      sites: this.listSites(),
+      siteGroupOrder: this.state.settings.siteGroupOrder || [],
+    };
+  }
+
+  importSshConfig(rawContent?: string): SiteRecord[] {
+    let text = rawContent;
+    if (!text) {
+      const cfgPath = path.join(os.homedir(), '.ssh', 'config');
+      if (!fs.existsSync(cfgPath)) {
+        throw new Error(`No SSH config found at ${cfgPath}`);
+      }
+      text = fs.readFileSync(cfgPath, 'utf8');
+    }
+
+    const blocks: Array<{ alias: string; kv: Record<string, string> }> = [];
+    let current: { alias: string; kv: Record<string, string> } | null = null;
+    for (const rawLine of text.split(/\r?\n/)) {
+      const line = rawLine.replace(/#.*$/, '').trim();
+      if (!line) continue;
+      const m = line.match(/^(\S+)(?:\s+|=)(.+)$/);
+      if (!m) continue;
+      const key = m[1].toLowerCase();
+      const val = m[2].trim().replace(/^["']|["']$/g, '');
+      if (key === 'host') {
+        const aliases = val.split(/\s+/).filter((a) => a && !a.includes('*') && !a.includes('?'));
+        if (aliases.length > 0) {
+          current = { alias: aliases[0], kv: {} };
+          blocks.push(current);
+        } else {
+          current = null;
+        }
+      } else if (current) {
+        current.kv[key] = val;
+      }
+    }
+
+    const imported: SiteRecord[] = [];
+    for (const blk of blocks) {
+      const host = blk.kv.hostname || blk.alias;
+      if (!host) continue;
+      const keyPath = blk.kv.identityfile
+        ? blk.kv.identityfile.replace(/^~(?=[\\/]|$)/, os.homedir())
+        : undefined;
+      imported.push(
+        this.upsertSite({
+          name: blk.alias,
+          group: 'SSH Config',
+          protocol: 'ssh',
+          host,
+          port: Number(blk.kv.port) || 22,
+          username: blk.kv.user || os.userInfo().username,
+          authType: keyPath ? 'key' : 'agent',
+          privateKeyPath: keyPath,
+          color: 'emerald',
+          aiAllowed: false,
+        })
+      );
+    }
+    return imported;
   }
 
   getSettings(): AppSettings {
@@ -425,6 +546,9 @@ export class EncryptedVault {
             : s.defaultProxy?.password,
       };
     }
+    if (Array.isArray(patch.siteGroupOrder)) {
+      s.siteGroupOrder = patch.siteGroupOrder.map((g) => String(g));
+    }
     if (patch.aiPolicy) {
       if (
         patch.aiPolicy.mode === 'disabled' ||
@@ -465,9 +589,17 @@ export class EncryptedVault {
       }
       for (const item of list) {
         if (!item?.host || !item?.name) continue;
-        const protocol: Protocol = ['sftp', 'ftp', 'ftps-explicit', 'ftps-implicit'].includes(
-          item.protocol
-        )
+        const protocol: Protocol = [
+          'sftp',
+          'ssh',
+          'scp',
+          'ftp',
+          'ftps-explicit',
+          'ftps-implicit',
+          'webdav',
+          'webdavs',
+          's3',
+        ].includes(item.protocol)
           ? item.protocol
           : 'sftp';
         imported.push(
@@ -478,7 +610,14 @@ export class EncryptedVault {
             host: String(item.host),
             port: Number(item.port) || defaultPortForProtocol(protocol),
             username: item.username ? String(item.username) : '',
-            authType: item.authType === 'key' ? 'key' : item.authType === 'anonymous' ? 'anonymous' : 'password',
+            authType:
+              item.authType === 'key'
+                ? 'key'
+                : item.authType === 'agent'
+                  ? 'agent'
+                  : item.authType === 'anonymous'
+                    ? 'anonymous'
+                    : 'password',
             privateKeyPath: item.privateKeyPath ? String(item.privateKeyPath) : undefined,
             defaultLocalDir: item.defaultLocalDir ? String(item.defaultLocalDir) : undefined,
             defaultRemoteDir: item.defaultRemoteDir ? String(item.defaultRemoteDir) : undefined,

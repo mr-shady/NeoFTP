@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>NeoFTP — Modern Cross-Platform SFTP, FTP &amp; FTPS Desktop Client</title>
-<meta name="description" content="NeoFTP is a fast, modern, open-source SFTP, FTP &amp; FTPS desktop client for Windows, macOS, and Linux with full pane control, VS Code live editing, per-site proxies, 5 view modes, media previews, and native AI / MCP integration.">
+<title>NeoFTP — Modern Cross-Platform SSH, SFTP, FTP, WebDAV &amp; S3 Desktop Client</title>
+<meta name="description" content="NeoFTP is a fast, modern, open-source SSH Terminal, SFTP, SCP, FTP/FTPS, WebDAV, and S3/R2/MinIO desktop client for Windows, macOS, and Linux with custom themed titlebar, drag-drop site management, VS Code live editing, per-site proxies, and native AI / MCP integration.">
 <meta property="og:title" content="NeoFTP — Modern SFTP, FTP &amp; FTPS Desktop Client">
 <meta property="og:description" content="Fast cross-platform file transfers with Explorer navigation, 6 themes, 3 icon packs, VS Code auto-upload editing, per-site SOCKS5/HTTP proxies, and native MCP for AI agents.">
 <meta property="og:image" content="assets/shots/dark.png">
@@ -175,7 +175,7 @@ footer { border-top: 1px solid var(--line); padding: 42px 0 54px; }
   <header class="top">
     <a class="brand" href="#">
       <img src="assets/app_icon.png" alt="NeoFTP" width="38" height="38">
-      <span>NeoFTP <small>v0.3</small></span>
+      <span>NeoFTP <small>v0.4</small></span>
     </a>
     <nav aria-label="Primary navigation">
       <a href="#features">Features</a>
@@ -191,15 +191,15 @@ footer { border-top: 1px solid var(--line); padding: 42px 0 54px; }
   <main>
     <div class="hero">
       <div>
-        <h1>Fast, modern <em>SFTP &amp; FTP</em> built for developers and AI agents</h1>
+        <h1>Fast, modern <em>SSH, SFTP &amp; Cloud</em> client for developers and AI agents</h1>
         <p class="lead">
-          Cross-platform desktop client for Windows, macOS, and Linux with File Explorer navigation, VS Code live auto-upload editing, 6 themes, 3 colorful icon packs, per-site proxies, and a built-in MCP server.
+          Cross-platform desktop client for Windows, macOS, and Linux with interactive SSH terminal, SFTP/SCP/FTP/FTPS/WebDAV/S3, custom themed titlebar, drag-drop site folders, VS Code live editing, 6 themes, and a built-in MCP server.
         </p>
         <div class="cta">
           <a class="btn primary" href="https://github.com/mr-shady/NeoFTP/releases/latest">Download NeoFTP</a>
           <a class="btn" href="https://github.com/mr-shady/NeoFTP">View on GitHub</a>
         </div>
-        <div class="meta">Version <span class="mono">0.3.0</span> · Free &amp; Open Source (MIT) · Windows, macOS &amp; Linux</div>
+        <div class="meta">Version <span class="mono">0.4.0</span> · Free &amp; Open Source (MIT) · Windows, macOS &amp; Linux</div>
       </div>
 
       <div>
@@ -220,12 +220,12 @@ footer { border-top: 1px solid var(--line); padding: 42px 0 54px; }
       <p class="sub">Everything you rely on in WinSCP, Transmit, and ForkLift — re-engineered with instant pane toggles, vibrant icons, and zero layout shift.</p>
       <div class="features">
         <div class="feature">
-          <h3>High-speed SFTP, FTP &amp; FTPS</h3>
-          <p>Pipelined <span class="mono">fastPut/fastGet</span> SFTP transfers, pooled parallel FTP/FTPS data sockets, multi-tab sessions, and a concurrent queue (up to 12 workers) with live progress, speed, and ETA.</p>
+          <h3>SSH Terminal, SFTP, SCP, FTP, WebDAV &amp; S3</h3>
+          <p>Live interactive ANSI-color SSH PTY terminal side-by-side with files, pipelined SFTP, SCP shell fallback, FTP/FTPS, WebDAV, and S3 / R2 / MinIO (SigV4), plus SSH Jump Host &amp; Agent auth.</p>
         </div>
         <div class="feature">
-          <h3>Explorer navigation &amp; Directory Tree</h3>
-          <p>Clickable breadcrumbs (double-click or <span class="mono">Ctrl+L</span> to edit path), Back/Forward/Up history, collapsible remote host directory tree, recursive search, batch rename, and checksums.</p>
+          <h3>Frameless titlebar, Drag-drop &amp; Resizable Tree</h3>
+          <p>Custom theme-matched titlebar with a spacious multi-tab strip, drag-and-drop site &amp; folder reordering, resizable remote directory tree, multi-mode sorting, and empty-space context menus.</p>
         </div>
         <div class="feature">
           <h3>VS Code live edit &amp; Media preview</h3>
@@ -299,7 +299,7 @@ footer { border-top: 1px solid var(--line); padding: 42px 0 54px; }
           <div>
             <h3>Windows (x64)</h3>
             <p>Full NSIS installer with desktop shortcut plus standalone portable executable.</p>
-            <div class="files">NeoFTP-Setup-0.3.0.exe<br>NeoFTP-0.3.0-Windows-Portable.exe</div>
+            <div class="files">NeoFTP-Setup-0.4.0.exe<br>NeoFTP-0.4.0-Windows-Portable.exe</div>
           </div>
           <a class="btn primary small" href="https://github.com/mr-shady/NeoFTP/releases/latest">Download for Windows</a>
         </div>
@@ -307,7 +307,7 @@ footer { border-top: 1px solid var(--line); padding: 42px 0 54px; }
           <div>
             <h3>macOS (Apple Silicon &amp; Intel)</h3>
             <p>Native DMG and ZIP builds for arm64 (M1–M4) and x64 Macs.</p>
-            <div class="files">NeoFTP-0.3.0-macOS-arm64.dmg<br>NeoFTP-0.3.0-macOS-x64.dmg</div>
+            <div class="files">NeoFTP-0.4.0-macOS-arm64.dmg<br>NeoFTP-0.4.0-macOS-x64.dmg</div>
           </div>
           <a class="btn small" href="https://github.com/mr-shady/NeoFTP/releases/latest">Download for macOS</a>
         </div>
@@ -315,7 +315,7 @@ footer { border-top: 1px solid var(--line); padding: 42px 0 54px; }
           <div>
             <h3>Linux (x64)</h3>
             <p>Universal AppImage and Debian/Ubuntu (.deb) packages.</p>
-            <div class="files">NeoFTP-0.3.0-Linux-x64.AppImage<br>NeoFTP-0.3.0-Linux-x64.deb</div>
+            <div class="files">NeoFTP-0.4.0-Linux-x64.AppImage<br>NeoFTP-0.4.0-Linux-x64.deb</div>
           </div>
           <a class="btn small" href="https://github.com/mr-shady/NeoFTP/releases/latest">Download for Linux</a>
         </div>
