@@ -12,6 +12,8 @@ import { SyncModal } from './components/SyncModal.js';
 import { HostKeyModal } from './components/HostKeyModal.js';
 import { CommandPalette } from './components/CommandPalette.js';
 import { ActionDialogModal } from './components/ActionDialogModal.js';
+import { SessionRestoreModal } from './components/SessionRestoreModal.js';
+import { AboutModal } from './components/AboutModal.js';
 
 export function App() {
   const { init, toasts, dismissToast } = useAppStore();
@@ -35,6 +37,8 @@ export function App() {
       <HostKeyModal />
       <CommandPalette />
       <ActionDialogModal />
+      <SessionRestoreModal />
+      <AboutModal />
 
       {/* Non-intrusive Toast Stack */}
       {toasts.length > 0 && (

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import {
   BookmarkSimple,
+  DotsSixVertical,
   DownloadSimple,
   Plus,
   UploadSimple,
@@ -8,6 +9,7 @@ import {
 } from '@phosphor-icons/react';
 import { useAppStore } from '../store/useAppStore.js';
 import { api } from '../lib/api.js';
+import { tr } from '../lib/i18n.js';
 import { SitesListView, exportSitesJson } from './SitesListView.js';
 
 export function SiteSidebar({ width }: { width: number }) {
@@ -17,8 +19,10 @@ export function SiteSidebar({ width }: { width: number }) {
     activeSessionId,
     remoteCwd,
     localCwd,
+    lang,
     openNewSiteModal,
     refreshSites,
+    reorderBookmarks,
     loadRemote,
     loadLocal,
     setPaneVisible,
@@ -27,6 +31,8 @@ export function SiteSidebar({ width }: { width: number }) {
   } = useAppStore();
 
   const [importOpen, setImportOpen] = useState(false);
+  const [dragBmId, setDragBmId] = useState<string | null>(null);
+  const [dropBm, setDropBm] = useState<{ id: string; edge: 'before' | 'after' } | null>(null);
 
   const activeSession = sessions.find((s) => s.id === activeSessionId) || null;
   const activeSite = activeSession?.siteId
@@ -36,7 +42,7 @@ export function SiteSidebar({ width }: { width: number }) {
   const handleAddBookmark = async () => {
     if (!activeSite || !activeSession) return;
     const label = await promptDialog({
-      title: 'Add bookmark',
+      title: tr(lang, 'addBookmark'),
       label: 'Bookmark label',
       initialValue: remoteCwd.split('/').filter(Boolean).pop() || remoteCwd,
       placeholder: 'e.g. Public HTML',
@@ -68,6 +74,18 @@ export function SiteSidebar({ width }: { width: number }) {
     await refreshSites();
   };
 
+  const commitBookmarkDrop = async (targetId: string, edge: 'before' | 'after') => {
+    if (!activeSite || !dragBmId || dragBmId === targetId) return;
+    const list = [...activeSite.bookmarks];
+    const fromIdx = list.findIndex((b) => b.id === dragBmId);
+    if (fromIdx < 0) return;
+    const [moved] = list.splice(fromIdx, 1);
+    const toIdx = list.findIndex((b) => b.id === targetId);
+    if (toIdx < 0) return;
+    list.splice(edge === 'after' ? toIdx + 1 : toIdx, 0, moved);
+    await reorderBookmarks(activeSite.id, list);
+  };
+
   return (
     <aside
       style={{
@@ -82,11 +100,11 @@ export function SiteSidebar({ width }: { width: number }) {
         className="flex h-11 items-center justify-between border-b px-3"
         style={{ borderColor: 'var(--border-subtle)' }}
       >
-        <span className="text-[13px] font-semibold">Sites</span>
+        <span className="text-[13px] font-semibold">{tr(lang, 'sites')}</span>
         <div className="flex items-center gap-0.5">
           <button
             type="button"
-            title="Add new site"
+            title={tr(lang, 'newSite')}
             onClick={openNewSiteModal}
             className="neo-transition rounded-md p-1.5 hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
           >
@@ -94,7 +112,7 @@ export function SiteSidebar({ width }: { width: number }) {
           </button>
           <button
             type="button"
-            title="Import sites (WinSCP.ini or JSON)"
+            title={tr(lang, 'importSites')}
             onClick={() => setImportOpen((o) => !o)}
             className="neo-transition rounded-md p-1.5 hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
           >
@@ -102,7 +120,7 @@ export function SiteSidebar({ width }: { width: number }) {
           </button>
           <button
             type="button"
-            title="Export sites"
+            title={tr(lang, 'exportBtn')}
             onClick={() => void exportSitesJson(toast)}
             className="neo-transition rounded-md p-1.5 hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
           >
@@ -121,19 +139,23 @@ export function SiteSidebar({ width }: { width: number }) {
 
       <SitesListView compact importOpen={importOpen} setImportOpen={setImportOpen} />
 
-      {/* Active Site Bookmarks */}
+      {/* Active Site Draggable Bookmarks */}
       {activeSite && (
         <div
           className="border-t p-2.5"
           style={{ borderColor: 'var(--border-subtle)' }}
+          onDragEnd={() => {
+            setDragBmId(null);
+            setDropBm(null);
+          }}
         >
           <div className="mb-1.5 flex items-center justify-between">
             <span
               className="flex items-center gap-1.5 text-[11.5px] font-semibold"
               style={{ color: 'var(--text-secondary)' }}
             >
-              <BookmarkSimple size={13} weight="duotone" />
-              <span>Bookmarks</span>
+              <BookmarkSimple size={13} weight="duotone" style={{ color: 'var(--accent)' }} />
+              <span>{tr(lang, 'bookmarks')}</span>
             </span>
             <button
               type="button"
@@ -146,32 +168,101 @@ export function SiteSidebar({ width }: { width: number }) {
           </div>
           {activeSite.bookmarks.length === 0 ? (
             <div className="text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
-              Pin favorite folders for {activeSite.name}.
+              Pin favorite folders for {activeSite.name} via + or right-click.
             </div>
           ) : (
-            <div className="max-h-28 space-y-1 overflow-y-auto">
-              {activeSite.bookmarks.map((b) => (
-                <div
-                  key={b.id}
-                  onClick={() => {
-                    if (b.remotePath) void loadRemote(b.remotePath);
-                    if (b.localPath) void loadLocal(b.localPath);
-                  }}
-                  className="neo-transition group flex items-center justify-between rounded-md px-2 py-1 text-[12px] cursor-pointer hover:bg-black/5 dark:hover:bg-white/5"
-                >
-                  <span className="truncate">{b.label}</span>
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      void handleRemoveBookmark(b.id);
-                    }}
-                    className="opacity-0 group-hover:opacity-70 hover:!opacity-100 cursor-pointer"
-                  >
-                    <X size={11} />
-                  </button>
-                </div>
-              ))}
+            <div className="max-h-36 space-y-0.5 overflow-y-auto">
+              {activeSite.bookmarks.map((b) => {
+                const isBefore = dropBm?.id === b.id && dropBm.edge === 'before';
+                const isAfter = dropBm?.id === b.id && dropBm.edge === 'after';
+                return (
+                  <div key={b.id}>
+                    {isBefore && (
+                      <div
+                        className="my-0.5 h-5 rounded-md border border-dashed text-center text-[10px] leading-5"
+                        style={{
+                          borderColor: 'var(--accent)',
+                          backgroundColor: 'var(--accent-soft)',
+                          color: 'var(--accent)',
+                        }}
+                      >
+                        {tr(lang, 'dropBookmarkHere')}
+                      </div>
+                    )}
+                    <div
+                      draggable
+                      onDragStart={(e) => {
+                        setDragBmId(b.id);
+                        e.dataTransfer.effectAllowed = 'move';
+                        e.dataTransfer.setData('text/plain', `bm:${b.id}`);
+                      }}
+                      onDragOver={(e) => {
+                        if (!dragBmId || dragBmId === b.id) return;
+                        e.preventDefault();
+                        const rect = e.currentTarget.getBoundingClientRect();
+                        const edge = e.clientY - rect.top < rect.height / 2 ? 'before' : 'after';
+                        setDropBm({ id: b.id, edge });
+                      }}
+                      onDrop={(e) => {
+                        if (!dragBmId) return;
+                        e.preventDefault();
+                        const rect = e.currentTarget.getBoundingClientRect();
+                        const edge = e.clientY - rect.top < rect.height / 2 ? 'before' : 'after';
+                        setDropBm(null);
+                        void commitBookmarkDrop(b.id, edge);
+                        setDragBmId(null);
+                      }}
+                      onClick={() => {
+                        if (b.remotePath) void loadRemote(b.remotePath);
+                        if (b.localPath) void loadLocal(b.localPath);
+                      }}
+                      title={`${b.label}${b.remotePath ? ` (${b.remotePath})` : ''} · Drag to reorder`}
+                      style={{ opacity: dragBmId === b.id ? 0.35 : 1 }}
+                      className="neo-transition group flex items-center gap-1.5 rounded-md px-1.5 py-1 text-[12px] cursor-pointer hover:bg-black/5 dark:hover:bg-white/6"
+                    >
+                      <DotsSixVertical
+                        size={12}
+                        className="shrink-0 opacity-35 group-hover:opacity-80 cursor-grab"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="truncate font-medium leading-tight">{b.label}</div>
+                        {b.remotePath && (
+                          <div
+                            dir="ltr"
+                            className="truncate font-mono text-[10px] leading-tight"
+                            style={{ color: 'var(--text-muted)' }}
+                          >
+                            {b.remotePath}
+                          </div>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        title="Remove bookmark"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void handleRemoveBookmark(b.id);
+                        }}
+                        className="shrink-0 opacity-0 group-hover:opacity-70 hover:!opacity-100 cursor-pointer"
+                      >
+                        <X size={11} />
+                      </button>
+                    </div>
+                    {isAfter && (
+                      <div
+                        className="my-0.5 h-5 rounded-md border border-dashed text-center text-[10px] leading-5"
+                        style={{
+                          borderColor: 'var(--accent)',
+                          backgroundColor: 'var(--accent-soft)',
+                          color: 'var(--accent)',
+                        }}
+                      >
+                        {tr(lang, 'dropBookmarkHere')}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           )}
         </div>

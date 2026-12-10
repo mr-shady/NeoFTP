@@ -1,14 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowBendLeftUp,
   ArrowClockwise,
   ArrowDown,
   ArrowLeft,
   ArrowRight,
   ArrowUp,
   ArrowsDownUp,
+  BookmarkSimple,
   CaretRight,
   Check,
+  ClipboardText,
   CloudArrowUp,
   Code,
   Copy,
@@ -17,7 +18,9 @@ import {
   EyeSlash,
   FilePlus,
   Fingerprint,
+  FolderDashed,
   FolderPlus,
+  FolderSimple,
   GridFour,
   Image,
   LinkSimple,
@@ -27,6 +30,7 @@ import {
   MagnifyingGlass,
   PencilSimple,
   Plug,
+  Scissors,
   SelectionAll,
   SpinnerGap,
   SquaresFour,
@@ -59,7 +63,8 @@ import {
   parentPath,
   splitBreadcrumbs,
 } from '../lib/format.js';
-import { FileEntryIcon } from './FileIcons.js';
+import { tr } from '../lib/i18n.js';
+import { FileEntryIcon, ParentFolderSvg } from './FileIcons.js';
 import { RemoteTreePane } from './RemoteTreePane.js';
 
 const SORT_FIELDS: Array<{ id: SortKey; label: string }> = [
@@ -152,8 +157,13 @@ export function FilePane({ scope }: FilePaneProps) {
     activePane,
     setActivePane,
     settings,
+    lang,
     editors,
     iconPack,
+    clipboard,
+    setClipboard,
+    clearClipboard,
+    addBookmarkForActiveSite,
     remoteTreeOpen,
     toggleRemoteTree,
     localRoots,
@@ -222,7 +232,10 @@ export function FilePane({ scope }: FilePaneProps) {
     : cwd === '/' || cwd === '';
 
   const [filter, setFilter] = useState('');
-  const [showHidden, setShowHidden] = useState(settings.showHiddenByDefault);
+  const [showHiddenFiles, setShowHiddenFiles] = useState(settings.showHiddenByDefault);
+  const [showHiddenFolders, setShowHiddenFolders] = useState(
+    settings.showHiddenFoldersByDefault !== false
+  );
   const [editingPath, setEditingPath] = useState(false);
   const [pathDraft, setPathDraft] = useState('');
   const [viewMenuOpen, setViewMenuOpen] = useState(false);
@@ -274,8 +287,12 @@ export function FilePane({ scope }: FilePaneProps) {
   }, [cwd, activeSessionId]);
 
   useEffect(() => {
-    setShowHidden(settings.showHiddenByDefault);
+    setShowHiddenFiles(settings.showHiddenByDefault);
   }, [settings.showHiddenByDefault]);
+
+  useEffect(() => {
+    setShowHiddenFolders(settings.showHiddenFoldersByDefault !== false);
+  }, [settings.showHiddenFoldersByDefault]);
 
   useEffect(() => {
     if (!ctxMenu) return;
@@ -311,7 +328,10 @@ export function FilePane({ scope }: FilePaneProps) {
     const source = deepSearchResults ?? entries;
     const q = deepSearchResults ? '' : filter.trim().toLowerCase();
     const list = source.filter((e) => {
-      if (!showHidden && e.name.startsWith('.')) return false;
+      if (e.name.startsWith('.')) {
+        if (e.type === 'dir' && !showHiddenFolders) return false;
+        if (e.type !== 'dir' && !showHiddenFiles) return false;
+      }
       if (q && !e.name.toLowerCase().includes(q)) return false;
       return true;
     });
@@ -339,7 +359,7 @@ export function FilePane({ scope }: FilePaneProps) {
       return sortAsc ? cmp : -cmp;
     });
     return list;
-  }, [entries, deepSearchResults, filter, showHidden, sortKey, sortAsc, folderOrder]);
+  }, [entries, deepSearchResults, filter, showHiddenFiles, showHiddenFolders, sortKey, sortAsc, folderOrder]);
 
   const selectedEntries = useMemo(() => {
     const set = new Set(selected);
@@ -520,6 +540,100 @@ export function FilePane({ scope }: FilePaneProps) {
       refresh();
     } catch (err) {
       toast('error', err instanceof Error ? err.message : 'Rename failed');
+    }
+  };
+
+  const handleCopyItems = (targets: FileEntry[], op: 'copy' | 'cut') => {
+    if (targets.length === 0) return;
+    setClipboard({
+      op,
+      scope,
+      sessionId: activeSession?.id,
+      entries: targets,
+    });
+    toast(
+      'info',
+      `${op === 'cut' ? 'Cut' : 'Copied'} ${targets.length} item(s) — press Ctrl+V to paste`
+    );
+  };
+
+  const handlePaste = async () => {
+    if (!clipboard || clipboard.entries.length === 0) return;
+    const { op, scope: srcScope, sessionId: srcSid, entries: items } = clipboard;
+    try {
+      // Cross-pane paste: Local <-> Remote queues directly in Transfer Engine
+      if (srcScope !== scope) {
+        const sid = activeSession?.id || srcSid;
+        if (!sid) {
+          toast('error', 'Connect to a server first.');
+          return;
+        }
+        setPaneVisible('transfers', true);
+        if (srcScope === 'local' && scope === 'remote') {
+          await api.enqueueUploads(
+            sid,
+            items.map((x) => x.path),
+            cwd
+          );
+          toast('info', `Uploading ${items.length} pasted item(s)...`);
+        } else if (srcScope === 'remote' && scope === 'local') {
+          await api.enqueueDownloads(
+            sid,
+            items.map((x) => ({ path: x.path, isDir: x.type === 'dir' })),
+            cwd
+          );
+          toast('info', `Downloading ${items.length} pasted item(s)...`);
+        }
+        if (op === 'cut') clearClipboard();
+        return;
+      }
+
+      // Same-pane Local -> Local
+      if (isLocal) {
+        for (const item of items) {
+          let dest = joinPath(cwd, item.name, isWindowsPath);
+          if (dest === item.path) {
+            if (op === 'cut') continue;
+            const dot = item.name.lastIndexOf('.');
+            const copyName =
+              item.type === 'file' && dot > 0
+                ? `${item.name.slice(0, dot)} (copy)${item.name.slice(dot)}`
+                : `${item.name} (copy)`;
+            dest = joinPath(cwd, copyName, isWindowsPath);
+          }
+          if (op === 'cut') await api.renameLocal(item.path, dest);
+          else await api.copyLocal(item.path, dest);
+        }
+        if (op === 'cut') clearClipboard();
+        toast('success', `${op === 'cut' ? 'Moved' : 'Copied'} ${items.length} item(s)`);
+        refresh();
+        return;
+      }
+
+      // Same-pane Remote -> Remote
+      if (!activeSession || (srcSid && srcSid !== activeSession.id)) {
+        toast('error', 'Switch back to the same remote session to paste remote files.');
+        return;
+      }
+      for (const item of items) {
+        let dest = joinPath(cwd, item.name, false);
+        if (dest === item.path) {
+          if (op === 'cut') continue;
+          const dot = item.name.lastIndexOf('.');
+          const copyName =
+            item.type === 'file' && dot > 0
+              ? `${item.name.slice(0, dot)}-copy${item.name.slice(dot)}`
+              : `${item.name}-copy`;
+          dest = joinPath(cwd, copyName, false);
+        }
+        if (op === 'cut') await api.renameRemote(activeSession.id, item.path, dest);
+        else await api.copyRemote(activeSession.id, item.path, dest, item.type === 'dir');
+      }
+      if (op === 'cut') clearClipboard();
+      toast('success', `${op === 'cut' ? 'Moved' : 'Copied'} ${items.length} item(s)`);
+      refresh();
+    } catch (err) {
+      toast('error', err instanceof Error ? err.message : 'Paste failed');
     }
   };
 
@@ -710,6 +824,15 @@ export function FilePane({ scope }: FilePaneProps) {
     } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') {
       e.preventDefault();
       setSelected(visibleEntries.map((x) => x.path));
+    } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c' && selectedEntries.length > 0) {
+      e.preventDefault();
+      handleCopyItems(selectedEntries, 'copy');
+    } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'x' && selectedEntries.length > 0) {
+      e.preventDefault();
+      handleCopyItems(selectedEntries, 'cut');
+    } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'v' && clipboard) {
+      e.preventDefault();
+      void handlePaste();
     }
   };
 
@@ -1382,12 +1505,22 @@ export function FilePane({ scope }: FilePaneProps) {
 
           <button
             type="button"
-            title={showHidden ? 'Hide dotfiles' : 'Show dotfiles'}
-            onClick={() => setShowHidden((h) => !h)}
+            title={showHiddenFiles ? tr(lang, 'hideHiddenFiles') : tr(lang, 'showHiddenFiles')}
+            onClick={() => setShowHiddenFiles((h) => !h)}
             className="neo-transition rounded-md p-1.5 hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
-            style={{ color: showHidden ? 'var(--text-primary)' : 'var(--text-muted)' }}
+            style={{ color: showHiddenFiles ? 'var(--text-primary)' : 'var(--text-muted)' }}
           >
-            {showHidden ? <Eye size={14} /> : <EyeSlash size={14} />}
+            {showHiddenFiles ? <Eye size={14} /> : <EyeSlash size={14} />}
+          </button>
+
+          <button
+            type="button"
+            title={showHiddenFolders ? tr(lang, 'hideHiddenFolders') : tr(lang, 'showHiddenFolders')}
+            onClick={() => setShowHiddenFolders((h) => !h)}
+            className="neo-transition rounded-md p-1.5 hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+            style={{ color: showHiddenFolders ? 'var(--text-primary)' : 'var(--text-muted)' }}
+          >
+            {showHiddenFolders ? <FolderSimple size={14} weight="duotone" /> : <FolderDashed size={14} />}
           </button>
 
           {/* Sort Order Dropdown (works across all 5 view modes) */}
@@ -1695,16 +1828,20 @@ export function FilePane({ scope }: FilePaneProps) {
                       color: 'var(--text-secondary)',
                     }}
                   >
-                    <ArrowBendLeftUp size={16} weight="bold" className="shrink-0" style={{ color: 'var(--accent)' }} />
-                    <span className="font-mono text-[13px] font-semibold">../</span>
+                    <ParentFolderSvg pack={iconPack} size={20} />
+                    <span dir="ltr" className="font-mono text-[13px] font-semibold">../</span>
                     <span className="text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
-                      Parent folder
+                      {tr(lang, 'parentFolder')}
                     </span>
                   </div>
                 )}
 
                 {visibleEntries.map((entry) => {
                   const isSelected = selected.includes(entry.path);
+                  const isCut =
+                    clipboard?.op === 'cut' &&
+                    clipboard.scope === scope &&
+                    clipboard.entries.some((x) => x.path === entry.path);
                   return (
                     <div
                       key={entry.path}
@@ -1719,7 +1856,7 @@ export function FilePane({ scope }: FilePaneProps) {
                         if (!selected.includes(entry.path)) setSelected([entry.path]);
                         setCtxMenu({
                           x: Math.min(e.clientX, window.innerWidth - 220),
-                          y: Math.min(e.clientY, window.innerHeight - 360),
+                          y: Math.min(e.clientY, window.innerHeight - 400),
                           entry,
                         });
                       }}
@@ -1731,6 +1868,7 @@ export function FilePane({ scope }: FilePaneProps) {
                       style={{
                         borderColor: 'var(--border-subtle)',
                         backgroundColor: isSelected ? 'var(--bg-selected)' : 'transparent',
+                        opacity: isCut ? 0.45 : 1,
                       }}
                       onMouseEnter={(e) => {
                         if (!isSelected) e.currentTarget.style.backgroundColor = 'var(--bg-hover)';
@@ -1799,10 +1937,10 @@ export function FilePane({ scope }: FilePaneProps) {
                     className="flex cursor-pointer items-center gap-2 rounded-lg border px-2.5 py-2 text-[12.5px] select-none hover:bg-[var(--bg-hover)]"
                     style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
                   >
-                    <ArrowBendLeftUp size={16} weight="bold" style={{ color: 'var(--accent)' }} />
-                    <span className="font-mono font-semibold">../</span>
+                    <ParentFolderSvg pack={iconPack} size={22} />
+                    <span dir="ltr" className="font-mono font-semibold">../</span>
                     <span className="truncate text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                      Up
+                      {tr(lang, 'parentFolder')}
                     </span>
                   </div>
                 )}
@@ -1864,13 +2002,13 @@ export function FilePane({ scope }: FilePaneProps) {
                       }`}
                       style={{ backgroundColor: 'var(--bg-chrome)' }}
                     >
-                      <ArrowBendLeftUp
-                        size={viewMode === 'large-thumbs' ? 38 : 30}
-                        weight="duotone"
-                        style={{ color: 'var(--accent)' }}
+                      <ParentFolderSvg
+                        pack={iconPack}
+                        size={viewMode === 'large-thumbs' ? 56 : 42}
                       />
                     </div>
                     <div
+                      dir="ltr"
                       className="mt-2 w-full truncate font-mono text-[13px] font-semibold"
                       style={{ color: 'var(--text-primary)' }}
                     >
@@ -1880,7 +2018,7 @@ export function FilePane({ scope }: FilePaneProps) {
                       className="mt-0.5 font-mono text-[10.5px]"
                       style={{ color: 'var(--text-muted)' }}
                     >
-                      Parent folder
+                      {tr(lang, 'parentFolder')}
                     </div>
                   </div>
                 )}
@@ -2082,6 +2220,74 @@ export function FilePane({ scope }: FilePaneProps) {
 
               <div className="my-1 border-t" style={{ borderColor: 'var(--border-subtle)' }} />
 
+              <button
+                type="button"
+                onClick={() => {
+                  const targets = selectedEntries.length ? selectedEntries : [ctxMenu.entry!];
+                  handleCopyItems(targets, 'copy');
+                  setCtxMenu(null);
+                }}
+                className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+              >
+                <span className="flex items-center gap-2">
+                  <Copy size={14} />
+                  <span>{tr(lang, 'copy')}</span>
+                </span>
+                <span className="font-mono text-[10px]" style={{ color: 'var(--text-muted)' }}>Ctrl+C</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  const targets = selectedEntries.length ? selectedEntries : [ctxMenu.entry!];
+                  handleCopyItems(targets, 'cut');
+                  setCtxMenu(null);
+                }}
+                className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+              >
+                <span className="flex items-center gap-2">
+                  <Scissors size={14} />
+                  <span>{tr(lang, 'cut')}</span>
+                </span>
+                <span className="font-mono text-[10px]" style={{ color: 'var(--text-muted)' }}>Ctrl+X</span>
+              </button>
+
+              {clipboard && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCtxMenu(null);
+                    void handlePaste();
+                  }}
+                  className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+                >
+                  <span className="flex items-center gap-2">
+                    <ClipboardText size={14} style={{ color: 'var(--accent)' }} />
+                    <span>
+                      {tr(lang, 'paste')} ({clipboard.entries.length})
+                    </span>
+                  </span>
+                  <span className="font-mono text-[10px]" style={{ color: 'var(--text-muted)' }}>Ctrl+V</span>
+                </button>
+              )}
+
+              {!isLocal && ctxMenu.entry.type === 'dir' && activeSession && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = ctxMenu.entry!;
+                    setCtxMenu(null);
+                    void addBookmarkForActiveSite(target.path, target.name);
+                  }}
+                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+                >
+                  <BookmarkSimple size={14} weight="duotone" style={{ color: 'var(--accent)' }} />
+                  <span>{tr(lang, 'addBookmark')}</span>
+                </button>
+              )}
+
+              <div className="my-1 border-t" style={{ borderColor: 'var(--border-subtle)' }} />
+
               {selectedEntries.length > 1 ? (
                 <button
                   type="button"
@@ -2199,7 +2405,7 @@ export function FilePane({ scope }: FilePaneProps) {
                 className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left font-medium hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
               >
                 <FolderPlus size={14} weight="duotone" className="text-amber-500" />
-                <span>New folder</span>
+                <span>{tr(lang, 'newFolder')}</span>
               </button>
               <button
                 type="button"
@@ -2210,8 +2416,27 @@ export function FilePane({ scope }: FilePaneProps) {
                 className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left font-medium hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
               >
                 <FilePlus size={14} weight="duotone" className="text-blue-500" />
-                <span>New file</span>
+                <span>{tr(lang, 'newFile')}</span>
               </button>
+
+              {clipboard && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCtxMenu(null);
+                    void handlePaste();
+                  }}
+                  className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left font-medium hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+                >
+                  <span className="flex items-center gap-2">
+                    <ClipboardText size={14} style={{ color: 'var(--accent)' }} />
+                    <span>
+                      {tr(lang, 'paste')} ({clipboard.entries.length})
+                    </span>
+                  </span>
+                  <span className="font-mono text-[10px]" style={{ color: 'var(--text-muted)' }}>Ctrl+V</span>
+                </button>
+              )}
 
               {!isLocal && activeSession && (
                 <button
@@ -2223,7 +2448,21 @@ export function FilePane({ scope }: FilePaneProps) {
                   className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
                 >
                   <UploadSimple size={14} style={{ color: 'var(--accent)' }} />
-                  <span>Upload files here...</span>
+                  <span>{tr(lang, 'uploadFilesHere')}</span>
+                </button>
+              )}
+
+              {!isLocal && activeSession && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCtxMenu(null);
+                    void addBookmarkForActiveSite(cwd);
+                  }}
+                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+                >
+                  <BookmarkSimple size={14} weight="duotone" style={{ color: 'var(--accent)' }} />
+                  <span>{tr(lang, 'addBookmark')}</span>
                 </button>
               )}
 
@@ -2237,7 +2476,7 @@ export function FilePane({ scope }: FilePaneProps) {
                   className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
                 >
                   <TerminalWindow size={14} weight="duotone" style={{ color: 'var(--success)' }} />
-                  <span>Open SSH Terminal here</span>
+                  <span>{tr(lang, 'openTerminalHere')}</span>
                 </button>
               )}
 
@@ -2252,7 +2491,7 @@ export function FilePane({ scope }: FilePaneProps) {
                 className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
               >
                 <ArrowClockwise size={14} />
-                <span>Refresh</span>
+                <span>{tr(lang, 'refresh')}</span>
               </button>
 
               <button
@@ -2264,7 +2503,7 @@ export function FilePane({ scope }: FilePaneProps) {
                 className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
               >
                 <SelectionAll size={14} />
-                <span>Select all</span>
+                <span>{tr(lang, 'selectAll')}</span>
               </button>
 
               <button
@@ -2277,19 +2516,35 @@ export function FilePane({ scope }: FilePaneProps) {
                 className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
               >
                 <Copy size={14} />
-                <span>Copy current path</span>
+                <span>{tr(lang, 'copyPath')}</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => {
-                  setShowHidden((h) => !h);
+                  setShowHiddenFiles((h) => !h);
                   setCtxMenu(null);
                 }}
                 className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
               >
-                {showHidden ? <EyeSlash size={14} /> : <Eye size={14} />}
-                <span>{showHidden ? 'Hide dotfiles' : 'Show dotfiles'}</span>
+                {showHiddenFiles ? <EyeSlash size={14} /> : <Eye size={14} />}
+                <span>
+                  {showHiddenFiles ? tr(lang, 'hideHiddenFiles') : tr(lang, 'showHiddenFiles')}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setShowHiddenFolders((h) => !h);
+                  setCtxMenu(null);
+                }}
+                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+              >
+                {showHiddenFolders ? <FolderDashed size={14} /> : <FolderSimple size={14} />}
+                <span>
+                  {showHiddenFolders ? tr(lang, 'hideHiddenFolders') : tr(lang, 'showHiddenFolders')}
+                </span>
               </button>
 
               <div className="my-1 border-t" style={{ borderColor: 'var(--border-subtle)' }} />

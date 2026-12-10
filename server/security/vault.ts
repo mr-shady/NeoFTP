@@ -32,12 +32,14 @@ const DEFAULT_SETTINGS: AppSettings = {
   preserveTimestamps: true,
   defaultViewMode: 'details',
   showHiddenByDefault: true,
+  showHiddenFoldersByDefault: true,
   confirmDelete: true,
   doubleClickAction: 'open',
   defaultEditor: 'auto',
   customEditorPath: '',
   iconPack: 'vivid',
   themeId: 'obsidian',
+  language: 'en',
   editorFontSize: 13,
   editorWordWrap: false,
   editorTabSize: 2,
@@ -500,6 +502,9 @@ export class EncryptedVault {
       s.defaultViewMode = patch.defaultViewMode;
     }
     if (typeof patch.showHiddenByDefault === 'boolean') s.showHiddenByDefault = patch.showHiddenByDefault;
+    if (typeof patch.showHiddenFoldersByDefault === 'boolean') {
+      s.showHiddenFoldersByDefault = patch.showHiddenFoldersByDefault;
+    }
     if (typeof patch.confirmDelete === 'boolean') s.confirmDelete = patch.confirmDelete;
     if (patch.doubleClickAction === 'open' || patch.doubleClickAction === 'transfer') {
       s.doubleClickAction = patch.doubleClickAction;
@@ -510,14 +515,31 @@ export class EncryptedVault {
     if (typeof patch.customEditorPath === 'string') {
       s.customEditorPath = patch.customEditorPath.trim();
     }
-    if (patch.iconPack && ['vivid', 'material', 'minimal'].includes(patch.iconPack)) {
+    if (
+      patch.iconPack &&
+      ['vivid', 'material', 'glass', 'retro', 'minimal'].includes(patch.iconPack)
+    ) {
       s.iconPack = patch.iconPack;
     }
     if (
       patch.themeId &&
-      ['obsidian', 'light', 'nord', 'tokyo', 'emerald', 'sandstone'].includes(patch.themeId)
+      [
+        'obsidian',
+        'oled',
+        'dracula',
+        'catppuccin',
+        'tokyo',
+        'nord',
+        'emerald',
+        'rosepine',
+        'light',
+        'sandstone',
+      ].includes(patch.themeId)
     ) {
       s.themeId = patch.themeId;
+    }
+    if (patch.language === 'en' || patch.language === 'fa') {
+      s.language = patch.language;
     }
     if (typeof patch.editorFontSize === 'number') {
       s.editorFontSize = Math.max(11, Math.min(22, Math.floor(patch.editorFontSize)));
@@ -578,8 +600,67 @@ export class EncryptedVault {
     return this.state.aiToken;
   }
 
-  // Imports sanitized JSON site array or WinSCP .ini session export (without encrypted WinSCP passwords).
-  importSites(payload: { format: 'json' | 'winscp-ini'; content: string }): SiteRecord[] {
+  // Decodes WinSCP's standard INI password obfuscation (when no Master Password is set)
+  static decodeWinScpPassword(
+    hex: string,
+    username: string,
+    hostname: string
+  ): string | undefined {
+    const clean = hex.trim();
+    if (!clean || clean.length < 8 || clean.length % 2 !== 0 || !/^[0-9a-fA-F]+$/.test(clean)) {
+      return undefined;
+    }
+    let pos = 0;
+    const nextByte = (): number => {
+      if (pos + 2 > clean.length) return -1;
+      const val = parseInt(clean.slice(pos, pos + 2), 16);
+      pos += 2;
+      return (~(val ^ 0xa3)) & 0xff;
+    };
+    const flag = nextByte();
+    if (flag < 0) return undefined;
+    let length: number;
+    if (flag === 0xff) {
+      const ver = nextByte();
+      if (ver !== 0) return undefined;
+      length = nextByte();
+    } else {
+      length = flag;
+    }
+    const skip = nextByte();
+    if (length < 0 || skip < 0) return undefined;
+    pos += skip * 2;
+    if (pos + length * 2 > clean.length) return undefined;
+    const out = Buffer.alloc(length);
+    for (let i = 0; i < length; i++) {
+      const b = nextByte();
+      if (b < 0) return undefined;
+      out[i] = b;
+    }
+    const decoded = out.toString('utf8');
+    const key = `${username}${hostname}`;
+    if (flag === 0xff) {
+      if (decoded.startsWith(key)) return decoded.slice(key.length);
+      return undefined;
+    }
+    return decoded;
+  }
+
+  // Imports sites from NeoFTP JSON, WinSCP .ini (with password decoding), FileZilla XML, Cyberduck .duck, MobaXterm .mxtsessions, or OpenSSH config
+  importSites(payload: {
+    format:
+      | 'json'
+      | 'winscp-ini'
+      | 'filezilla-xml'
+      | 'cyberduck'
+      | 'mobaxterm'
+      | 'ssh-config';
+    content: string;
+  }): SiteRecord[] {
+    if (payload.format === 'ssh-config') {
+      return this.importSshConfig(payload.content);
+    }
+
     const imported: SiteRecord[] = [];
     if (payload.format === 'json') {
       const parsed = JSON.parse(payload.content);
@@ -618,9 +699,13 @@ export class EncryptedVault {
                   : item.authType === 'anonymous'
                     ? 'anonymous'
                     : 'password',
+            password: item.password ? String(item.password) : undefined,
             privateKeyPath: item.privateKeyPath ? String(item.privateKeyPath) : undefined,
             defaultLocalDir: item.defaultLocalDir ? String(item.defaultLocalDir) : undefined,
             defaultRemoteDir: item.defaultRemoteDir ? String(item.defaultRemoteDir) : undefined,
+            s3Bucket: item.s3Bucket ? String(item.s3Bucket) : undefined,
+            s3Region: item.s3Region ? String(item.s3Region) : undefined,
+            webdavBasePath: item.webdavBasePath ? String(item.webdavBasePath) : undefined,
             color: item.color || 'neutral',
             passive: item.passive ?? true,
             verifyTls: item.verifyTls ?? true,
@@ -633,7 +718,174 @@ export class EncryptedVault {
       return imported;
     }
 
-    // Parse WinSCP INI sections: [Sessions\Group/SiteName]
+    if (payload.format === 'filezilla-xml') {
+      const decodeXml = (s: string) =>
+        s
+          .replace(/&amp;/g, '&')
+          .replace(/&lt;/g, '<')
+          .replace(/&gt;/g, '>')
+          .replace(/&quot;/g, '"')
+          .replace(/&apos;/g, "'")
+          .trim();
+      const getTag = (block: string, tag: string) => {
+        const m = block.match(new RegExp(`<${tag}(?:\\s[^>]*)?>([\\s\\S]*?)<\\/${tag}>`, 'i'));
+        return m ? decodeXml(m[1]) : '';
+      };
+
+      // Walk Folder/Server tags in document order to preserve FileZilla folder hierarchy
+      const folderStack: string[] = [];
+      const tokenRe =
+        /<Folder\b[^>]*>([^<]*)|<\/Folder>|<Server\b[^>]*>([\s\S]*?)<\/Server>/gi;
+      let match: RegExpExecArray | null;
+      while ((match = tokenRe.exec(payload.content)) !== null) {
+        if (match[0].toLowerCase().startsWith('<folder')) {
+          folderStack.push(decodeXml(match[1] || ''));
+        } else if (match[0].toLowerCase().startsWith('</folder')) {
+          folderStack.pop();
+        } else if (match[2]) {
+          const blk = match[2];
+          const host = getTag(blk, 'Host');
+          if (!host) continue;
+          const name = getTag(blk, 'Name') || host;
+          const user = getTag(blk, 'User');
+          const protoNum = Number(getTag(blk, 'Protocol') || '0');
+          let protocol: Protocol = 'ftp';
+          if (protoNum === 1) protocol = 'sftp';
+          else if (protoNum === 3) protocol = 'ftps-implicit';
+          else if (protoNum === 4) protocol = 'ftps-explicit';
+          else if (protoNum === 6 || protoNum === 8) protocol = 's3';
+          else if (protoNum === 7) protocol = 'webdavs';
+
+          let password: string | undefined;
+          const passTag = blk.match(/<Pass([^>]*)>([\s\S]*?)<\/Pass>/i);
+          if (passTag && passTag[2]?.trim()) {
+            const attrs = passTag[1] || '';
+            const rawPass = passTag[2].trim();
+            password = /encoding=["']base64["']/i.test(attrs)
+              ? Buffer.from(rawPass, 'base64').toString('utf8')
+              : decodeXml(rawPass);
+          }
+
+          const logonType = Number(getTag(blk, 'Logontype') || '1');
+          const keyFile = getTag(blk, 'Keyfile') || undefined;
+          imported.push(
+            this.upsertSite({
+              name,
+              group: folderStack.filter(Boolean).join('/') || 'FileZilla',
+              protocol,
+              host,
+              port: Number(getTag(blk, 'Port')) || defaultPortForProtocol(protocol),
+              username: user,
+              authType:
+                logonType === 0
+                  ? 'anonymous'
+                  : keyFile || logonType === 5
+                    ? 'key'
+                    : 'password',
+              password,
+              privateKeyPath: keyFile,
+              defaultLocalDir: getTag(blk, 'LocalDir') || undefined,
+              defaultRemoteDir: getTag(blk, 'RemoteDir') || undefined,
+              passive: getTag(blk, 'PasvMode') !== 'MODE_ACTIVE',
+              color: 'blue',
+              aiAllowed: false,
+            })
+          );
+        }
+      }
+      return imported;
+    }
+
+    if (payload.format === 'cyberduck') {
+      // Parse Cyberduck .duck XML plist bookmark
+      const pairs = new Map<string, string>();
+      const re = /<key>([^<]+)<\/key>\s*<string>([^<]*)<\/string>/gi;
+      let m: RegExpExecArray | null;
+      while ((m = re.exec(payload.content)) !== null) {
+        pairs.set(m[1].trim(), m[2].trim());
+      }
+      const host = pairs.get('Hostname');
+      if (host) {
+        const rawProto = (pairs.get('Protocol') || 'sftp').toLowerCase();
+        let protocol: Protocol = 'sftp';
+        if (rawProto === 'ftp') protocol = 'ftp';
+        else if (rawProto === 'ftps') protocol = 'ftps-explicit';
+        else if (rawProto === 'dav') protocol = 'webdav';
+        else if (rawProto === 'davs') protocol = 'webdavs';
+        else if (rawProto === 's3') protocol = 's3';
+        imported.push(
+          this.upsertSite({
+            name: pairs.get('Nickname') || host,
+            group: 'Cyberduck',
+            protocol,
+            host,
+            port: Number(pairs.get('Port')) || defaultPortForProtocol(protocol),
+            username: pairs.get('Username') || '',
+            authType: pairs.get('Private Key File') ? 'key' : 'password',
+            privateKeyPath: pairs.get('Private Key File') || undefined,
+            defaultRemoteDir: pairs.get('Path') || undefined,
+            color: 'amber',
+            aiAllowed: false,
+          })
+        );
+      }
+      return imported;
+    }
+
+    if (payload.format === 'mobaxterm') {
+      // Parse MobaXterm .mxtsessions INI file
+      let currentGroup = 'MobaXterm';
+      for (const rawLine of payload.content.split(/\r?\n/)) {
+        const line = rawLine.trim();
+        if (!line || line.startsWith(';')) continue;
+        if (line.startsWith('[') && line.endsWith(']')) continue;
+        if (line.startsWith('SubRep=')) {
+          currentGroup = line.slice('SubRep='.length).replace(/\\/g, '/').trim() || 'MobaXterm';
+          continue;
+        }
+        const eq = line.indexOf('=');
+        if (eq <= 0) continue;
+        const name = line.slice(0, eq).trim();
+        const val = line.slice(eq + 1);
+        const mSsh = val.match(/^#109#0%([^%]+)%(\d*)%([^%]*)/);
+        if (mSsh && mSsh[1]) {
+          imported.push(
+            this.upsertSite({
+              name,
+              group: currentGroup,
+              protocol: 'ssh',
+              host: mSsh[1],
+              port: Number(mSsh[2]) || 22,
+              username: mSsh[3] || '',
+              authType: 'password',
+              color: 'teal',
+              aiAllowed: false,
+            })
+          );
+          continue;
+        }
+        const mFtp = val.match(/^#(?:128|129)#(?:7|8)%([^%]+)%(\d*)%([^%]*)/);
+        if (mFtp && mFtp[1]) {
+          const isSftp = val.startsWith('#129#');
+          imported.push(
+            this.upsertSite({
+              name,
+              group: currentGroup,
+              protocol: isSftp ? 'sftp' : 'ftp',
+              host: mFtp[1],
+              port: Number(mFtp[2]) || (isSftp ? 22 : 21),
+              username: mFtp[3] || '',
+              authType: 'password',
+              color: 'indigo',
+              aiAllowed: false,
+            })
+          );
+        }
+      }
+      return imported;
+    }
+
+    // Parse WinSCP INI sections: [Sessions\Group/SiteName] WITH automatic standard password decoding
     const sections = new Map<string, Record<string, string>>();
     let current: string | null = null;
     for (const rawLine of payload.content.split(/\r?\n/)) {
@@ -668,9 +920,18 @@ export class EncryptedVault {
       const fsProto = Number(kv.FSProtocol ?? '0');
       const ftps = Number(kv.Ftps ?? '0');
       let protocol: Protocol = 'sftp';
-      if (fsProto === 5) {
+      if (fsProto === 1) protocol = 'scp';
+      else if (fsProto === 5) {
         protocol = ftps === 3 ? 'ftps-explicit' : ftps === 1 ? 'ftps-implicit' : 'ftp';
+      } else if (fsProto === 6) {
+        protocol = Number(kv.PortNumber) === 80 ? 'webdav' : 'webdavs';
+      } else if (fsProto === 7) {
+        protocol = 's3';
       }
+      const username = kv.UserName ? decodeURIComponent(kv.UserName) : '';
+      const decodedPass = kv.Password
+        ? EncryptedVault.decodeWinScpPassword(kv.Password, username, kv.HostName)
+        : undefined;
       imported.push(
         this.upsertSite({
           name,
@@ -678,8 +939,9 @@ export class EncryptedVault {
           protocol,
           host: kv.HostName,
           port: Number(kv.PortNumber) || defaultPortForProtocol(protocol),
-          username: kv.UserName ? decodeURIComponent(kv.UserName) : '',
+          username,
           authType: kv.PublicKeyFile ? 'key' : 'password',
+          password: decodedPass,
           privateKeyPath: kv.PublicKeyFile ? decodeURIComponent(kv.PublicKeyFile) : undefined,
           defaultLocalDir: kv.LocalDirectory ? decodeURIComponent(kv.LocalDirectory) : undefined,
           defaultRemoteDir: kv.RemoteDirectory ? decodeURIComponent(kv.RemoteDirectory) : undefined,

@@ -1,7 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { CaretDown, CaretRight, SpinnerGap } from '@phosphor-icons/react';
+import {
+  BookmarkSimple,
+  CaretDown,
+  CaretRight,
+  Copy,
+  FolderOpen,
+  FolderPlus,
+  SpinnerGap,
+  TerminalWindow,
+} from '@phosphor-icons/react';
 import { useAppStore } from '../store/useAppStore.js';
 import { api } from '../lib/api.js';
+import { joinPath } from '../lib/format.js';
+import { tr } from '../lib/i18n.js';
 import { FolderSvg } from './FileIcons.js';
 
 interface TreeNode {
@@ -10,12 +21,37 @@ interface TreeNode {
 }
 
 export function RemoteTreePane() {
-  const { activeSessionId, remoteCwd, loadRemote, iconPack, sizes, setSize } = useAppStore();
+  const {
+    sessions,
+    activeSessionId,
+    remoteCwd,
+    settings,
+    lang,
+    loadRemote,
+    iconPack,
+    sizes,
+    setSize,
+    addBookmarkForActiveSite,
+    openTerminalAt,
+    promptDialog,
+    toast,
+  } = useAppStore();
   const [childrenMap, setChildrenMap] = useState<Record<string, TreeNode[]>>({});
   const [expanded, setExpanded] = useState<Record<string, boolean>>({ '/': true });
   const [loadingMap, setLoadingMap] = useState<Record<string, boolean>>({});
   const [resizing, setResizing] = useState(false);
+  const [ctx, setCtx] = useState<{ x: number; y: number; node: TreeNode } | null>(null);
   const treeRef = useRef<HTMLDivElement>(null);
+
+  const activeSession = sessions.find((s) => s.id === activeSessionId) || null;
+  const showHiddenFolders = settings.showHiddenFoldersByDefault !== false;
+
+  useEffect(() => {
+    if (!ctx) return;
+    const close = () => setCtx(null);
+    window.addEventListener('click', close);
+    return () => window.removeEventListener('click', close);
+  }, [ctx]);
 
   // Reset tree cache when switching connected session tabs
   useEffect(() => {
@@ -73,13 +109,35 @@ export function RemoteTreePane() {
     }
   };
 
+  const handleNewSubfolder = async (parentDir: string) => {
+    const name = await promptDialog({
+      title: tr(lang, 'newFolder'),
+      label: `Folder name inside ${parentDir}`,
+      placeholder: 'e.g. backups',
+      confirmLabel: 'Create folder',
+    });
+    if (!name) return;
+    const full = joinPath(parentDir, name, false);
+    try {
+      await api.mkdirRemote(activeSessionId, full);
+      toast('success', `Created folder "${name}"`);
+      await fetchFolders(parentDir);
+      setExpanded((e) => ({ ...e, [parentDir]: true }));
+      if (remoteCwd === parentDir) void loadRemote(parentDir, undefined, { recordHistory: false });
+    } catch (err) {
+      toast('error', err instanceof Error ? err.message : 'Create folder failed');
+    }
+  };
+
   const startResize = (e: React.PointerEvent) => {
     e.preventDefault();
     const startX = e.clientX;
     const startW = sizes.remoteTreeWidth || 220;
+    const isRtl = document.documentElement.dir === 'rtl';
     setResizing(true);
     const onMove = (ev: PointerEvent) => {
-      const nextW = Math.max(150, Math.min(480, startW + (ev.clientX - startX)));
+      const delta = isRtl ? startX - ev.clientX : ev.clientX - startX;
+      const nextW = Math.max(150, Math.min(480, startW + delta));
       setSize('remoteTreeWidth', nextW);
     };
     const onUp = () => {
@@ -95,24 +153,35 @@ export function RemoteTreePane() {
     const isOpen = Boolean(expanded[node.path]);
     const isLoading = Boolean(loadingMap[node.path]);
     const isActive = remoteCwd === node.path;
-    const kids = childrenMap[node.path];
+    const rawKids = childrenMap[node.path];
+    const kids = rawKids
+      ? rawKids.filter((k) => showHiddenFolders || !k.name.startsWith('.'))
+      : undefined;
 
     return (
       <div key={node.path}>
         <div
           style={{
-            paddingLeft: `${4 + depth * 14}px`,
+            paddingInlineStart: `${4 + depth * 14}px`,
             backgroundColor: isActive ? 'var(--bg-selected)' : 'transparent',
             color: isActive ? 'var(--accent)' : 'var(--text-primary)',
           }}
-          className="neo-transition flex items-center gap-1 rounded-md py-0.5 pr-2 text-[12.5px] cursor-pointer hover:bg-[var(--bg-hover)] select-none"
+          className="neo-transition flex items-center gap-1 rounded-md py-0.5 pe-2 text-[12.5px] cursor-pointer hover:bg-[var(--bg-hover)] select-none"
           onClick={() => {
             void loadRemote(node.path);
-            if (!kids) void fetchFolders(node.path);
+            if (!rawKids) void fetchFolders(node.path);
             setExpanded((e) => ({ ...e, [node.path]: true }));
           }}
+          onContextMenu={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            setCtx({
+              x: Math.min(e.clientX, window.innerWidth - 220),
+              y: Math.min(e.clientY, window.innerHeight - 240),
+              node,
+            });
+          }}
         >
-          {/* Generous 24x24px hit area so expanding/collapsing folders is effortless */}
           <button
             type="button"
             title={isOpen ? 'Collapse folder' : 'Expand folder'}
@@ -131,7 +200,7 @@ export function RemoteTreePane() {
             )}
           </button>
           <FolderSvg name={node.name} pack={iconPack} size={15} open={isOpen} />
-          <span className={`ml-0.5 truncate ${isActive ? 'font-semibold' : ''}`}>
+          <span dir="ltr" className={`ms-0.5 truncate ${isActive ? 'font-semibold' : ''}`}>
             {node.name}
           </span>
         </div>
@@ -161,12 +230,13 @@ export function RemoteTreePane() {
             color: 'var(--text-secondary)',
           }}
         >
-          <span>Directory tree</span>
+          <span>{tr(lang, 'directoryTree')}</span>
         </div>
         <div className="flex-1 overflow-y-auto p-1">
           {renderNode({ name: '/', path: '/' }, 0)}
         </div>
       </div>
+
       {/* Smooth Horizontal Resize Handle */}
       <div
         className="neo-splitter-h"
@@ -174,6 +244,87 @@ export function RemoteTreePane() {
         title="Drag to resize directory tree width"
         onPointerDown={startResize}
       />
+
+      {/* Right-Click Context Menu on Directory Tree Folders */}
+      {ctx && (
+        <div
+          style={{
+            left: ctx.x,
+            top: ctx.y,
+            backgroundColor: 'var(--bg-elevated)',
+            boxShadow: 'var(--shadow-popover)',
+          }}
+          className="fixed z-50 w-52 rounded-xl p-1.5 text-[12.5px]"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <button
+            type="button"
+            onClick={() => {
+              void loadRemote(ctx.node.path);
+              setCtx(null);
+            }}
+            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left font-medium hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+          >
+            <FolderOpen size={14} style={{ color: 'var(--accent)' }} />
+            <span>Open folder</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              const target = ctx.node;
+              setCtx(null);
+              void addBookmarkForActiveSite(target.path, target.name === '/' ? 'Root (/)' : target.name);
+            }}
+            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+          >
+            <BookmarkSimple size={14} weight="duotone" style={{ color: 'var(--accent)' }} />
+            <span>{tr(lang, 'addBookmark')}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              const p = ctx.node.path;
+              setCtx(null);
+              void handleNewSubfolder(p);
+            }}
+            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+          >
+            <FolderPlus size={14} className="text-amber-500" />
+            <span>{tr(lang, 'newFolder')}</span>
+          </button>
+
+          {activeSession?.supportsTerminal && (
+            <button
+              type="button"
+              onClick={() => {
+                openTerminalAt(activeSession.id, ctx.node.path);
+                setCtx(null);
+              }}
+              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+            >
+              <TerminalWindow size={14} weight="duotone" style={{ color: 'var(--success)' }} />
+              <span>{tr(lang, 'openTerminalHere')}</span>
+            </button>
+          )}
+
+          <div className="my-1 border-t" style={{ borderColor: 'var(--border-subtle)' }} />
+
+          <button
+            type="button"
+            onClick={() => {
+              void navigator.clipboard.writeText(ctx.node.path);
+              toast('info', `Copied path: ${ctx.node.path}`);
+              setCtx(null);
+            }}
+            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+          >
+            <Copy size={14} />
+            <span>{tr(lang, 'copyFullPath')}</span>
+          </button>
+        </div>
+      )}
     </>
   );
 }

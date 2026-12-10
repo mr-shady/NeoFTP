@@ -15,6 +15,7 @@ import {
   resolveEditor,
 } from '../services/externalEditor.js';
 import {
+  copyLocal,
   deleteLocal,
   getHomeDir,
   listLocalDir,
@@ -31,7 +32,19 @@ import {
   mediaMimeForPath,
   normalizeRemotePath,
 } from '../protocols/adapter.js';
-import { Protocol, toPublicSettings, toPublicSite } from '../types.js';
+import { Protocol, isSshProtocol, toPublicSettings, toPublicSite } from '../types.js';
+
+export const APP_VERSION = '0.5.0';
+const GITHUB_REPO = 'mr-shady/NeoFTP';
+
+function compareSemver(a: string, b: string): number {
+  const pa = a.replace(/^v/i, '').split('.').map((n) => parseInt(n, 10) || 0);
+  const pb = b.replace(/^v/i, '').split('.').map((n) => parseInt(n, 10) || 0);
+  for (let i = 0; i < 3; i++) {
+    if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) - (pb[i] || 0);
+  }
+  return 0;
+}
 
 // In-memory LRU media cache so remote image previews and thumbnail grids load instantaneously
 const MEDIA_CACHE_MAX_BYTES = 64 * 1024 * 1024;
@@ -210,7 +223,7 @@ export async function handleApiRequest(
       return sendJson(res, 200, {
         ok: true,
         name: 'NeoFTP',
-        version: '0.4.0',
+        version: APP_VERSION,
         role,
         aiMode: settings.aiPolicy.mode,
       });
@@ -219,6 +232,7 @@ export async function handleApiRequest(
     if (method === 'GET' && pathname === '/api/bootstrap') {
       if (role !== 'ui') throw new HttpError(403, 'UI-only endpoint');
       return sendJson(res, 200, {
+        version: APP_VERSION,
         sites: ctx.vault.listSites().map(toPublicSite),
         sessions: ctx.sessions.listSessions(),
         transfers: ctx.transfers.list(),
@@ -243,6 +257,121 @@ export async function handleApiRequest(
       return sendJson(res, 200, {
         editors: detectInstalledEditors(url.searchParams.get('refresh') === '1'),
       });
+    }
+
+    // Check GitHub Releases for newer NeoFTP version
+    if (method === 'GET' && pathname === '/api/system/check-update') {
+      if (role !== 'ui') throw new HttpError(403, 'UI-only endpoint');
+      try {
+        const resp = await fetch(
+          `https://api.github.com/repos/${GITHUB_REPO}/releases/latest`,
+          {
+            headers: {
+              Accept: 'application/vnd.github+json',
+              'User-Agent': `NeoFTP/${APP_VERSION}`,
+            },
+            signal: AbortSignal.timeout(8000),
+          }
+        );
+        if (!resp.ok) {
+          return sendJson(res, 200, {
+            currentVersion: APP_VERSION,
+            latestVersion: APP_VERSION,
+            hasUpdate: false,
+            releaseUrl: `https://github.com/${GITHUB_REPO}/releases/latest`,
+            error: resp.status === 404 ? 'No published GitHub release yet.' : `GitHub API returned ${resp.status}`,
+          });
+        }
+        const data = (await resp.json()) as {
+          tag_name?: string;
+          html_url?: string;
+          body?: string;
+          published_at?: string;
+          assets?: Array<{ name: string; browser_download_url: string; size: number }>;
+        };
+        const latestVersion = (data.tag_name || APP_VERSION).replace(/^v/i, '');
+        const hasUpdate = compareSemver(latestVersion, APP_VERSION) > 0;
+        const assets = data.assets || [];
+        let matched = null as { name: string; browser_download_url: string; size: number } | null;
+        if (process.platform === 'win32') {
+          matched =
+            assets.find((a) => /setup.*\.exe$/i.test(a.name)) ||
+            assets.find((a) => /\.exe$/i.test(a.name)) ||
+            null;
+        } else if (process.platform === 'darwin') {
+          matched =
+            assets.find((a) =>
+              process.arch === 'arm64' ? /arm64\.dmg$/i.test(a.name) : /x64\.dmg$/i.test(a.name)
+            ) ||
+            assets.find((a) => /\.dmg$/i.test(a.name)) ||
+            null;
+        } else {
+          matched =
+            assets.find((a) => /\.AppImage$/i.test(a.name)) ||
+            assets.find((a) => /\.deb$/i.test(a.name)) ||
+            null;
+        }
+        return sendJson(res, 200, {
+          currentVersion: APP_VERSION,
+          latestVersion,
+          hasUpdate,
+          releaseUrl: data.html_url || `https://github.com/${GITHUB_REPO}/releases/latest`,
+          downloadUrl: matched?.browser_download_url || null,
+          assetName: matched?.name || null,
+          assetSize: matched?.size || 0,
+          publishedAt: data.published_at || null,
+          releaseNotes: data.body || '',
+        });
+      } catch (err) {
+        return sendJson(res, 200, {
+          currentVersion: APP_VERSION,
+          latestVersion: APP_VERSION,
+          hasUpdate: false,
+          releaseUrl: `https://github.com/${GITHUB_REPO}/releases/latest`,
+          error: err instanceof Error ? err.message : 'Unable to reach GitHub',
+        });
+      }
+    }
+
+    // Download verified GitHub release installer to OS temp folder for one-click update
+    if (method === 'POST' && pathname === '/api/system/download-update') {
+      if (role !== 'ui') throw new HttpError(403, 'UI-only endpoint');
+      const body = await readJsonBody<{ downloadUrl?: string; assetName?: string }>(req);
+      const dlUrl = (body.downloadUrl || '').trim();
+      if (
+        !dlUrl.startsWith(`https://github.com/${GITHUB_REPO}/releases/download/`) &&
+        !dlUrl.startsWith('https://objects.githubusercontent.com/')
+      ) {
+        throw new HttpError(400, 'Untrusted update download URL');
+      }
+      const safeName = path.basename(body.assetName || 'NeoFTP-Update.exe').replace(/[^a-zA-Z0-9._-]/g, '_');
+      const outFile = path.join(os.tmpdir(), `neoftp-update-${Date.now()}-${safeName}`);
+      const resp = await fetch(dlUrl, {
+        headers: { 'User-Agent': `NeoFTP/${APP_VERSION}` },
+        redirect: 'follow',
+      });
+      if (!resp.ok || !resp.body) {
+        throw new HttpError(502, `Download failed (HTTP ${resp.status})`);
+      }
+      const ws = fs.createWriteStream(outFile);
+      const reader = resp.body.getReader();
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          if (value) ws.write(Buffer.from(value));
+        }
+        await new Promise<void>((resolve, reject) => {
+          ws.on('finish', resolve);
+          ws.on('error', reject);
+          ws.end();
+        });
+      } catch (err) {
+        ws.destroy();
+        await fs.promises.unlink(outFile).catch(() => {});
+        throw err;
+      }
+      return sendJson(res, 200, { filePath: outFile });
     }
 
     // Settings & Security
@@ -332,14 +461,29 @@ export async function handleApiRequest(
 
     if (method === 'POST' && pathname === '/api/sites/import') {
       if (role !== 'ui') throw new HttpError(403, 'UI-only endpoint');
-      const body = await readJsonBody<{ format: 'json' | 'winscp-ini'; content: string }>(req);
+      const body = await readJsonBody<{
+        format:
+          | 'json'
+          | 'winscp-ini'
+          | 'filezilla-xml'
+          | 'cyberduck'
+          | 'mobaxterm'
+          | 'ssh-config';
+        content: string;
+      }>(req);
       if (!body.content || !body.format) {
         throw new HttpError(400, 'format and content are required');
       }
       const imported = ctx.vault.importSites(body);
-      ctx.sessions.log('success', 'Site Manager', `Imported ${imported.length} site(s).`);
+      const passwordsRecovered = imported.filter((s) => Boolean(s.password)).length;
+      ctx.sessions.log(
+        'success',
+        'Site Manager',
+        `Imported ${imported.length} site(s) from ${body.format}${passwordsRecovered ? ` (${passwordsRecovered} with password)` : ''}.`
+      );
       return sendJson(res, 200, {
         importedCount: imported.length,
+        passwordsRecovered,
         sites: ctx.vault.listSites().map(toPublicSite),
       });
     }
@@ -630,6 +774,58 @@ export async function handleApiRequest(
         return sendJson(res, 200, { ok: true });
       }
 
+      if (method === 'POST' && action === 'copy') {
+        const body = await readJsonBody<{
+          sourcePath: string;
+          destPath: string;
+          isDir?: boolean;
+        }>(req);
+        if (!body.sourcePath || !body.destPath) {
+          throw new HttpError(400, 'sourcePath and destPath are required');
+        }
+        const src = normalizeRemotePath(body.sourcePath);
+        const dst = normalizeRemotePath(body.destPath);
+        enforceAiPolicy(true, `Copied ${session.site.name}:${src} -> ${dst}`);
+
+        if (isSshProtocol(session.site.protocol)) {
+          const q = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
+          const r = await session.adapter.exec(`cp -a ${q(src)} ${q(dst)}`);
+          if (r.exitCode !== 0) {
+            throw new Error(r.stderr.trim() || `Remote copy failed (exit ${r.exitCode})`);
+          }
+        } else {
+          // Protocol-agnostic copy via temp staging for FTP/FTPS/WebDAV/S3
+          const copyRecursive = async (sPath: string, dPath: string, isDir: boolean) => {
+            if (isDir) {
+              await session.adapter.mkdir(dPath).catch(() => {});
+              const children = await session.adapter.list(sPath);
+              for (const child of children) {
+                await copyRecursive(
+                  child.path,
+                  joinRemotePath(dPath, child.name),
+                  child.type === 'dir'
+                );
+              }
+            } else {
+              const tmp = path.join(
+                os.tmpdir(),
+                `neoftp-cp-${Date.now()}-${Math.random().toString(36).slice(2)}`
+              );
+              try {
+                await session.adapter.downloadFile(sPath, tmp);
+                await session.adapter.uploadFile(tmp, dPath);
+              } finally {
+                await fs.promises.unlink(tmp).catch(() => {});
+              }
+            }
+          };
+          await copyRecursive(src, dst, Boolean(body.isDir));
+        }
+
+        ctx.sessions.log('success', session.site.name, `Copied ${src} -> ${dst}`);
+        return sendJson(res, 200, { ok: true });
+      }
+
       if (method === 'POST' && action === 'delete') {
         const body = await readJsonBody<{ path: string; isDir?: boolean }>(req);
         if (!body.path) throw new HttpError(400, 'path is required');
@@ -911,6 +1107,16 @@ export async function handleApiRequest(
       }
       enforceAiPolicy(true, `Renamed local ${body.oldPath} -> ${body.newPath}`);
       await renameLocal(body.oldPath, body.newPath);
+      return sendJson(res, 200, { ok: true });
+    }
+
+    if (method === 'POST' && pathname === '/api/local/copy') {
+      const body = await readJsonBody<{ sourcePath: string; destPath: string }>(req);
+      if (!body.sourcePath || !body.destPath) {
+        throw new HttpError(400, 'sourcePath and destPath are required');
+      }
+      enforceAiPolicy(true, `Copied local ${body.sourcePath} -> ${body.destPath}`);
+      await copyLocal(body.sourcePath, body.destPath);
       return sendJson(res, 200, { ok: true });
     }
 

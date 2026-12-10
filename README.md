@@ -15,9 +15,10 @@
 </p>
 
 <p align="center">
-  <img alt="Version" src="https://img.shields.io/badge/version-0.4.0-2F6FED">
+  <img alt="Version" src="https://img.shields.io/badge/version-0.5.0-2F6FED">
   <img alt="Platforms" src="https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-5B6577">
   <img alt="Protocols" src="https://img.shields.io/badge/protocols-SSH%20%7C%20SFTP%20%7C%20SCP%20%7C%20FTP%20%7C%20WebDAV%20%7C%20S3-5B6577">
+  <img alt="Languages" src="https://img.shields.io/badge/languages-English%20%7C%20%D9%81%D8%A7%D8%B1%D8%B3%DB%8C-10B981">
   <img alt="MCP Ready" src="https://img.shields.io/badge/AI%20Bridge-MCP%20%2B%20REST-10B981">
   <img alt="License" src="https://img.shields.io/badge/license-MIT-5B6577">
 </p>
@@ -42,7 +43,8 @@
 - **Expanded protocol engine + Live SSH Terminal** — full interactive ANSI-color **SSH PTY terminal** (xterm.js) side-by-side with files, pipelined `fastPut`/`fastGet` **SFTP**, **SCP** shell fallback, **FTP / FTPS** (Explicit & Implicit), **WebDAV / WebDAVS**, and **Amazon S3 / Cloudflare R2 / MinIO / ArvanCloud** (AWS SigV4), plus **SSH Jump Host (Bastion)**, **SSH Agent**, URI paste auto-fill, and `~/.ssh/config` import.
 - **Custom frameless titlebar, Drag-drop Sites & Resizable Tree** — unified theme-matched window titlebar giving maximum room to multi-server tabs, drag-and-drop reordering of sites and folders, ultra-compact site rows, resizable remote directory tree, multi-mode file/folder sorting (`Name`, `Modified`, `Size`, `Type`, `Folders first/last/mixed`), and full empty-space right-click context menus.
 - **Full Transfer Queue visibility** — tracks uploads, downloads, drag-and-drop transfers, inline editor file opens/saves, and VS Code external editor downloads & auto-uploads in real time.
-- **6 color themes & 3 colorful icon packs** — switch instantaneously between **Obsidian Dark**, **Studio Light**, **Nord Frost**, **Tokyo Night**, **Emerald Carbon**, and **Sandstone Warm**, and pick from **Fluent Vivid**, **Material Dev**, or **Minimal Duotone** file/folder icon packs across **5 view modes** (Details, List + Thumbnails, Small Icons, Medium Thumbnails, Large Thumbnails).
+- **10 color themes, 5 colorful icon packs & Bilingual EN / فارسی (RTL)** — switch instantaneously between **Obsidian Dark**, **OLED Black**, **Dracula**, **Catppuccin**, **Tokyo Night**, **Nord Frost**, **Emerald Carbon**, **Rosé Pine**, **Studio Light**, and **Sandstone Warm**, pick from **5 icon packs** (*Fluent Vivid*, *Material Dev*, *Aqua Glass*, *Cyber Mono*, *Minimal Duotone*), and toggle **English / Persian (RTL)** anytime.
+- **Session Restore, Copy/Cut/Paste & GitHub Auto-Updater** — startup session restore modal reconnects your previous tabs right to their last directories; full `Ctrl+C` / `Ctrl+X` / `Ctrl+V` across local & remote panes; colored initial-letter site avatars with drag-drop placeholders; separate hidden-files & hidden-folders toggles; draggable bookmarks; **About & GitHub Releases auto-update checker**; and 1-click import from **WinSCP.ini (with standard password recovery)**, **FileZilla XML (Base64 passwords)**, **Cyberduck `.duck`**, **MobaXterm `.mxtsessions`**, and **`~/.ssh/config`**.
 - **VS Code live editing & Rich media preview** — auto-detects **VS Code** (default), Cursor, Antigravity IDE, Windsurf, Sublime Text, and Notepad++; saving a remote file in VS Code automatically uploads it back to the server! Press `Space` for instant Quick Look on PNG, JPG, WebP, ICO, GIF, SVG, PDF, audio, video, or code.
 - **Sites Sidebar + Connect Popup (`Ctrl+O`)** — high-contrast collapsible site folders, green live-connected indicator, Play/Pause connect & disconnect controls with inline loading spinner, right-click Edit/Copy/Delete, multi-tab parallel sessions with instant tab caching, and WinSCP `.ini` import.
 - **Complete pane control** — independently toggle and resize all 6 panes (**Sites**, **Local**, **Remote**, **Editor & Preview**, **Transfer Queue**, **Console & Log**) or switch layout presets (*Commander*, *Explorer*, *Code Studio*, *Full Ops*).
@@ -76,9 +78,9 @@ Grab the native desktop build from **[GitHub Releases](https://github.com/mr-sha
 
 | Platform | Packages |
 | --- | --- |
-| **Windows (x64)** | `NeoFTP-Setup-0.4.0.exe` (Installer) · `NeoFTP-0.4.0-Windows-Portable.exe` (Portable) |
-| **macOS (Apple Silicon & Intel)** | `NeoFTP-0.4.0-macOS-arm64.dmg` · `NeoFTP-0.4.0-macOS-x64.dmg` |
-| **Linux (x64)** | `NeoFTP-0.4.0-Linux-x64.AppImage` · `NeoFTP-0.4.0-Linux-x64.deb` |
+| **Windows (x64)** | `NeoFTP-Setup-0.5.0.exe` (Installer) · `NeoFTP-0.5.0-Windows-Portable.exe` (Portable) |
+| **macOS (Apple Silicon & Intel)** | `NeoFTP-0.5.0-macOS-arm64.dmg` · `NeoFTP-0.5.0-macOS-x64.dmg` |
+| **Linux (x64)** | `NeoFTP-0.5.0-Linux-x64.AppImage` · `NeoFTP-0.5.0-Linux-x64.deb` |
 
 ## Run from source
 

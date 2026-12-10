@@ -26,7 +26,7 @@ import {
   type TransferMode,
   type ViewMode,
 } from '../../server/types.js';
-import { useAppStore } from '../store/useAppStore.js';
+import { SITE_COLORS, siteColorHex, useAppStore } from '../store/useAppStore.js';
 import { api } from '../lib/api.js';
 import { parseConnectionUri } from '../lib/format.js';
 
@@ -48,14 +48,7 @@ const PROTOCOL_CARDS: Array<{
   { id: 's3', label: 'S3 / R2', desc: 'Object Store', group: 'cloud', icon: Cloud },
 ];
 
-const COLORS: Array<{ id: SiteColor; cls: string; label: string }> = [
-  { id: 'neutral', cls: 'bg-slate-400', label: 'Neutral' },
-  { id: 'blue', cls: 'bg-blue-500', label: 'Blue' },
-  { id: 'emerald', cls: 'bg-emerald-500', label: 'Emerald' },
-  { id: 'amber', cls: 'bg-amber-500', label: 'Amber' },
-  { id: 'rose', cls: 'bg-rose-500', label: 'Rose' },
-  { id: 'cyan', cls: 'bg-cyan-500', label: 'Cyan' },
-];
+// Uses shared 12-color SITE_COLORS palette from useAppStore
 
 type SiteTab = 'connection' | 'directories' | 'proxy' | 'advanced';
 
@@ -849,17 +842,27 @@ export function SiteModal() {
 
               <div>
                 <div className="mb-1.5 text-[12px] font-medium" style={{ color: 'var(--text-secondary)' }}>
-                  Color tag
+                  Avatar color
                 </div>
-                <div className="flex items-center gap-2">
-                  {COLORS.map((c) => (
+                <div className="flex flex-wrap items-center gap-2">
+                  <div
+                    className="mr-1 flex h-8 w-8 items-center justify-center rounded-lg text-[13px] font-bold text-white shadow-sm"
+                    style={{ backgroundColor: siteColorHex(color) }}
+                    title="Live avatar preview"
+                  >
+                    {((name || host || 'S').replace(/^[^a-zA-Z0-9\u0600-\u06FF]+/, '')[0] || 'S').toUpperCase()}
+                  </div>
+                  {SITE_COLORS.map((c) => (
                     <button
                       key={c.id}
                       type="button"
                       title={c.label}
                       onClick={() => setColor(c.id)}
-                      className={`h-6 w-6 rounded-full ${c.cls} cursor-pointer ${
-                        color === c.id ? 'ring-2 ring-offset-2 ring-blue-500' : 'opacity-65 hover:opacity-100'
+                      style={{ backgroundColor: c.hex }}
+                      className={`h-6 w-6 rounded-full cursor-pointer transition-transform ${
+                        color === c.id
+                          ? 'scale-110 ring-2 ring-offset-2 ring-[var(--accent)] ring-offset-[var(--bg-elevated)]'
+                          : 'opacity-70 hover:opacity-100 hover:scale-105'
                       }`}
                     />
                   ))}

@@ -16,6 +16,9 @@ contextBridge.exposeInMainWorld('neoftpDesktop', {
     ipcRenderer.on('neoftp:maximizeChanged', listener);
     return () => ipcRenderer.removeListener('neoftp:maximizeChanged', listener);
   },
+  openExternal: (url: string): Promise<void> => ipcRenderer.invoke('neoftp:openExternal', url),
+  launchInstallerAndQuit: (filePath: string): Promise<boolean> =>
+    ipcRenderer.invoke('neoftp:launchInstallerAndQuit', filePath),
   getPathForFile: (file: File): string => {
     try {
       return webUtils.getPathForFile(file) || '';

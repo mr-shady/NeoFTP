@@ -111,7 +111,25 @@ export async function mkdirLocal(dirPath: string): Promise<void> {
 }
 
 export async function renameLocal(oldPath: string, newPath: string): Promise<void> {
-  await fs.promises.rename(normalizeLocalPath(oldPath), normalizeLocalPath(newPath));
+  const src = normalizeLocalPath(oldPath);
+  const dst = normalizeLocalPath(newPath);
+  try {
+    await fs.promises.rename(src, dst);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException)?.code === 'EXDEV') {
+      await fs.promises.cp(src, dst, { recursive: true });
+      await fs.promises.rm(src, { recursive: true, force: false });
+      return;
+    }
+    throw err;
+  }
+}
+
+export async function copyLocal(sourcePath: string, destPath: string): Promise<void> {
+  const src = normalizeLocalPath(sourcePath);
+  const dst = normalizeLocalPath(destPath);
+  if (src === dst) return;
+  await fs.promises.cp(src, dst, { recursive: true });
 }
 
 export async function deleteLocal(targetPath: string): Promise<void> {

@@ -24,6 +24,8 @@ declare global {
       windowClose?: () => Promise<void>;
       windowIsMaximized?: () => Promise<boolean>;
       onMaximizeChange?: (cb: (maximized: boolean) => void) => () => void;
+      openExternal?: (url: string) => Promise<void>;
+      launchInstallerAndQuit?: (filePath: string) => Promise<boolean>;
       getPathForFile?: (file: File) => string;
     };
   }
@@ -118,7 +120,21 @@ async function request<T>(
   return parsed as T;
 }
 
+export interface UpdateCheckResult {
+  currentVersion: string;
+  latestVersion: string;
+  hasUpdate: boolean;
+  releaseUrl: string;
+  downloadUrl?: string | null;
+  assetName?: string | null;
+  assetSize?: number;
+  publishedAt?: string | null;
+  releaseNotes?: string;
+  error?: string;
+}
+
 export interface BootstrapPayload {
+  version?: string;
   sites: PublicSite[];
   sessions: SessionSummary[];
   transfers: TransferItem[];
@@ -170,8 +186,11 @@ export const api = {
     request<{ site: PublicSite }>('PUT', `/api/sites/${encodeURIComponent(id)}`, site),
   deleteSite: (id: string) =>
     request<{ deleted: boolean }>('DELETE', `/api/sites/${encodeURIComponent(id)}`),
-  importSites: (format: 'json' | 'winscp-ini', content: string) =>
-    request<{ importedCount: number; sites: PublicSite[] }>(
+  importSites: (
+    format: 'json' | 'winscp-ini' | 'filezilla-xml' | 'cyberduck' | 'mobaxterm' | 'ssh-config',
+    content: string
+  ) =>
+    request<{ importedCount: number; passwordsRecovered?: number; sites: PublicSite[] }>(
       'POST',
       '/api/sites/import',
       { format, content }
@@ -273,6 +292,12 @@ export const api = {
       `/api/sessions/${encodeURIComponent(sessionId)}/rename`,
       { oldPath, newPath }
     ),
+  copyRemote: (sessionId: string, sourcePath: string, destPath: string, isDir: boolean) =>
+    request<{ ok: boolean }>(
+      'POST',
+      `/api/sessions/${encodeURIComponent(sessionId)}/copy`,
+      { sourcePath, destPath, isDir }
+    ),
   deleteRemote: (sessionId: string, remotePath: string, isDir: boolean) =>
     request<{ ok: boolean }>(
       'POST',
@@ -329,6 +354,12 @@ export const api = {
       'GET',
       `/api/system/editors${refresh ? '?refresh=1' : ''}`
     ),
+  checkUpdate: () => request<UpdateCheckResult>('GET', '/api/system/check-update'),
+  downloadUpdate: (downloadUrl: string, assetName: string) =>
+    request<{ filePath: string }>('POST', '/api/system/download-update', {
+      downloadUrl,
+      assetName,
+    }),
 
   uploadBrowserFile: async (
     sessionId: string,
@@ -385,6 +416,8 @@ export const api = {
     request<{ ok: boolean }>('POST', '/api/local/mkdir', { path: dirPath }),
   renameLocal: (oldPath: string, newPath: string) =>
     request<{ ok: boolean }>('POST', '/api/local/rename', { oldPath, newPath }),
+  copyLocal: (sourcePath: string, destPath: string) =>
+    request<{ ok: boolean }>('POST', '/api/local/copy', { sourcePath, destPath }),
   deleteLocal: (targetPath: string) =>
     request<{ ok: boolean }>('POST', '/api/local/delete', { path: targetPath }),
 

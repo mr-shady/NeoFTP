@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://mr-shady.github.io/NeoFTP/sitemap.xml

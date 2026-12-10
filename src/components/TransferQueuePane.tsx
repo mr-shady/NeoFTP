@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import {
   ArrowClockwise,
   ArrowDown,
@@ -6,6 +7,7 @@ import {
   CheckCircle,
   Pause,
   Play,
+  Queue,
   WarningCircle,
   X,
   XCircle,
@@ -13,18 +15,38 @@ import {
 import { useAppStore } from '../store/useAppStore.js';
 import { api } from '../lib/api.js';
 import { formatBytes, formatEta, formatSpeed } from '../lib/format.js';
+import { tr } from '../lib/i18n.js';
+
+type QueueFilter = 'all' | 'active' | 'done' | 'failed';
 
 export function TransferQueuePane({ showHeader = true }: { showHeader?: boolean }) {
   const {
     transfers,
     settings,
+    lang,
     setPaneVisible,
     updateSecurityMeta,
     toast,
   } = useAppStore();
 
+  const [filter, setFilter] = useState<QueueFilter>('all');
+
+  const activeItems = transfers.filter(
+    (t) => t.status === 'running' || t.status === 'queued' || t.status === 'paused'
+  );
+  const doneItems = transfers.filter((t) => t.status === 'completed');
+  const failedItems = transfers.filter((t) => t.status === 'failed' || t.status === 'cancelled');
   const running = transfers.filter((t) => t.status === 'running');
   const totalSpeed = running.reduce((acc, t) => acc + t.speedBps, 0);
+
+  const visible =
+    filter === 'active'
+      ? activeItems
+      : filter === 'done'
+        ? doneItems
+        : filter === 'failed'
+          ? failedItems
+          : transfers;
 
   const handleConcurrency = async (val: number) => {
     try {
@@ -34,6 +56,13 @@ export function TransferQueuePane({ showHeader = true }: { showHeader?: boolean 
       toast('error', err instanceof Error ? err.message : 'Failed to update workers');
     }
   };
+
+  const tabs: Array<{ id: QueueFilter; label: string; count: number }> = [
+    { id: 'all', label: tr(lang, 'all'), count: transfers.length },
+    { id: 'active', label: tr(lang, 'active'), count: activeItems.length },
+    { id: 'done', label: tr(lang, 'done'), count: doneItems.length },
+    { id: 'failed', label: tr(lang, 'failed'), count: failedItems.length },
+  ];
 
   return (
     <div
@@ -48,16 +77,55 @@ export function TransferQueuePane({ showHeader = true }: { showHeader?: boolean 
             borderColor: 'var(--border-subtle)',
           }}
         >
-          <div className="flex min-w-0 items-center gap-2.5">
-            <span className="whitespace-nowrap text-[12px] font-semibold">Transfer queue</span>
-            <span
-              className="truncate font-mono text-[11px] tabular-nums"
-              style={{ color: 'var(--text-muted)' }}
-            >
-              {running.length > 0
-                ? `${running.length} active · ${formatSpeed(totalSpeed)}`
-                : `${transfers.length} item${transfers.length === 1 ? '' : 's'}`}
+          <div className="flex min-w-0 items-center gap-2">
+            <Queue size={14} weight="duotone" style={{ color: 'var(--accent)' }} className="shrink-0" />
+            <span className="whitespace-nowrap text-[12px] font-semibold">
+              {tr(lang, 'transferQueue')}
             </span>
+
+            {/* Sleek Filter Pills */}
+            <div
+              className="hidden sm:flex items-center gap-0.5 rounded-md border p-0.5"
+              style={{
+                backgroundColor: 'var(--bg-canvas)',
+                borderColor: 'var(--border-subtle)',
+              }}
+            >
+              {tabs.map((tab) => {
+                const on = filter === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setFilter(tab.id)}
+                    className="neo-transition inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10.5px] font-medium cursor-pointer"
+                    style={{
+                      backgroundColor: on ? 'var(--bg-surface)' : 'transparent',
+                      color: on ? 'var(--text-primary)' : 'var(--text-muted)',
+                    }}
+                  >
+                    <span>{tab.label}</span>
+                    {tab.count > 0 && (
+                      <span className="font-mono text-[9.5px] opacity-70 tabular-nums">
+                        {tab.count}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
+            {running.length > 0 && (
+              <span
+                className="truncate rounded-full px-2 py-0.5 font-mono text-[10.5px] font-semibold tabular-nums"
+                style={{
+                  backgroundColor: 'var(--accent-soft)',
+                  color: 'var(--accent)',
+                }}
+              >
+                {formatSpeed(totalSpeed)}
+              </span>
+            )}
           </div>
 
           <div className="flex shrink-0 items-center gap-1.5">
@@ -65,7 +133,7 @@ export function TransferQueuePane({ showHeader = true }: { showHeader?: boolean 
               className="flex items-center gap-1 text-[11px]"
               style={{ color: 'var(--text-muted)' }}
             >
-              <span>Workers</span>
+              <span className="hidden md:inline">{tr(lang, 'workers')}</span>
               <select
                 value={settings.maxConcurrentTransfers}
                 onChange={(e) => void handleConcurrency(Number(e.target.value))}
@@ -120,61 +188,74 @@ export function TransferQueuePane({ showHeader = true }: { showHeader?: boolean 
       )}
 
       <div className="flex-1 overflow-y-auto">
-        {transfers.length === 0 ? (
+        {visible.length === 0 ? (
           <div
-            className="flex h-full items-center justify-center text-[12.5px]"
+            className="flex h-full items-center justify-center px-4 text-center text-[12.5px]"
             style={{ color: 'var(--text-muted)' }}
           >
-            No transfers queued. Drag files between Local and Remote or press F5.
+            {transfers.length === 0
+              ? tr(lang, 'noTransfers')
+              : 'No transfers match the selected filter.'}
           </div>
         ) : (
-          <div className="divide-y" style={{ borderColor: 'var(--border-subtle)' }}>
-            {transfers.map((t) => {
+          <div>
+            {visible.map((t) => {
               const pct =
                 t.totalBytes > 0
                   ? Math.min(100, Math.round((t.bytesTransferred / t.totalBytes) * 100))
                   : t.status === 'completed'
                     ? 100
                     : 0;
+              const isUpload = t.direction === 'upload';
               return (
                 <div
                   key={t.id}
-                  className="grid grid-cols-[24px_1fr_140px_110px_86px_68px] items-center gap-2 px-3 py-1.5 text-[12px]"
+                  style={{ borderColor: 'var(--border-subtle)' }}
+                  className="neo-transition grid grid-cols-[28px_1fr_144px_112px_94px_64px] items-center gap-2.5 border-b px-3 py-1.5 text-[12px] hover:bg-[var(--bg-hover)]"
                 >
-                  <div className="flex justify-center">
-                    {t.direction === 'upload' ? (
-                      <ArrowUp size={14} weight="bold" className="text-blue-500" />
-                    ) : (
-                      <ArrowDown size={14} weight="bold" className="text-emerald-500" />
-                    )}
+                  {/* Direction Pill Badge */}
+                  <div
+                    className="flex h-6 w-6 items-center justify-center rounded-md"
+                    style={{
+                      backgroundColor: isUpload ? 'var(--accent-soft)' : 'var(--success-soft)',
+                      color: isUpload ? 'var(--accent)' : 'var(--success)',
+                    }}
+                    title={isUpload ? 'Upload' : 'Download'}
+                  >
+                    {isUpload ? <ArrowUp size={13} weight="bold" /> : <ArrowDown size={13} weight="bold" />}
                   </div>
 
+                  {/* File & Path */}
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5">
                       <span className="truncate font-medium">{t.fileName}</span>
                       <span
-                        className="shrink-0 font-mono text-[10.5px]"
-                        style={{ color: 'var(--text-muted)' }}
+                        className="shrink-0 rounded px-1.5 py-0.5 font-mono text-[9.5px]"
+                        style={{
+                          backgroundColor: 'var(--bg-chrome)',
+                          color: 'var(--text-secondary)',
+                        }}
                       >
                         {t.siteName}
                       </span>
                     </div>
                     <div
+                      dir="ltr"
                       className="truncate font-mono text-[10.5px]"
                       style={{ color: t.error ? 'var(--danger)' : 'var(--text-muted)' }}
                     >
-                      {t.error || `${t.direction === 'upload' ? t.remotePath : t.localPath}`}
+                      {t.error || `${isUpload ? t.remotePath : t.localPath}`}
                     </div>
                   </div>
 
-                  {/* Progress bar */}
+                  {/* Smooth Progress Track */}
                   <div className="flex items-center gap-2">
                     <div
                       className="h-1.5 flex-1 overflow-hidden rounded-full"
-                      style={{ backgroundColor: 'var(--bg-hover)' }}
+                      style={{ backgroundColor: 'var(--bg-canvas)' }}
                     >
                       <div
-                        className="h-full rounded-full"
+                        className="h-full rounded-full transition-[width] duration-150"
                         style={{
                           width: `${pct}%`,
                           backgroundColor:
@@ -188,51 +269,71 @@ export function TransferQueuePane({ showHeader = true }: { showHeader?: boolean 
                         }}
                       />
                     </div>
-                    <span className="w-8 text-right font-mono text-[11px] tabular-nums">
+                    <span className="w-8 text-right font-mono text-[10.5px] tabular-nums" style={{ color: 'var(--text-secondary)' }}>
                       {pct}%
                     </span>
                   </div>
 
                   {/* Bytes */}
                   <div
-                    className="text-right font-mono text-[11px] tabular-nums"
+                    dir="ltr"
+                    className="text-right font-mono text-[10.5px] tabular-nums"
                     style={{ color: 'var(--text-secondary)' }}
                   >
                     {formatBytes(t.bytesTransferred)} / {formatBytes(t.totalBytes)}
                   </div>
 
-                  {/* Speed / Status */}
-                  <div className="flex items-center justify-end gap-1 font-mono text-[11px] tabular-nums">
+                  {/* Status Pill / Speed */}
+                  <div className="flex items-center justify-end font-mono text-[10.5px] tabular-nums">
                     {t.status === 'running' && (
-                      <span style={{ color: 'var(--accent)' }}>
+                      <span
+                        className="truncate rounded-full px-2 py-0.5"
+                        style={{
+                          backgroundColor: 'var(--accent-soft)',
+                          color: 'var(--accent)',
+                        }}
+                      >
                         {formatSpeed(t.speedBps)}
+                        {t.etaSeconds !== null ? ` · ${formatEta(t.etaSeconds)}` : ''}
                       </span>
                     )}
                     {t.status === 'completed' && (
-                      <span className="flex items-center gap-1" style={{ color: 'var(--success)' }}>
-                        <CheckCircle size={13} weight="fill" />
-                        <span>Done</span>
+                      <span
+                        className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-sans text-[10.5px] font-medium"
+                        style={{
+                          backgroundColor: 'var(--success-soft)',
+                          color: 'var(--success)',
+                        }}
+                      >
+                        <CheckCircle size={12} weight="fill" />
+                        <span>{tr(lang, 'done')}</span>
                       </span>
                     )}
                     {t.status === 'failed' && (
-                      <span className="flex items-center gap-1" style={{ color: 'var(--danger)' }}>
-                        <WarningCircle size={13} weight="fill" />
-                        <span>Failed</span>
+                      <span
+                        className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-sans text-[10.5px] font-medium"
+                        style={{
+                          backgroundColor: 'var(--danger-soft)',
+                          color: 'var(--danger)',
+                        }}
+                      >
+                        <WarningCircle size={12} weight="fill" />
+                        <span>{tr(lang, 'failed')}</span>
                       </span>
                     )}
                     {t.status === 'paused' && (
-                      <span style={{ color: 'var(--warn)' }}>Paused</span>
+                      <span
+                        className="rounded-full px-2 py-0.5 font-sans text-[10.5px] font-medium"
+                        style={{ backgroundColor: 'var(--warn-soft)', color: 'var(--warn)' }}
+                      >
+                        Paused
+                      </span>
                     )}
                     {t.status === 'queued' && (
                       <span style={{ color: 'var(--text-muted)' }}>Queued</span>
                     )}
                     {t.status === 'cancelled' && (
                       <span style={{ color: 'var(--text-muted)' }}>Cancelled</span>
-                    )}
-                    {t.status === 'running' && t.etaSeconds !== null && (
-                      <span className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
-                        · {formatEta(t.etaSeconds)}
-                      </span>
                     )}
                   </div>
 

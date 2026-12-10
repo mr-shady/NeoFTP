@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CaretDown,
   CaretRight,
   Copy,
   DownloadSimple,
+  FileArrowUp,
   MagnifyingGlass,
   Pause,
   PencilSimple,
@@ -18,8 +19,9 @@ import {
   X,
 } from '@phosphor-icons/react';
 import { protocolShortLabel } from '../../server/types.js';
-import { useAppStore } from '../store/useAppStore.js';
+import { siteColorHex, useAppStore } from '../store/useAppStore.js';
 import { api } from '../lib/api.js';
+import { tr } from '../lib/i18n.js';
 import { FolderSvg } from './FileIcons.js';
 import type { PublicSite } from '../../server/types.js';
 
@@ -31,8 +33,65 @@ interface SitesListViewProps {
 }
 
 type DragPayload =
-  | { kind: 'site'; siteId: string; fromGroup: string }
+  | { kind: 'site'; siteId: string; fromGroup: string; label: string }
   | { kind: 'group'; groupName: string };
+
+type ImportFormat =
+  | 'winscp-ini'
+  | 'filezilla-xml'
+  | 'cyberduck'
+  | 'mobaxterm'
+  | 'ssh-config'
+  | 'json';
+
+const IMPORT_FORMATS: Array<{
+  id: ImportFormat;
+  label: string;
+  placeholder: string;
+  hint: string;
+}> = [
+  {
+    id: 'winscp-ini',
+    label: 'WinSCP .ini',
+    placeholder: 'Paste WinSCP.ini [Sessions\\...] sections or click Load file...',
+    hint: 'Passwords are automatically recovered when WinSCP Master Password is not enabled (in WinSCP: Tools -> Export/Backup configuration).',
+  },
+  {
+    id: 'filezilla-xml',
+    label: 'FileZilla XML',
+    placeholder: 'Paste FileZilla sitemanager.xml (File -> Export -> Site Manager entries)...',
+    hint: 'Preserves folders, protocols, usernames, and Base64-encoded passwords.',
+  },
+  {
+    id: 'cyberduck',
+    label: 'Cyberduck .duck',
+    placeholder: 'Paste a .duck bookmark plist XML or load file...',
+    hint: 'Imports SFTP, FTP, FTPS, WebDAV, and S3 bookmarks.',
+  },
+  {
+    id: 'mobaxterm',
+    label: 'MobaXterm',
+    placeholder: 'Paste .mxtsessions exported from MobaXterm...',
+    hint: 'Imports SSH, SFTP, and FTP session folders.',
+  },
+  {
+    id: 'ssh-config',
+    label: 'SSH Config',
+    placeholder: 'Paste ~/.ssh/config entries or click Auto-import above...',
+    hint: 'Imports Host aliases, ports, usernames, and IdentityFile keys.',
+  },
+  {
+    id: 'json',
+    label: 'NeoFTP JSON',
+    placeholder: 'Paste exported NeoFTP JSON...',
+    hint: 'Imports sites from a NeoFTP JSON export.',
+  },
+];
+
+function siteInitial(name: string): string {
+  const clean = name.replace(/^[^a-zA-Z0-9\u0600-\u06FF]+/, '').trim();
+  return (clean[0] || name[0] || 'S').toUpperCase();
+}
 
 export function SitesListView({
   importOpen: externalImportOpen,
@@ -42,6 +101,7 @@ export function SitesListView({
     sites,
     sessions,
     settings,
+    lang,
     connectingSiteId,
     iconPack,
     connectToSite,
@@ -57,11 +117,12 @@ export function SitesListView({
   const [query, setQuery] = useState('');
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [internalImportOpen, setInternalImportOpen] = useState(false);
-  const [importFormat, setImportFormat] = useState<'json' | 'winscp-ini'>('winscp-ini');
+  const [importFormat, setImportFormat] = useState<ImportFormat>('winscp-ini');
   const [importText, setImportText] = useState('');
   const [ctx, setCtx] = useState<{ x: number; y: number; site: PublicSite } | null>(null);
+  const importFileRef = useRef<HTMLInputElement>(null);
 
-  // Drag & Drop state for reordering folders and sites
+  // Drag & Drop state with rich visual drop placeholder
   const [dragging, setDragging] = useState<DragPayload | null>(null);
   const [dropTarget, setDropTarget] = useState<
     | { kind: 'group'; groupName: string; edge: 'before' | 'into' | 'after' }
@@ -101,12 +162,10 @@ export function SitesListView({
       map.get(g)!.push(s);
     }
 
-    // Respect saved sortOrder within each group
     for (const list of map.values()) {
       list.sort((a, b) => (a.sortOrder ?? 999999) - (b.sortOrder ?? 999999));
     }
 
-    // Respect saved folder order first, then alphabetical for any new groups
     const orderIdx = new Map(groupOrder.map((name, idx) => [name, idx]));
     return Array.from(map.entries()).sort(([a], [b]) => {
       const ia = orderIdx.has(a) ? orderIdx.get(a)! : 999999;
@@ -155,7 +214,6 @@ export function SitesListView({
       destList.push(moved);
     }
 
-    // Flatten into global sortOrder across all groups
     const updates: Array<{ id: string; group: string; sortOrder: number }> = [];
     let counter = 0;
     for (const g of groupNames) {
@@ -240,7 +298,10 @@ export function SitesListView({
       await refreshSites();
       setImportOpen(false);
       setImportText('');
-      toast('success', `Imported ${res.importedCount} site(s)`);
+      const pwNote = res.passwordsRecovered
+        ? ` (${res.passwordsRecovered} password(s) recovered & encrypted)`
+        : '';
+      toast('success', `Imported ${res.importedCount} site(s)${pwNote}`);
     } catch (err) {
       toast('error', err instanceof Error ? err.message : 'Import failed');
     }
@@ -256,6 +317,34 @@ export function SitesListView({
       toast('error', err instanceof Error ? err.message : 'SSH config import failed');
     }
   };
+
+  const handleLoadImportFile = async (file: File | undefined) => {
+    if (!file) return;
+    const text = await file.text();
+    setImportText(text);
+    const n = file.name.toLowerCase();
+    if (n.endsWith('.xml')) setImportFormat('filezilla-xml');
+    else if (n.endsWith('.duck')) setImportFormat('cyberduck');
+    else if (n.endsWith('.mxtsessions')) setImportFormat('mobaxterm');
+    else if (n.endsWith('.json')) setImportFormat('json');
+    else if (n.endsWith('.ini')) setImportFormat('winscp-ini');
+  };
+
+  const activeFormatMeta =
+    IMPORT_FORMATS.find((f) => f.id === importFormat) || IMPORT_FORMATS[0];
+
+  const renderPlaceholder = (label: string) => (
+    <div
+      className="my-1 flex h-8 items-center justify-center rounded-lg border-2 border-dashed text-[11px] font-semibold"
+      style={{
+        borderColor: 'var(--accent)',
+        backgroundColor: 'var(--accent-soft)',
+        color: 'var(--accent)',
+      }}
+    >
+      {label}
+    </div>
+  );
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -273,7 +362,7 @@ export function SitesListView({
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search sites, hosts, folders..."
+            placeholder={tr(lang, 'searchSites')}
             className="w-full bg-transparent text-[12px] outline-none placeholder:text-[var(--text-muted)]"
           />
           {query && (
@@ -288,7 +377,7 @@ export function SitesListView({
         </div>
       </div>
 
-      {/* Inline Import Box */}
+      {/* Multi-Client Import Box (WinSCP w/ Passwords, FileZilla, Cyberduck, MobaXterm, SSH Config, JSON) */}
       {importOpen && (
         <div
           className="mx-2 mb-2 rounded-xl border p-3 text-[12px]"
@@ -297,8 +386,8 @@ export function SitesListView({
             borderColor: 'var(--border-strong)',
           }}
         >
-          <div className="mb-1.5 flex items-center justify-between font-semibold">
-            <span>Import sites</span>
+          <div className="mb-2 flex items-center justify-between font-semibold">
+            <span>{tr(lang, 'importSites')}</span>
             <button
               type="button"
               onClick={() => setImportOpen(false)}
@@ -307,45 +396,74 @@ export function SitesListView({
               <X size={13} />
             </button>
           </div>
-          <button
-            type="button"
-            onClick={() => void handleImportSshConfig()}
-            className="neo-transition mb-2 flex w-full items-center justify-center gap-1.5 rounded-lg border py-1.5 text-[11.5px] font-medium cursor-pointer hover:border-blue-500/60"
-            style={{
-              backgroundColor: 'var(--bg-chrome)',
-              borderColor: 'var(--border-subtle)',
+
+          <input
+            ref={importFileRef}
+            type="file"
+            accept=".ini,.xml,.duck,.mxtsessions,.json,.txt,*"
+            className="hidden"
+            onChange={(e) => {
+              void handleLoadImportFile(e.target.files?.[0]);
+              e.target.value = '';
             }}
-          >
-            <TerminalWindow size={13} style={{ color: 'var(--success)' }} />
-            <span>Auto-import from ~/.ssh/config</span>
-          </button>
-          <div className="mb-2 flex gap-1">
-            {(['winscp-ini', 'json'] as const).map((fmt) => (
+          />
+
+          <div className="mb-2 grid grid-cols-2 gap-1">
+            <button
+              type="button"
+              onClick={() => importFileRef.current?.click()}
+              className="neo-transition flex items-center justify-center gap-1 rounded-lg border py-1.5 text-[11px] font-medium cursor-pointer hover:border-blue-500/60"
+              style={{
+                backgroundColor: 'var(--bg-chrome)',
+                borderColor: 'var(--border-subtle)',
+              }}
+            >
+              <FileArrowUp size={13} style={{ color: 'var(--accent)' }} />
+              <span>{tr(lang, 'loadFromFile')}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleImportSshConfig()}
+              className="neo-transition flex items-center justify-center gap-1 rounded-lg border py-1.5 text-[11px] font-medium cursor-pointer hover:border-blue-500/60"
+              style={{
+                backgroundColor: 'var(--bg-chrome)',
+                borderColor: 'var(--border-subtle)',
+              }}
+            >
+              <TerminalWindow size={13} style={{ color: 'var(--success)' }} />
+              <span>~/.ssh/config</span>
+            </button>
+          </div>
+
+          <div className="mb-2 grid grid-cols-3 gap-1">
+            {IMPORT_FORMATS.map((fmt) => (
               <button
-                key={fmt}
+                key={fmt.id}
                 type="button"
-                onClick={() => setImportFormat(fmt)}
-                className="flex-1 rounded-md py-1 text-[11.5px] font-medium cursor-pointer"
+                onClick={() => setImportFormat(fmt.id)}
+                className="rounded-md py-1 text-[10.5px] font-medium cursor-pointer"
                 style={{
                   backgroundColor:
-                    importFormat === fmt ? 'var(--accent-soft)' : 'var(--bg-input)',
+                    importFormat === fmt.id ? 'var(--accent-soft)' : 'var(--bg-input)',
                   color:
-                    importFormat === fmt ? 'var(--accent)' : 'var(--text-secondary)',
+                    importFormat === fmt.id ? 'var(--accent)' : 'var(--text-secondary)',
                 }}
               >
-                {fmt === 'json' ? 'NeoFTP JSON' : 'WinSCP .ini'}
+                {fmt.label}
               </button>
             ))}
           </div>
+
+          <p className="mb-1.5 text-[10.5px] leading-snug" style={{ color: 'var(--text-muted)' }}>
+            {activeFormatMeta.hint}
+          </p>
+
           <textarea
             rows={4}
+            dir="ltr"
             value={importText}
             onChange={(e) => setImportText(e.target.value)}
-            placeholder={
-              importFormat === 'json'
-                ? 'Paste exported JSON...'
-                : 'Paste WinSCP.ini [Sessions\\...] sections...'
-            }
+            placeholder={activeFormatMeta.placeholder}
             className="w-full rounded-lg border p-2 font-mono text-[11px] outline-none"
             style={{
               backgroundColor: 'var(--bg-input)',
@@ -358,12 +476,12 @@ export function SitesListView({
             className="mt-2 w-full rounded-lg py-1.5 text-[12px] font-semibold cursor-pointer"
             style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-fg)' }}
           >
-            Import now
+            {tr(lang, 'importNow')}
           </button>
         </div>
       )}
 
-      {/* Compact Draggable Folder Tree + Single-Line Site Rows */}
+      {/* Draggable Folder Tree + Single-Line Avatar Site Rows */}
       <div
         className="flex-1 overflow-y-auto px-2 pb-2"
         onDragEnd={() => {
@@ -382,12 +500,12 @@ export function SitesListView({
             >
               <Plug size={22} weight="duotone" />
             </div>
-            <div className="text-[13.5px] font-semibold">No saved sites</div>
+            <div className="text-[13.5px] font-semibold">{tr(lang, 'noSavedSites')}</div>
             <p
               className="mt-1 text-[12px] leading-relaxed"
               style={{ color: 'var(--text-muted)' }}
             >
-              Add an SSH, SFTP, FTP, WebDAV, or S3 server or import from WinSCP / ~/.ssh/config.
+              Add an SSH, SFTP, FTP, WebDAV, or S3 server or import from WinSCP / FileZilla / Cyberduck.
             </p>
             <button
               type="button"
@@ -399,7 +517,7 @@ export function SitesListView({
               }}
             >
               <Plus size={14} weight="bold" />
-              <span>Add your first site</span>
+              <span>{tr(lang, 'addFirstSite')}</span>
             </button>
           </div>
         ) : (
@@ -423,15 +541,15 @@ export function SitesListView({
                 dropTarget.edge === 'into';
 
               return (
-                <div
-                  key={groupName}
-                  className="relative"
-                  style={{
-                    borderTop: isGroupDropBefore ? '2px solid var(--accent)' : undefined,
-                    borderBottom: isGroupDropAfter ? '2px solid var(--accent)' : undefined,
-                  }}
-                >
-                  {/* Draggable Folder Header (drag folder to reorder OR drop a site onto folder to move it!) */}
+                <div key={groupName}>
+                  {isGroupDropBefore &&
+                    renderPlaceholder(
+                      dragging?.kind === 'group'
+                        ? `${tr(lang, 'moveFolderHere')}: ${dragging.groupName}`
+                        : tr(lang, 'moveFolderHere')
+                    )}
+
+                  {/* Draggable Folder Header */}
                   <button
                     type="button"
                     draggable={!query.trim()}
@@ -451,9 +569,11 @@ export function SitesListView({
                         setDropTarget({ kind: 'group', groupName, edge });
                       }
                     }}
-                    onDragLeave={() => {
-                      if (dropTarget?.kind === 'group' && dropTarget.groupName === groupName) {
-                        setDropTarget(null);
+                    onDragLeave={(e) => {
+                      if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+                        if (dropTarget?.kind === 'group' && dropTarget.groupName === groupName) {
+                          setDropTarget(null);
+                        }
                       }
                     }}
                     onDrop={(e) => {
@@ -477,6 +597,8 @@ export function SitesListView({
                     style={{
                       backgroundColor: isGroupDropInto ? 'var(--accent-soft)' : 'var(--bg-hover)',
                       borderColor: isGroupDropInto ? 'var(--accent)' : 'transparent',
+                      opacity:
+                        dragging?.kind === 'group' && dragging.groupName === groupName ? 0.4 : 1,
                     }}
                   >
                     {isCollapsed ? (
@@ -510,7 +632,11 @@ export function SitesListView({
                     </span>
                   </button>
 
-                  {/* Ultra-Compact Single-Line Draggable Site Rows */}
+                  {isGroupDropInto &&
+                    dragging?.kind === 'site' &&
+                    renderPlaceholder(`${tr(lang, 'dropSiteHere')} → ${groupName}`)}
+
+                  {/* Ultra-Compact Single-Line Draggable Site Rows with Initial Avatars */}
                   {!isCollapsed && (
                     <div className="mt-1 space-y-0.5 pl-1">
                       {groupSites.map((site) => {
@@ -524,169 +650,196 @@ export function SitesListView({
                           dropTarget?.kind === 'site' &&
                           dropTarget.siteId === site.id &&
                           dropTarget.edge === 'after';
+                        const avatarBg = siteColorHex(site.color);
                         const tooltip = `${site.name}\n${site.protocol.toUpperCase()} · ${
                           site.username ? `${site.username}@` : ''
                         }${site.host}:${site.port}\nDouble-click to connect · Drag to reorder · Right-click for options`;
 
                         return (
-                          <div
-                            key={site.id}
-                            draggable={!query.trim()}
-                            onDragStart={(e) => {
-                              e.stopPropagation();
-                              setDragging({
-                                kind: 'site',
-                                siteId: site.id,
-                                fromGroup: groupName,
-                              });
-                              e.dataTransfer.effectAllowed = 'move';
-                              e.dataTransfer.setData('text/plain', `site:${site.id}`);
-                            }}
-                            onDragOver={(e) => {
-                              if (dragging?.kind !== 'site' || dragging.siteId === site.id) return;
-                              e.preventDefault();
-                              e.stopPropagation();
-                              const rect = e.currentTarget.getBoundingClientRect();
-                              const edge = e.clientY - rect.top < rect.height / 2 ? 'before' : 'after';
-                              setDropTarget({ kind: 'site', siteId: site.id, groupName, edge });
-                            }}
-                            onDragLeave={() => {
-                              if (dropTarget?.kind === 'site' && dropTarget.siteId === site.id) {
+                          <div key={site.id}>
+                            {isDropBefore &&
+                              renderPlaceholder(
+                                dragging?.kind === 'site'
+                                  ? `${tr(lang, 'dropSiteHere')}: ${dragging.label}`
+                                  : tr(lang, 'dropSiteHere')
+                              )}
+
+                            <div
+                              draggable={!query.trim()}
+                              onDragStart={(e) => {
+                                e.stopPropagation();
+                                setDragging({
+                                  kind: 'site',
+                                  siteId: site.id,
+                                  fromGroup: groupName,
+                                  label: site.name,
+                                });
+                                e.dataTransfer.effectAllowed = 'move';
+                                e.dataTransfer.setData('text/plain', `site:${site.id}`);
+                              }}
+                              onDragOver={(e) => {
+                                if (dragging?.kind !== 'site' || dragging.siteId === site.id) return;
+                                e.preventDefault();
+                                e.stopPropagation();
+                                const rect = e.currentTarget.getBoundingClientRect();
+                                const edge = e.clientY - rect.top < rect.height / 2 ? 'before' : 'after';
+                                setDropTarget({ kind: 'site', siteId: site.id, groupName, edge });
+                              }}
+                              onDragLeave={(e) => {
+                                if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+                                  if (dropTarget?.kind === 'site' && dropTarget.siteId === site.id) {
+                                    setDropTarget(null);
+                                  }
+                                }
+                              }}
+                              onDrop={(e) => {
+                                if (dragging?.kind !== 'site') return;
+                                e.preventDefault();
+                                e.stopPropagation();
+                                const rect = e.currentTarget.getBoundingClientRect();
+                                const edge = e.clientY - rect.top < rect.height / 2 ? 'before' : 'after';
+                                const dragId = dragging.siteId;
+                                setDragging(null);
                                 setDropTarget(null);
-                              }
-                            }}
-                            onDrop={(e) => {
-                              if (dragging?.kind !== 'site') return;
-                              e.preventDefault();
-                              e.stopPropagation();
-                              const rect = e.currentTarget.getBoundingClientRect();
-                              const edge = e.clientY - rect.top < rect.height / 2 ? 'before' : 'after';
-                              const dragId = dragging.siteId;
-                              setDragging(null);
-                              setDropTarget(null);
-                              if (dragId !== site.id) {
-                                void commitSiteDrop(dragId, groupName, site.id, edge);
-                              }
-                            }}
-                            onDoubleClick={() => void connectToSite(site.id)}
-                            onContextMenu={(e) => {
-                              e.preventDefault();
-                              setCtx({
-                                x: Math.min(e.clientX, window.innerWidth - 210),
-                                y: Math.min(e.clientY, window.innerHeight - 260),
-                                site,
-                              });
-                            }}
-                            title={tooltip}
-                            className="neo-transition group relative flex items-center gap-1.5 rounded-lg border px-2 py-1 cursor-pointer"
-                            style={{
-                              backgroundColor: isConnected
-                                ? 'var(--success-soft)'
-                                : isConnecting
-                                  ? 'var(--accent-soft)'
-                                  : 'var(--bg-surface)',
-                              borderColor: isConnected
-                                ? 'var(--success)'
-                                : isConnecting
-                                  ? 'var(--accent)'
-                                  : 'var(--border-subtle)',
-                              boxShadow: isDropBefore
-                                ? 'inset 0 2px 0 0 var(--accent)'
-                                : isDropAfter
-                                  ? 'inset 0 -2px 0 0 var(--accent)'
-                                  : undefined,
-                              opacity:
-                                dragging?.kind === 'site' && dragging.siteId === site.id ? 0.45 : 1,
-                            }}
-                          >
-                            {/* Status Dot */}
-                            <span
-                              className="h-2 w-2 shrink-0 rounded-full"
+                                if (dragId !== site.id) {
+                                  void commitSiteDrop(dragId, groupName, site.id, edge);
+                                }
+                              }}
+                              onDoubleClick={() => void connectToSite(site.id)}
+                              onContextMenu={(e) => {
+                                e.preventDefault();
+                                setCtx({
+                                  x: Math.min(e.clientX, window.innerWidth - 210),
+                                  y: Math.min(e.clientY, window.innerHeight - 260),
+                                  site,
+                                });
+                              }}
+                              title={tooltip}
+                              className="neo-transition group relative flex items-center gap-2 rounded-lg border px-2 py-1 cursor-pointer"
                               style={{
                                 backgroundColor: isConnected
+                                  ? 'var(--success-soft)'
+                                  : isConnecting
+                                    ? 'var(--accent-soft)'
+                                    : 'var(--bg-surface)',
+                                borderColor: isConnected
                                   ? 'var(--success)'
                                   : isConnecting
                                     ? 'var(--accent)'
-                                    : 'var(--border-strong)',
-                                boxShadow: isConnected
-                                  ? '0 0 6px rgba(16, 185, 129, 0.7)'
-                                  : 'none',
-                              }}
-                            />
-
-                            {/* Single-line Site Name */}
-                            <span
-                              className="min-w-0 flex-1 truncate text-[12.5px] font-medium"
-                              style={{
-                                color: isConnected
-                                  ? 'var(--success)'
-                                  : 'var(--text-primary)',
+                                    : 'var(--border-subtle)',
+                                opacity:
+                                  dragging?.kind === 'site' && dragging.siteId === site.id ? 0.35 : 1,
                               }}
                             >
-                              {site.name}
-                            </span>
+                              {/* Colored Initial-Letter Avatar with Live Connected Badge */}
+                              <div className="relative shrink-0">
+                                <div
+                                  className="flex h-[22px] w-[22px] items-center justify-center rounded-md text-[11px] font-bold text-white shadow-xs"
+                                  style={{
+                                    backgroundColor: avatarBg,
+                                    boxShadow: isConnected
+                                      ? '0 0 0 2px var(--success)'
+                                      : undefined,
+                                  }}
+                                >
+                                  {siteInitial(site.name)}
+                                </div>
+                                {isConnected && (
+                                  <span
+                                    className="absolute -bottom-0.5 -right-0.5 h-2 w-2 rounded-full border border-[var(--bg-surface)]"
+                                    style={{ backgroundColor: 'var(--success)' }}
+                                  />
+                                )}
+                              </div>
 
-                            {site.aiAllowed && (
-                              <span title="AI Bridge allowed" className="shrink-0">
-                                <Robot
-                                  size={11}
-                                  weight="duotone"
-                                  style={{ color: 'var(--accent)' }}
-                                />
-                              </span>
-                            )}
-
-                            {/* Compact Protocol Pill */}
-                            <span
-                              className="shrink-0 rounded px-1 py-0.5 font-mono text-[9.5px] font-semibold uppercase"
-                              style={{
-                                backgroundColor: 'var(--bg-chrome)',
-                                color: 'var(--text-secondary)',
-                              }}
-                            >
-                              {protocolShortLabel(site.protocol)}
-                            </span>
-
-                            {/* Play / Pause / Spinner */}
-                            <button
-                              type="button"
-                              disabled={isConnecting}
-                              title={
-                                isConnecting
-                                  ? 'Connecting...'
-                                  : isConnected
-                                    ? 'Disconnect'
-                                    : 'Connect'
-                              }
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                if (isConnected) void disconnectSite(site.id);
-                                else void connectToSite(site.id);
-                              }}
-                              className="neo-transition flex h-6 w-6 shrink-0 items-center justify-center rounded-md cursor-pointer active:scale-95"
-                              style={{
-                                backgroundColor: isConnecting
-                                  ? 'var(--accent)'
-                                  : isConnected
+                              {/* Single-line Site Name */}
+                              <span
+                                className="min-w-0 flex-1 truncate text-[12.5px] font-medium"
+                                style={{
+                                  color: isConnected
                                     ? 'var(--success)'
-                                    : 'var(--accent-soft)',
-                                color:
-                                  isConnecting || isConnected ? '#ffffff' : 'var(--accent)',
-                              }}
-                            >
-                              {isConnecting ? (
-                                <SpinnerGap size={12} weight="bold" className="animate-spin" />
-                              ) : isConnected ? (
-                                <Pause size={11} weight="fill" />
-                              ) : (
-                                <Play size={11} weight="fill" />
+                                    : 'var(--text-primary)',
+                                }}
+                              >
+                                {site.name}
+                              </span>
+
+                              {site.aiAllowed && (
+                                <span title="AI Bridge allowed" className="shrink-0">
+                                  <Robot
+                                    size={11}
+                                    weight="duotone"
+                                    style={{ color: 'var(--accent)' }}
+                                  />
+                                </span>
                               )}
-                            </button>
+
+                              {/* Compact Protocol Pill */}
+                              <span
+                                className="shrink-0 rounded px-1 py-0.5 font-mono text-[9.5px] font-semibold uppercase"
+                                style={{
+                                  backgroundColor: 'var(--bg-chrome)',
+                                  color: 'var(--text-secondary)',
+                                }}
+                              >
+                                {protocolShortLabel(site.protocol)}
+                              </span>
+
+                              {/* Play / Pause / Spinner */}
+                              <button
+                                type="button"
+                                disabled={isConnecting}
+                                title={
+                                  isConnecting
+                                    ? 'Connecting...'
+                                    : isConnected
+                                      ? 'Disconnect'
+                                      : 'Connect'
+                                }
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  if (isConnected) void disconnectSite(site.id);
+                                  else void connectToSite(site.id);
+                                }}
+                                className="neo-transition flex h-6 w-6 shrink-0 items-center justify-center rounded-md cursor-pointer active:scale-95"
+                                style={{
+                                  backgroundColor: isConnecting
+                                    ? 'var(--accent)'
+                                    : isConnected
+                                      ? 'var(--success)'
+                                      : 'var(--accent-soft)',
+                                  color:
+                                    isConnecting || isConnected ? '#ffffff' : 'var(--accent)',
+                                }}
+                              >
+                                {isConnecting ? (
+                                  <SpinnerGap size={12} weight="bold" className="animate-spin" />
+                                ) : isConnected ? (
+                                  <Pause size={11} weight="fill" />
+                                ) : (
+                                  <Play size={11} weight="fill" />
+                                )}
+                              </button>
+                            </div>
+
+                            {isDropAfter &&
+                              renderPlaceholder(
+                                dragging?.kind === 'site'
+                                  ? `${tr(lang, 'dropSiteHere')}: ${dragging.label}`
+                                  : tr(lang, 'dropSiteHere')
+                              )}
                           </div>
                         );
                       })}
                     </div>
                   )}
+
+                  {isGroupDropAfter &&
+                    renderPlaceholder(
+                      dragging?.kind === 'group'
+                        ? `${tr(lang, 'moveFolderHere')}: ${dragging.groupName}`
+                        : tr(lang, 'moveFolderHere')
+                    )}
                 </div>
               );
             })}
@@ -715,7 +868,7 @@ export function SitesListView({
             className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
           >
             <Play size={14} weight="fill" style={{ color: 'var(--accent)' }} />
-            <span>Connect</span>
+            <span>{tr(lang, 'connect')}</span>
           </button>
 
           <button
@@ -794,7 +947,7 @@ export function SitesListView({
             className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-red-500 hover:bg-red-500/10 cursor-pointer"
           >
             <Trash size={14} />
-            <span>Delete site</span>
+            <span>{tr(lang, 'delete')}</span>
           </button>
         </div>
       )}

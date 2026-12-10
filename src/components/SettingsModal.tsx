@@ -17,13 +17,15 @@ import type {
 } from '../../server/types.js';
 import { THEMES, useAppStore } from '../store/useAppStore.js';
 import { api } from '../lib/api.js';
-import { FileEntryIcon, FolderSvg } from './FileIcons.js';
+import { FileEntryIcon, FolderSvg, ParentFolderSvg } from './FileIcons.js';
 
 type SettingsTab = 'appearance' | 'general' | 'transfers' | 'editor' | 'network';
 
 const ICON_PACKS: Array<{ id: IconPackId; name: string; desc: string }> = [
-  { id: 'vivid', name: 'Fluent Vivid', desc: 'Rich golden folders & colorful file badges' },
+  { id: 'vivid', name: 'Fluent Vivid', desc: 'Rich golden folders & colorful document ribbons' },
   { id: 'material', name: 'Material Dev', desc: 'Bold flat VS Code style colored file tiles' },
+  { id: 'glass', name: 'Aqua Glass', desc: 'Glossy macOS-inspired blue folders & frosted file cards' },
+  { id: 'retro', name: 'Cyber Mono', desc: 'High-contrast dark terminal frames & neon accents' },
   { id: 'minimal', name: 'Minimal Duotone', desc: 'Clean subtle duotone line icons' },
 ];
 
@@ -35,8 +37,11 @@ export function SettingsModal() {
     editors,
     themeId,
     setThemeId,
+    lang,
+    setLang,
     iconPack,
     setIconPack,
+    setAboutModalOpen,
     updateSecurityMeta,
     toast,
   } = useAppStore();
@@ -48,6 +53,9 @@ export function SettingsModal() {
 
   const [defaultViewMode, setDefaultViewMode] = useState<ViewMode>(settings.defaultViewMode);
   const [showHiddenByDefault, setShowHiddenByDefault] = useState(settings.showHiddenByDefault);
+  const [showHiddenFoldersByDefault, setShowHiddenFoldersByDefault] = useState(
+    settings.showHiddenFoldersByDefault !== false
+  );
   const [confirmDelete, setConfirmDelete] = useState(settings.confirmDelete);
   const [doubleClickAction, setDoubleClickAction] = useState<'open' | 'transfer'>(
     settings.doubleClickAction
@@ -102,6 +110,7 @@ export function SettingsModal() {
     setDetectedEditors(editors);
     setDefaultViewMode(settings.defaultViewMode);
     setShowHiddenByDefault(settings.showHiddenByDefault);
+    setShowHiddenFoldersByDefault(settings.showHiddenFoldersByDefault !== false);
     setConfirmDelete(settings.confirmDelete);
     setDoubleClickAction(settings.doubleClickAction);
     setMaxConcurrentTransfers(settings.maxConcurrentTransfers);
@@ -162,12 +171,14 @@ export function SettingsModal() {
       const res = await api.updateSettings({
         defaultViewMode,
         showHiddenByDefault,
+        showHiddenFoldersByDefault,
         confirmDelete,
         doubleClickAction,
         defaultEditor,
         customEditorPath: customEditorPath.trim(),
         iconPack,
         themeId,
+        language: lang,
         maxConcurrentTransfers,
         globalSpeedLimitKbps,
         conflictPolicy,
@@ -263,9 +274,46 @@ export function SettingsModal() {
           <div className="flex-1 space-y-5 overflow-y-auto p-5 text-[13px]">
             {tab === 'appearance' && (
               <>
+                <div className="flex items-center justify-between rounded-xl border px-4 py-3" style={{ backgroundColor: 'var(--bg-chrome)', borderColor: 'var(--border-subtle)' }}>
+                  <div>
+                    <div className="font-semibold">Interface language / زبان برنامه</div>
+                    <div className="text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
+                      Switch between English (LTR) and Persian / فارسی (RTL)
+                    </div>
+                  </div>
+                  <div
+                    dir="ltr"
+                    className="flex rounded-lg border p-0.5 text-[12px]"
+                    style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-subtle)' }}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setLang('en')}
+                      className="rounded-md px-3 py-1 font-semibold cursor-pointer"
+                      style={{
+                        backgroundColor: lang === 'en' ? 'var(--accent)' : 'transparent',
+                        color: lang === 'en' ? 'var(--accent-fg)' : 'var(--text-secondary)',
+                      }}
+                    >
+                      English
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setLang('fa')}
+                      className="rounded-md px-3 py-1 font-semibold cursor-pointer"
+                      style={{
+                        backgroundColor: lang === 'fa' ? 'var(--accent)' : 'transparent',
+                        color: lang === 'fa' ? 'var(--accent-fg)' : 'var(--text-secondary)',
+                      }}
+                    >
+                      فارسی
+                    </button>
+                  </div>
+                </div>
+
                 <div>
-                  <div className="mb-2 font-semibold">Color theme</div>
-                  <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+                  <div className="mb-2 font-semibold">Color theme (10 themes)</div>
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
                     {THEMES.map((t) => {
                       const active = themeId === t.id;
                       return (
@@ -273,22 +321,22 @@ export function SettingsModal() {
                           key={t.id}
                           type="button"
                           onClick={() => setThemeId(t.id)}
-                          className="neo-transition flex flex-col gap-2 rounded-xl border p-3 text-left cursor-pointer"
+                          className="neo-transition flex flex-col gap-1.5 rounded-xl border p-2.5 text-left cursor-pointer"
                           style={{
                             backgroundColor: active ? 'var(--accent-soft)' : 'var(--bg-chrome)',
                             borderColor: active ? 'var(--accent)' : 'var(--border-subtle)',
                           }}
                         >
-                          <div className="flex items-center gap-1.5">
+                          <div className="flex items-center gap-1">
                             {t.swatch.map((hex) => (
                               <span
                                 key={hex}
-                                className="h-4 w-4 rounded-full border border-white/20"
+                                className="h-3.5 w-3.5 rounded-full border border-white/25"
                                 style={{ backgroundColor: hex }}
                               />
                             ))}
                           </div>
-                          <div className="text-[12.5px] font-semibold">{t.name}</div>
+                          <div className="truncate text-[12px] font-semibold">{t.name}</div>
                         </button>
                       );
                     })}
@@ -296,7 +344,7 @@ export function SettingsModal() {
                 </div>
 
                 <div>
-                  <div className="mb-2 font-semibold">File & folder icon pack</div>
+                  <div className="mb-2 font-semibold">File & folder icon pack (5 packs)</div>
                   <div className="space-y-2">
                     {ICON_PACKS.map((p) => {
                       const active = iconPack === p.id;
@@ -305,24 +353,24 @@ export function SettingsModal() {
                           key={p.id}
                           type="button"
                           onClick={() => setIconPack(p.id)}
-                          className="neo-transition flex w-full items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-left cursor-pointer"
+                          className="neo-transition flex w-full items-center justify-between gap-3 rounded-xl border px-3.5 py-2 text-left cursor-pointer"
                           style={{
                             backgroundColor: active ? 'var(--accent-soft)' : 'var(--bg-chrome)',
                             borderColor: active ? 'var(--accent)' : 'var(--border-subtle)',
                           }}
                         >
-                          <div>
+                          <div className="min-w-0">
                             <div className="font-semibold">{p.name}</div>
-                            <div className="text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
+                            <div className="truncate text-[11px]" style={{ color: 'var(--text-muted)' }}>
                               {p.desc}
                             </div>
                           </div>
                           <div className="flex shrink-0 items-center gap-1.5">
-                            <FolderSvg name="public_html" pack={p.id} size={24} />
-                            <FileEntryIcon entry={{ name: 'index.html', type: 'file' }} pack={p.id} size={24} />
-                            <FileEntryIcon entry={{ name: 'app.ts', type: 'file' }} pack={p.id} size={24} />
-                            <FileEntryIcon entry={{ name: 'doc.pdf', type: 'file' }} pack={p.id} size={24} />
-                            <FileEntryIcon entry={{ name: 'backup.zip', type: 'file' }} pack={p.id} size={24} />
+                            <ParentFolderSvg pack={p.id} size={22} />
+                            <FolderSvg name="public_html" pack={p.id} size={22} />
+                            <FileEntryIcon entry={{ name: 'index.html', type: 'file' }} pack={p.id} size={22} />
+                            <FileEntryIcon entry={{ name: 'app.ts', type: 'file' }} pack={p.id} size={22} />
+                            <FileEntryIcon entry={{ name: 'doc.pdf', type: 'file' }} pack={p.id} size={22} />
                           </div>
                         </button>
                       );
@@ -561,7 +609,7 @@ export function SettingsModal() {
                     <div>
                       <div className="font-medium">Show hidden files & dotfiles</div>
                       <div className="text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
-                        Display files starting with a dot (.env, .htaccess, .git) by default
+                        Display files starting with a dot (.env, .htaccess) by default
                       </div>
                     </div>
                     <input
@@ -571,6 +619,33 @@ export function SettingsModal() {
                       className="h-4 w-4 accent-blue-500"
                     />
                   </label>
+                  <label className="flex items-center justify-between cursor-pointer">
+                    <div>
+                      <div className="font-medium">Show hidden folders</div>
+                      <div className="text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
+                        Display dot-folders (.git, .ssh, .cache, .well-known) in file panes & tree
+                      </div>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={showHiddenFoldersByDefault}
+                      onChange={(e) => setShowHiddenFoldersByDefault(e.target.checked)}
+                      className="h-4 w-4 accent-blue-500"
+                    />
+                  </label>
+                  <div className="pt-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSettingsModalOpen(false);
+                        setAboutModalOpen(true);
+                      }}
+                      className="text-[12px] font-medium hover:underline cursor-pointer"
+                      style={{ color: 'var(--accent)' }}
+                    >
+                      About NeoFTP & Check for Updates →
+                    </button>
+                  </div>
                   <label className="flex items-center justify-between cursor-pointer">
                     <div>
                       <div className="font-medium">Confirm before deleting files</div>

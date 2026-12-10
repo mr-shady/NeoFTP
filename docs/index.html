@@ -3,41 +3,98 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>NeoFTP — Modern Cross-Platform SSH, SFTP, FTP, WebDAV &amp; S3 Desktop Client</title>
-<meta name="description" content="NeoFTP is a fast, modern, open-source SSH Terminal, SFTP, SCP, FTP/FTPS, WebDAV, and S3/R2/MinIO desktop client for Windows, macOS, and Linux with custom themed titlebar, drag-drop site management, VS Code live editing, per-site proxies, and native AI / MCP integration.">
-<meta property="og:title" content="NeoFTP — Modern SFTP, FTP &amp; FTPS Desktop Client">
-<meta property="og:description" content="Fast cross-platform file transfers with Explorer navigation, 6 themes, 3 icon packs, VS Code auto-upload editing, per-site SOCKS5/HTTP proxies, and native MCP for AI agents.">
-<meta property="og:image" content="assets/shots/dark.png">
+<title>NeoFTP — Best Free Modern FTP, SFTP, SSH &amp; S3 Client (WinSCP &amp; FileZilla Alternative)</title>
+<meta name="description" content="NeoFTP is a fast, modern, open-source FTP, SFTP, SSH Terminal, SCP, WebDAV &amp; S3 desktop client for Windows, macOS &amp; Linux. The clean WinSCP, FileZilla, Cyberduck &amp; Commander One alternative with VS Code live editing, 10 themes, per-site proxies, and native AI / MCP Bridge. بهترین برنامه مدیریت FTP و اتصال به سرور برای ویندوز، مک و لینوکس.">
+<meta name="keywords" content="NeoFTP, FTP client, SFTP client, SSH client, WinSCP alternative, FileZilla alternative, Cyberduck alternative, Commander One alternative, free FTP client Windows macOS Linux, S3 R2 MinIO client, WebDAV client, MCP FTP server, برنامه مدیریت FTP, نرم افزار FTP, اتصال به FTP, جایگزین WinSCP, جایگزین FileZilla, دانلود برنامه FTP رایگان">
+<meta name="author" content="Reza Nemati">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<link rel="canonical" href="https://mr-shady.github.io/NeoFTP/">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://mr-shady.github.io/NeoFTP/">
+<meta property="og:title" content="NeoFTP — Modern Cross-Platform FTP, SFTP, SSH &amp; Cloud Client">
+<meta property="og:description" content="Free &amp; open-source WinSCP, FileZilla, Cyberduck &amp; Commander One alternative with built-in SSH terminal, VS Code auto-upload editing, 10 themes, 5 icon packs, and native MCP for AI agents.">
+<meta property="og:image" content="https://mr-shady.github.io/NeoFTP/assets/shots/dark.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="NeoFTP — Modern FTP, SFTP, SSH &amp; S3 Desktop Client">
+<meta name="twitter:description" content="Fast, modern, zero-adware alternative to WinSCP, FileZilla, Cyberduck &amp; Commander One for Windows, macOS &amp; Linux.">
+<meta name="twitter:image" content="https://mr-shady.github.io/NeoFTP/assets/shots/dark.png">
 <link rel="icon" href="assets/favicon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&family=Vazirmatn:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "NeoFTP",
+  "alternateName": ["NeoFTP Client", "برنامه مدیریت FTP NeoFTP"],
+  "applicationCategory": "DeveloperApplication",
+  "operatingSystem": "Windows, macOS, Linux",
+  "softwareVersion": "0.5.0",
+  "url": "https://mr-shady.github.io/NeoFTP/",
+  "downloadUrl": "https://github.com/mr-shady/NeoFTP/releases/latest",
+  "screenshot": "https://mr-shady.github.io/NeoFTP/assets/shots/dark.png",
+  "license": "https://opensource.org/licenses/MIT",
+  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+  "author": { "@type": "Person", "name": "Reza Nemati", "url": "https://reza-nemati.ir" },
+  "description": "Free, open-source cross-platform FTP, FTPS, SFTP, SSH Terminal, SCP, WebDAV, and S3 desktop client with VS Code live editing, encrypted DPAPI vault, per-site SOCKS5/HTTP proxies, and native MCP server for AI agents."
+}
+</script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  "mainEntity": [
+    {
+      "@type": "Question",
+      "name": "How does NeoFTP compare to WinSCP, FileZilla, Cyberduck, and Commander One?",
+      "acceptedAnswer": { "@type": "Answer", "text": "NeoFTP runs natively on Windows, macOS, and Linux completely free and open-source with zero bundled adware. Unlike WinSCP (Windows-only), FileZilla (dated UI, no built-in SSH terminal or S3 in free edition), Cyberduck (no dual-pane commander or terminal), and Commander One (macOS-only paid Pro), NeoFTP combines dual-pane Explorer navigation, a full interactive SSH PTY terminal, 10 themes, 5 icon packs, VS Code live auto-upload editing, S3/R2/WebDAV support, and a native AI/MCP Bridge." }
+    },
+    {
+      "@type": "Question",
+      "name": "Can I import sites and passwords from WinSCP, FileZilla, Cyberduck, and MobaXterm?",
+      "acceptedAnswer": { "@type": "Answer", "text": "Yes. NeoFTP imports WinSCP.ini (automatically recovering standard obfuscated passwords when no Master Password is set), FileZilla sitemanager.xml (including Base64 passwords and folders), Cyberduck .duck bookmarks, MobaXterm .mxtsessions, and ~/.ssh/config, then immediately re-encrypts every credential with AES-256-GCM." }
+    },
+    {
+      "@type": "Question",
+      "name": "Does NeoFTP support Persian (Farsi) and RTL interface?",
+      "acceptedAnswer": { "@type": "Answer", "text": "Yes. Both NeoFTP and its website support instant switching between English (LTR) and Persian / فارسی (RTL) with bundled Vazirmatn typography." }
+    }
+  ]
+}
+</script>
 <style>
 :root {
-  --bg: #F2F4F7;
+  --bg: #F2F4F8;
   --surface: #FFFFFF;
   --ink: #0F172A;
   --muted: #526075;
-  --line: #DDE2EA;
+  --line: #DDE3EC;
   --accent: #2563EB;
+  --accent-soft: rgba(37, 99, 235, 0.1);
   --accent-ink: #FFFFFF;
   --good: #059669;
-  --screen: #0A0E16;
+  --good-soft: rgba(5, 150, 105, 0.12);
+  --warn: #D97706;
+  --screen: #090C12;
   --screen-2: #162238;
   --radius: 18px;
   --font: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-fa: "Vazirmatn", "Inter", Tahoma, sans-serif;
   --mono: "JetBrains Mono", Consolas, monospace;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #090C12; --surface: #111622; --ink: #F1F5F9; --muted: #8E9BB0;
-    --line: #212B3B; --accent: #3B82F6; --good: #10B981;
+    --bg: #080B10; --surface: #111622; --ink: #F1F5F9; --muted: #8E9BB0;
+    --line: #212B3B; --accent: #3B82F6; --accent-soft: rgba(59, 130, 246, 0.14);
+    --good: #10B981; --good-soft: rgba(16, 185, 129, 0.14);
     --screen: #05080E; --screen-2: #111B2D;
   }
 }
 :root[data-theme="dark"] {
-  --bg: #090C12; --surface: #111622; --ink: #F1F5F9; --muted: #8E9BB0;
-  --line: #212B3B; --accent: #3B82F6; --good: #10B981;
+  --bg: #080B10; --surface: #111622; --ink: #F1F5F9; --muted: #8E9BB0;
+  --line: #212B3B; --accent: #3B82F6; --accent-soft: rgba(59, 130, 246, 0.14);
+  --good: #10B981; --good-soft: rgba(16, 185, 129, 0.14);
   --screen: #05080E; --screen-2: #111B2D;
 }
 
@@ -45,43 +102,45 @@
 html { scroll-behavior: smooth; }
 body {
   margin: 0; background: var(--bg); color: var(--ink);
-  font-family: var(--font); font-size: 16.5px; line-height: 1.7;
+  font-family: var(--font); font-size: 16px; line-height: 1.72;
   -webkit-font-smoothing: antialiased;
 }
+html[lang="fa"] body { font-family: var(--font-fa); }
 img { max-width: 100%; display: block; }
 a { color: inherit; }
 :focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; border-radius: 8px; }
 .wrap { max-width: 1180px; margin: 0 auto; padding: 0 24px; }
 .mono { font-family: var(--mono); }
 
-/* top bar */
-.top { display: flex; align-items: center; justify-content: space-between; padding: 22px 0; gap: 16px; }
-.brand { display: flex; align-items: center; gap: 12px; text-decoration: none; font-weight: 800; font-size: 18px; letter-spacing: -0.02em; }
+.top { display: flex; align-items: center; justify-content: space-between; padding: 20px 0; gap: 16px; }
+.brand { display: flex; align-items: center; gap: 11px; text-decoration: none; font-weight: 800; font-size: 18px; letter-spacing: -0.02em; }
 .brand img { width: 38px; height: 38px; border-radius: 10px; }
-.brand small { font-family: var(--mono); font-weight: 500; font-size: 12px; color: var(--muted); margin-left: 4px; }
-.top nav { display: flex; gap: 24px; font-size: 14.5px; font-weight: 500; align-items: center; }
+.brand small { font-family: var(--mono); font-weight: 600; font-size: 11.5px; color: var(--accent); background: var(--accent-soft); padding: 2px 7px; border-radius: 999px; margin-inline-start: 4px; }
+.top nav { display: flex; gap: 22px; font-size: 14px; font-weight: 500; align-items: center; }
 .top nav a { text-decoration: none; color: var(--muted); }
 .top nav a:hover { color: var(--ink); }
+.top-actions { display: flex; gap: 8px; align-items: center; }
+.pill-btn { background: var(--surface); border: 1px solid var(--line); color: var(--ink); border-radius: 10px; padding: 7px 12px; font: 600 13px inherit; cursor: pointer; }
+.pill-btn:hover { border-color: var(--accent); }
 
-/* hero */
-.hero { display: grid; grid-template-columns: 0.92fr 1.28fr; gap: 48px; align-items: center; padding: 40px 0 80px; }
-.hero h1 { font-size: clamp(36px, 4.6vw, 56px); line-height: 1.1; font-weight: 800; margin: 0 0 18px; letter-spacing: -0.03em; }
+.hero { display: grid; grid-template-columns: 0.92fr 1.28fr; gap: 46px; align-items: center; padding: 34px 0 76px; }
+.hero-kicker { display: inline-flex; align-items: center; gap: 8px; padding: 5px 12px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 12.5px; font-weight: 700; margin-bottom: 14px; }
+.hero h1 { font-size: clamp(32px, 4.3vw, 52px); line-height: 1.14; font-weight: 800; margin: 0 0 18px; letter-spacing: -0.025em; }
 .hero h1 em { font-style: normal; color: var(--accent); }
-.hero p.lead { font-size: 17.5px; color: var(--muted); margin: 0 0 28px; max-width: 44ch; }
+.hero p.lead { font-size: 16.5px; color: var(--muted); margin: 0 0 26px; max-width: 46ch; }
 .cta { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
 .btn {
-  display: inline-flex; align-items: center; gap: 10px; padding: 13px 22px; border-radius: 13px;
-  font: 700 15px var(--font); text-decoration: none; border: 1px solid var(--line); cursor: pointer;
+  display: inline-flex; align-items: center; gap: 10px; padding: 12px 22px; border-radius: 13px;
+  font: 700 14.5px inherit; text-decoration: none; border: 1px solid var(--line); cursor: pointer;
   background: var(--surface); color: var(--ink); transition: transform .15s ease, box-shadow .15s ease;
 }
 .btn:hover { transform: translateY(-2px); box-shadow: 0 12px 28px -12px rgba(15,23,42,.35); }
 .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
-.btn.small { padding: 9px 16px; font-size: 14px; border-radius: 10px; }
-.meta { margin-top: 16px; font-size: 13.5px; color: var(--muted); }
+.btn.small { padding: 9px 16px; font-size: 13.5px; border-radius: 10px; }
+.meta { margin-top: 16px; font-size: 13px; color: var(--muted); }
 
-/* hero stage */
 .stage {
-  position: relative; border-radius: 22px; padding: 5% 4.5% 0; overflow: hidden;
+  position: relative; border-radius: 22px; padding: 4.5% 4% 0; overflow: hidden;
   background:
     radial-gradient(120% 90% at 85% 0%, var(--screen-2), transparent 60%),
     radial-gradient(80% 80% at 0% 100%, #162645, transparent 60%),
@@ -91,34 +150,42 @@ a { color: inherit; }
 .stage img { border-radius: 10px 10px 0 0; box-shadow: 0 20px 50px -18px rgba(0,0,0,.75); width: 100%; height: auto; }
 .view-switch { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
 .chip {
-  font: 600 13px var(--font); padding: 6px 13px; border-radius: 999px; cursor: pointer;
+  font: 600 12.5px inherit; padding: 6px 13px; border-radius: 999px; cursor: pointer;
   background: transparent; color: var(--muted); border: 1px solid var(--line);
 }
 .chip:hover { color: var(--ink); }
 .chip[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
 
-/* sections */
-section { padding: 78px 0; border-top: 1px solid var(--line); }
-h2 { font-size: clamp(26px, 3.2vw, 38px); font-weight: 800; line-height: 1.2; letter-spacing: -0.025em; margin: 0 0 12px; }
-.sub { color: var(--muted); max-width: 56ch; margin: 0 0 36px; }
+section { padding: 72px 0; border-top: 1px solid var(--line); }
+h2 { font-size: clamp(24px, 3vw, 36px); font-weight: 800; line-height: 1.24; letter-spacing: -0.02em; margin: 0 0 12px; }
+.sub { color: var(--muted); max-width: 64ch; margin: 0 0 34px; }
 
-/* features */
 .features { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
-.feature { background: var(--surface); padding: 26px; }
-.feature h3 { margin: 0 0 6px; font-size: 17px; font-weight: 700; letter-spacing: -0.01em; }
-.feature p { margin: 0; color: var(--muted); font-size: 14.5px; line-height: 1.7; }
+.feature { background: var(--surface); padding: 24px; }
+.feature h3 { margin: 0 0 6px; font-size: 16.5px; font-weight: 700; }
+.feature p { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.72; }
 
-/* platforms */
+/* Comparison Table */
+.compare-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+table.compare { width: 100%; border-collapse: collapse; font-size: 13.5px; min-width: 720px; }
+table.compare th, table.compare td { padding: 13px 14px; border-bottom: 1px solid var(--line); text-align: center; }
+table.compare th:first-child, table.compare td:first-child { text-align: start; font-weight: 600; }
+table.compare thead th { background: var(--bg); font-weight: 700; font-size: 13px; color: var(--muted); }
+table.compare th.neo-col, table.compare td.neo-col { background: var(--accent-soft); color: var(--ink); font-weight: 700; }
+table.compare tr:last-child td { border-bottom: 0; }
+.yes { color: var(--good); font-weight: 700; }
+.no { color: var(--muted); opacity: 0.65; }
+.part { color: var(--warn); font-weight: 600; }
+
 .platforms { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
 .plat { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 24px; display: flex; flex-direction: column; justify-content: space-between; gap: 16px; }
-.plat h3 { margin: 0 0 6px; font-size: 18px; font-weight: 700; }
-.plat p { margin: 0; color: var(--muted); font-size: 14.5px; }
-.plat .files { font: 500 12.5px var(--mono); color: var(--muted); margin-top: 10px; line-height: 1.7; }
+.plat h3 { margin: 0 0 6px; font-size: 17.5px; font-weight: 700; }
+.plat p { margin: 0; color: var(--muted); font-size: 14px; }
+.plat .files { font: 500 12px var(--mono); color: var(--muted); margin-top: 10px; line-height: 1.75; direction: ltr; text-align: start; }
 
-/* gallery */
 .tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
 .tab {
-  font: 600 14px var(--font); padding: 8px 16px; border-radius: 10px; cursor: pointer;
+  font: 600 13.5px inherit; padding: 8px 15px; border-radius: 10px; cursor: pointer;
   background: transparent; border: 1px solid var(--line); color: var(--muted);
 }
 .tab[aria-selected="true"] { background: var(--surface); color: var(--ink); border-color: var(--accent); }
@@ -127,44 +194,39 @@ h2 { font-size: clamp(26px, 3.2vw, 38px); font-weight: 800; line-height: 1.2; le
   padding: 14px; box-shadow: 0 30px 60px -40px rgba(16,20,28,.45);
 }
 .shot img { border-radius: 10px; width: 100%; height: auto; }
-.caption { color: var(--muted); font-size: 14.5px; margin: 14px 4px 0; }
+.caption { color: var(--muted); font-size: 14px; margin: 14px 4px 0; }
 
-/* mcp */
 .mcp-grid { display: grid; grid-template-columns: 1fr 1.15fr; gap: 32px; align-items: start; }
-.code-wrap { position: relative; }
+.code-wrap { position: relative; direction: ltr; text-align: left; }
 pre {
   margin: 0; background: var(--screen); color: #D7E1F0; border-radius: var(--radius);
-  padding: 22px 24px; overflow-x: auto; font: 500 13.5px/1.75 var(--mono);
+  padding: 22px 24px; overflow-x: auto; font: 500 13px/1.75 var(--mono);
 }
 .copy-btn {
   position: absolute; top: 14px; right: 14px; background: rgba(255,255,255,.1); color: #EEF2F8;
-  border: 1px solid rgba(255,255,255,.16); border-radius: 8px; padding: 5px 12px;
+  border: 1px solid rgba(255,255,255,.15); border-radius: 8px; padding: 5px 11px;
   font: 600 12px var(--font); cursor: pointer;
 }
-.copy-btn:hover { background: rgba(255,255,255,.18); }
+.copy-btn:hover { background: rgba(255,255,255,.2); }
 
-/* faq */
-.faq { display: grid; gap: 10px; }
-.faq details { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 4px 22px; }
-.faq summary { cursor: pointer; font-weight: 700; padding: 14px 0; list-style: none; display: flex; align-items: center; gap: 12px; }
-.faq summary::-webkit-details-marker { display: none; }
-.faq summary::before { content: "+"; font: 700 18px var(--mono); color: var(--accent); }
-.faq details[open] summary::before { content: "−"; }
-.faq details p { margin: 0 0 16px; color: var(--muted); font-size: 15px; }
+.faq { display: grid; gap: 12px; max-width: 820px; }
+details { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 18px 22px; }
+summary { cursor: pointer; font-weight: 700; font-size: 15.5px; list-style: none; display: flex; justify-content: space-between; gap: 16px; }
+summary::after { content: "+"; font-family: var(--mono); color: var(--accent); font-size: 19px; line-height: 1; }
+details[open] summary::after { content: "−"; }
+details p { margin: 12px 0 0; color: var(--muted); font-size: 14.5px; }
 
-/* footer */
-footer { border-top: 1px solid var(--line); padding: 42px 0 54px; }
-.foot { display: flex; flex-wrap: wrap; gap: 18px; justify-content: space-between; align-items: center; }
-.credit { font-size: 15px; color: var(--muted); }
-.credit a { color: var(--accent); font-weight: 700; text-decoration: none; }
-.credit a:hover { text-decoration: underline; }
-.foot nav { display: flex; flex-wrap: wrap; gap: 20px; color: var(--muted); font-size: 14.5px; align-items: center; }
+footer { border-top: 1px solid var(--line); padding: 34px 0 48px; margin-top: 32px; }
+.foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px; }
+.credit { color: var(--muted); font-size: 14px; }
+.credit a { color: var(--ink); font-weight: 700; text-decoration: none; }
+.credit a:hover { color: var(--accent); text-decoration: underline; }
+.foot nav { display: flex; flex-wrap: wrap; gap: 18px; color: var(--muted); font-size: 14px; align-items: center; }
 .foot nav a { text-decoration: none; }
 .foot nav a:hover { color: var(--ink); }
-.theme-btn { background: var(--surface); border: 1px solid var(--line); color: var(--ink); border-radius: 10px; padding: 7px 13px; font: 600 13.5px var(--font); cursor: pointer; }
 
 @media (max-width: 920px) {
-  .hero, .mcp-grid { grid-template-columns: 1fr; gap: 36px; }
+  .hero, .mcp-grid { grid-template-columns: 1fr; gap: 32px; }
   .features, .platforms { grid-template-columns: 1fr; }
   .top nav { display: none; }
 }
@@ -174,103 +236,208 @@ footer { border-top: 1px solid var(--line); padding: 42px 0 54px; }
 <div class="wrap">
   <header class="top">
     <a class="brand" href="#">
-      <img src="assets/app_icon.png" alt="NeoFTP" width="38" height="38">
-      <span>NeoFTP <small>v0.4</small></span>
+      <img src="assets/app_icon.png" alt="NeoFTP Logo" width="38" height="38">
+      <span>NeoFTP <small>v0.5</small></span>
     </a>
     <nav aria-label="Primary navigation">
-      <a href="#features">Features</a>
-      <a href="#screens">Screenshots</a>
-      <a href="#mcp">AI &amp; MCP</a>
-      <a href="#download">Download</a>
-      <a href="#faq">FAQ</a>
+      <a href="#features" data-i18n="navFeatures">Features</a>
+      <a href="#compare" data-i18n="navCompare">Compare</a>
+      <a href="#screens" data-i18n="navScreens">Screenshots</a>
+      <a href="#mcp" data-i18n="navMcp">AI &amp; MCP</a>
+      <a href="#download" data-i18n="navDownload">Download</a>
       <a href="https://github.com/mr-shady/NeoFTP">GitHub</a>
     </nav>
-    <button class="theme-btn" id="themeBtn" type="button">Toggle theme</button>
+    <div class="top-actions">
+      <button class="pill-btn" id="langBtn" type="button">فارسی</button>
+      <button class="pill-btn" id="themeBtn" type="button" data-i18n="themeBtn">Theme</button>
+    </div>
   </header>
 
   <main>
     <div class="hero">
       <div>
-        <h1>Fast, modern <em>SSH, SFTP &amp; Cloud</em> client for developers and AI agents</h1>
-        <p class="lead">
-          Cross-platform desktop client for Windows, macOS, and Linux with interactive SSH terminal, SFTP/SCP/FTP/FTPS/WebDAV/S3, custom themed titlebar, drag-drop site folders, VS Code live editing, 6 themes, and a built-in MCP server.
+        <div class="hero-kicker" data-i18n="kicker">Open-Source WinSCP, FileZilla &amp; Cyberduck Alternative</div>
+        <h1 data-i18n-html="heroTitle">The modern <em>FTP, SFTP, SSH &amp; S3</em> client built for speed and AI</h1>
+        <p class="lead" data-i18n="heroLead">
+          A native Windows, macOS &amp; Linux desktop client combining File Explorer ergonomics, an interactive SSH terminal, VS Code live auto-upload editing, 10 themes, 5 icon packs, per-site proxies, and a built-in MCP server — 100% free with zero adware.
         </p>
         <div class="cta">
-          <a class="btn primary" href="https://github.com/mr-shady/NeoFTP/releases/latest">Download NeoFTP</a>
-          <a class="btn" href="https://github.com/mr-shady/NeoFTP">View on GitHub</a>
+          <a class="btn primary" href="https://github.com/mr-shady/NeoFTP/releases/latest" data-i18n="downloadCta">Download NeoFTP v0.5.0</a>
+          <a class="btn" href="https://github.com/mr-shady/NeoFTP" data-i18n="githubCta">View on GitHub</a>
         </div>
-        <div class="meta">Version <span class="mono">0.4.0</span> · Free &amp; Open Source (MIT) · Windows, macOS &amp; Linux</div>
+        <div class="meta" data-i18n-html="heroMeta">Version <span class="mono">0.5.0</span> · Free &amp; Open Source (MIT) · Windows, macOS &amp; Linux · EN / فارسی</div>
       </div>
 
       <div>
         <div class="stage">
-          <img id="heroShot" src="assets/shots/dark.png" alt="NeoFTP desktop dual-pane workspace in dark mode">
+          <img id="heroShot" src="assets/shots/dark.png" alt="NeoFTP modern dark FTP SFTP SSH client interface">
         </div>
         <div class="view-switch" role="group" aria-label="Switch preview screenshot">
-          <button class="chip" type="button" data-shot="assets/shots/dark.png" aria-pressed="true">Obsidian Dark</button>
-          <button class="chip" type="button" data-shot="assets/shots/light.png" aria-pressed="false">Studio Light</button>
-          <button class="chip" type="button" data-shot="assets/shots/preview.png" aria-pressed="false">Thumbnails &amp; Preview</button>
-          <button class="chip" type="button" data-shot="assets/shots/settings.png" aria-pressed="false">Themes, Icons &amp; Proxy</button>
+          <button class="chip" type="button" data-shot="assets/shots/dark.png" aria-pressed="true" data-i18n="shotDark">Dark + SSH Terminal</button>
+          <button class="chip" type="button" data-shot="assets/shots/light.png" aria-pressed="false" data-i18n="shotLight">Studio Light</button>
+          <button class="chip" type="button" data-shot="assets/shots/preview.png" aria-pressed="false" data-i18n="shotPreview">Thumbnails &amp; Preview</button>
+          <button class="chip" type="button" data-shot="assets/shots/settings.png" aria-pressed="false" data-i18n="shotSettings">10 Themes &amp; 5 Icon Packs</button>
         </div>
       </div>
     </div>
 
     <section id="features">
-      <h2>Power-user transfers without dated clutter</h2>
-      <p class="sub">Everything you rely on in WinSCP, Transmit, and ForkLift — re-engineered with instant pane toggles, vibrant icons, and zero layout shift.</p>
+      <h2 data-i18n="featHeading">Everything pro server managers need — zero legacy clutter</h2>
+      <p class="sub" data-i18n="featSub">Engineered for developers, DevOps engineers, and webmasters moving beyond dated FTP managers.</p>
       <div class="features">
         <div class="feature">
-          <h3>SSH Terminal, SFTP, SCP, FTP, WebDAV &amp; S3</h3>
-          <p>Live interactive ANSI-color SSH PTY terminal side-by-side with files, pipelined SFTP, SCP shell fallback, FTP/FTPS, WebDAV, and S3 / R2 / MinIO (SigV4), plus SSH Jump Host &amp; Agent auth.</p>
+          <h3 data-i18n="f1t">9 Protocols + Live SSH PTY Terminal</h3>
+          <p data-i18n="f1d">Connect over SSH (full ANSI xterm.js terminal + files side-by-side), SFTP, SCP, FTPS Explicit/Implicit, FTP, WebDAV/WebDAVS, and Amazon S3 / Cloudflare R2 / MinIO / ArvanCloud (SigV4), with SSH Jump Host &amp; Agent auth.</p>
         </div>
         <div class="feature">
-          <h3>Frameless titlebar, Drag-drop &amp; Resizable Tree</h3>
-          <p>Custom theme-matched titlebar with a spacious multi-tab strip, drag-and-drop site &amp; folder reordering, resizable remote directory tree, multi-mode sorting, and empty-space context menus.</p>
+          <h3 data-i18n="f2t">Custom Frameless Titlebar &amp; Multi-Tabs</h3>
+          <p data-i18n="f2d">Theme-matched frameless window titlebar gives maximum space to parallel server tabs, with Session Restore on startup, drag-and-drop site &amp; folder reordering, colored initial avatars, and draggable bookmarks.</p>
         </div>
         <div class="feature">
-          <h3>VS Code live edit &amp; Media preview</h3>
-          <p>Auto-detects VS Code, Cursor, Sublime, and Notepad++. Save remote files in VS Code and NeoFTP uploads them automatically. Preview PNG, JPG, WebP, ICO, SVG, PDF, audio &amp; video inline.</p>
+          <h3 data-i18n="f3t">VS Code Live Edit &amp; Full Queue Tracking</h3>
+          <p data-i18n="f3d">Auto-detects VS Code, Cursor, Sublime, and Notepad++. Every edit download, Ctrl+S auto-upload, and drag-and-drop transfer is tracked in a crisp concurrent queue (up to 12 workers) with instant Copy/Cut/Paste.</p>
         </div>
         <div class="feature">
-          <h3>6 themes &amp; 3 colorful icon packs</h3>
-          <p>Switch cleanly between Obsidian, Studio Light, Nord Frost, Tokyo Night, Emerald Carbon, and Sandstone Warm, plus Fluent Vivid, Material Dev, and Minimal Duotone icon packs across 5 view modes.</p>
+          <h3 data-i18n="f4t">10 Themes, 5 Icon Packs &amp; EN / فارسی</h3>
+          <p data-i18n="f4d">Switch cleanly between Obsidian, OLED Black, Dracula, Catppuccin, Tokyo Night, Nord, Emerald, Rosé Pine, Studio Light, and Sandstone Warm, plus 5 colorful icon packs and full English / Persian RTL support.</p>
         </div>
         <div class="feature">
-          <h3>Per-site proxies &amp; Connect popup</h3>
-          <p>Configure global or per-site <span class="mono">SOCKS5</span>, <span class="mono">SOCKS4</span>, and <span class="mono">HTTP CONNECT</span> proxies. Open Sites as a sidebar or popup (<span class="mono">Ctrl+O</span>), import <span class="mono">WinSCP.ini</span>, and connect in one click.</p>
+          <h3 data-i18n="f5t">1-Click Import from WinSCP, FileZilla &amp; More</h3>
+          <p data-i18n="f5d">Migrate in seconds from WinSCP.ini (with automatic standard password recovery), FileZilla XML (with Base64 passwords), Cyberduck .duck, MobaXterm .mxtsessions, and ~/.ssh/config.</p>
         </div>
         <div class="feature">
-          <h3>Encrypted vault &amp; SFTP host keys</h3>
-          <p>Passwords, SSH private keys, and proxy credentials are encrypted at rest with <span class="mono">AES-256-GCM</span> (sealed via Windows DPAPI), with SHA-256 host key verification and mismatch alerts.</p>
+          <h3 data-i18n="f6t">AES-256-GCM DPAPI Vault &amp; Auto-Updates</h3>
+          <p data-i18n="f6d">All passwords, SSH keys, and per-site SOCKS5/SOCKS4/HTTP proxy credentials are encrypted at rest with AES-256-GCM (Windows DPAPI sealed), SFTP SHA-256 host key checks, and built-in GitHub update alerts.</p>
         </div>
+      </div>
+    </section>
+
+    <section id="compare">
+      <h2 data-i18n="cmpHeading">NeoFTP vs WinSCP, FileZilla, Cyberduck &amp; Commander One</h2>
+      <p class="sub" data-i18n="cmpSub">See why developers and teams switch to NeoFTP for daily FTP, SFTP, SSH, and cloud object storage management.</p>
+      <div class="compare-wrap">
+        <table class="compare">
+          <thead>
+            <tr>
+              <th data-i18n="cmpFeature">Feature</th>
+              <th class="neo-col">NeoFTP</th>
+              <th>WinSCP</th>
+              <th>FileZilla</th>
+              <th>Cyberduck</th>
+              <th>Commander One</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td data-i18n="c1">Windows, macOS &amp; Linux native</td>
+              <td class="neo-col"><span class="yes">✓ All 3 OS</span></td>
+              <td><span class="no">Windows only</span></td>
+              <td><span class="yes">✓ All 3 OS</span></td>
+              <td><span class="part">Win / macOS</span></td>
+              <td><span class="no">macOS only</span></td>
+            </tr>
+            <tr>
+              <td data-i18n="c2">100% Free, Open Source &amp; Zero Adware</td>
+              <td class="neo-col"><span class="yes">✓ MIT · Clean</span></td>
+              <td><span class="yes">✓ GPL</span></td>
+              <td><span class="part">Bundled ads / Pro</span></td>
+              <td><span class="part">Donation nag</span></td>
+              <td><span class="no">Paid Pro (\$30+)</span></td>
+            </tr>
+            <tr>
+              <td data-i18n="c3">Built-in Interactive SSH PTY Terminal</td>
+              <td class="neo-col"><span class="yes">✓ Side-by-side</span></td>
+              <td><span class="part">External PuTTY</span></td>
+              <td><span class="no">✗ None</span></td>
+              <td><span class="no">✗ None</span></td>
+              <td><span class="part">Pro only</span></td>
+            </tr>
+            <tr>
+              <td data-i18n="c4">Native AI Agent / MCP Server Bridge</td>
+              <td class="neo-col"><span class="yes">✓ Built-in MCP</span></td>
+              <td><span class="no">✗ None</span></td>
+              <td><span class="no">✗ None</span></td>
+              <td><span class="no">✗ None</span></td>
+              <td><span class="no">✗ None</span></td>
+            </tr>
+            <tr>
+              <td data-i18n="c5">S3 / R2 / MinIO / WebDAV Included Free</td>
+              <td class="neo-col"><span class="yes">✓ Free built-in</span></td>
+              <td><span class="yes">✓ Included</span></td>
+              <td><span class="no">Paid Pro only</span></td>
+              <td><span class="yes">✓ Included</span></td>
+              <td><span class="no">Paid Pro only</span></td>
+            </tr>
+            <tr>
+              <td data-i18n="c6">Modern UI, 10 Themes (OLED/Dracula) &amp; 5 Icon Packs</td>
+              <td class="neo-col"><span class="yes">✓ Frameless UI</span></td>
+              <td><span class="no">Legacy Win32</span></td>
+              <td><span class="no">Legacy wxWidgets</span></td>
+              <td><span class="part">Basic native</span></td>
+              <td><span class="part">Basic themes</span></td>
+            </tr>
+            <tr>
+              <td data-i18n="c7">VS Code Auto-Detect &amp; Live Auto-Upload on Save</td>
+              <td class="neo-col"><span class="yes">✓ Automatic</span></td>
+              <td><span class="part">Manual setup</span></td>
+              <td><span class="part">Prompt each save</span></td>
+              <td><span class="yes">✓ External edit</span></td>
+              <td><span class="part">Basic</span></td>
+            </tr>
+            <tr>
+              <td data-i18n="c8">Dual-Pane + Resizable Tree + Thumbnail Gallery</td>
+              <td class="neo-col"><span class="yes">✓ All 5 views</span></td>
+              <td><span class="part">No thumbnails</span></td>
+              <td><span class="part">No thumbnails</span></td>
+              <td><span class="no">Single pane</span></td>
+              <td><span class="part">No thumbs grid</span></td>
+            </tr>
+            <tr>
+              <td data-i18n="c9">Per-Site SOCKS5/HTTP Proxy + SSH Jump Host</td>
+              <td class="neo-col"><span class="yes">✓ Both built-in</span></td>
+              <td><span class="yes">✓ Included</span></td>
+              <td><span class="part">Global proxy only</span></td>
+              <td><span class="part">System proxy</span></td>
+              <td><span class="part">Pro only</span></td>
+            </tr>
+            <tr>
+              <td data-i18n="c10">Session Restore + English &amp; Persian (RTL) UI</td>
+              <td class="neo-col"><span class="yes">✓ EN + فارسی</span></td>
+              <td><span class="part">EN + community</span></td>
+              <td><span class="part">No restore UI</span></td>
+              <td><span class="no">No RTL UI</span></td>
+              <td><span class="no">No Persian</span></td>
+            </tr>
+          </tbody>
+        </table>
       </div>
     </section>
 
     <section id="screens">
-      <h2>Inside the workspace</h2>
-      <p class="sub">Real screenshots captured directly from the NeoFTP desktop application.</p>
+      <h2 data-i18n="scrHeading">Inside NeoFTP v0.5</h2>
+      <p class="sub" data-i18n="scrSub">Real screenshots captured directly from the NeoFTP desktop app with zero hidden-file clutter.</p>
       <div class="tabs" role="tablist">
-        <button class="tab" type="button" role="tab" aria-selected="true" data-gallery="0">Dark Workspace &amp; Tree</button>
-        <button class="tab" type="button" role="tab" aria-selected="false" data-gallery="1">Thumbnails &amp; Image Preview</button>
-        <button class="tab" type="button" role="tab" aria-selected="false" data-gallery="2">Studio Light Mode</button>
-        <button class="tab" type="button" role="tab" aria-selected="false" data-gallery="3">Themes, Icons &amp; Settings</button>
+        <button class="tab" type="button" role="tab" aria-selected="true" data-gallery="0" data-i18n="g0">Dark Workspace &amp; SSH Terminal</button>
+        <button class="tab" type="button" role="tab" aria-selected="false" data-gallery="1" data-i18n="g1">Thumbnails &amp; Image Preview</button>
+        <button class="tab" type="button" role="tab" aria-selected="false" data-gallery="2" data-i18n="g2">Studio Light Mode</button>
+        <button class="tab" type="button" role="tab" aria-selected="false" data-gallery="3" data-i18n="g3">10 Themes, 5 Icon Packs &amp; Language</button>
       </div>
       <div class="shot">
-        <img id="galleryImg" src="assets/shots/dark.png" alt="NeoFTP Dark Workspace">
-        <p class="caption" id="galleryCaption">Dual-pane Commander workspace with high-contrast Sites folders, green connected indicator, collapsible host directory tree, colorful icons, and transfer queue.</p>
+        <img id="galleryImg" src="assets/shots/dark.png" alt="NeoFTP Dark Workspace with SSH terminal">
+        <p class="caption" id="galleryCaption">Frameless dark workspace with colored site avatars, resizable remote directory tree, live interactive SSH terminal, and zero clutter.</p>
       </div>
     </section>
 
     <section id="mcp">
-      <h2>Native AI &amp; MCP Bridge</h2>
-      <p class="sub">Let Claude Desktop, Antigravity, Cursor, or any MCP-compatible AI agent browse remote directories, inspect logs, compare folders, or deploy files under strict permission controls.</p>
+      <h2 data-i18n="mcpHeading">Native AI &amp; MCP Bridge</h2>
+      <p class="sub" data-i18n="mcpSub">Let Claude Desktop, Antigravity, Cursor, or any MCP-compatible AI agent inspect logs, read configs, compare folders, or deploy changes under your explicit permission.</p>
       <div class="mcp-grid">
         <div>
-          <p style="margin-top:0">Inside NeoFTP&apos;s <strong>AI Bridge</strong> panel you control everything:</p>
-          <ul style="color:var(--muted); padding-left:20px">
-            <li>Switch global access between <strong>Disabled</strong>, <strong>Read-Only</strong>, and <strong>Read &amp; Write</strong> at any moment.</li>
-            <li>Opt-in specific sites individually — AI agents cannot even see sites without <em>Allow AI Bridge</em> enabled.</li>
-            <li>Audit every AI tool invocation live inside the Activity Log and rotate your Bearer token with one click.</li>
+          <p style="margin-top:0" data-i18n="mcpIntro">Full safety controls built into NeoFTP&apos;s AI Bridge:</p>
+          <ul style="color:var(--muted); padding-inline-start:20px">
+            <li data-i18n="mcp1">Switch global mode between Disabled, Read-Only, and Read &amp; Write anytime.</li>
+            <li data-i18n="mcp2">Opt-in individual sites — AI agents cannot even list sites without Allow AI Bridge enabled.</li>
+            <li data-i18n="mcp3">Every AI action is logged live and Bearer tokens can be rotated in one click.</li>
           </ul>
         </div>
         <div class="code-wrap">
@@ -292,54 +459,54 @@ footer { border-top: 1px solid var(--line); padding: 42px 0 54px; }
     </section>
 
     <section id="download">
-      <h2>Download for Windows, macOS &amp; Linux</h2>
-      <p class="sub">Native standalone desktop binaries — no browser tabs, no runtime setup required.</p>
+      <h2 data-i18n="dlHeading">Download NeoFTP for Windows, macOS &amp; Linux</h2>
+      <p class="sub" data-i18n="dlSub">Standalone native desktop installers — built automatically via GitHub Actions with built-in update notifications.</p>
       <div class="platforms">
         <div class="plat">
           <div>
             <h3>Windows (x64)</h3>
-            <p>Full NSIS installer with desktop shortcut plus standalone portable executable.</p>
-            <div class="files">NeoFTP-Setup-0.4.0.exe<br>NeoFTP-0.4.0-Windows-Portable.exe</div>
+            <p data-i18n="dlWinDesc">NSIS installer with desktop shortcut plus standalone portable .exe.</p>
+            <div class="files">NeoFTP-Setup-0.5.0.exe<br>NeoFTP-0.5.0-Windows-Portable.exe</div>
           </div>
-          <a class="btn primary small" href="https://github.com/mr-shady/NeoFTP/releases/latest">Download for Windows</a>
+          <a class="btn primary small" href="https://github.com/mr-shady/NeoFTP/releases/latest" data-i18n="dlWinBtn">Download for Windows</a>
         </div>
         <div class="plat">
           <div>
             <h3>macOS (Apple Silicon &amp; Intel)</h3>
-            <p>Native DMG and ZIP builds for arm64 (M1–M4) and x64 Macs.</p>
-            <div class="files">NeoFTP-0.4.0-macOS-arm64.dmg<br>NeoFTP-0.4.0-macOS-x64.dmg</div>
+            <p data-i18n="dlMacDesc">Native DMG &amp; ZIP builds for M1–M4 (arm64) and Intel Macs.</p>
+            <div class="files">NeoFTP-0.5.0-macOS-arm64.dmg<br>NeoFTP-0.5.0-macOS-x64.dmg</div>
           </div>
-          <a class="btn small" href="https://github.com/mr-shady/NeoFTP/releases/latest">Download for macOS</a>
+          <a class="btn small" href="https://github.com/mr-shady/NeoFTP/releases/latest" data-i18n="dlMacBtn">Download for macOS</a>
         </div>
         <div class="plat">
           <div>
             <h3>Linux (x64)</h3>
-            <p>Universal AppImage and Debian/Ubuntu (.deb) packages.</p>
-            <div class="files">NeoFTP-0.4.0-Linux-x64.AppImage<br>NeoFTP-0.4.0-Linux-x64.deb</div>
+            <p data-i18n="dlLinDesc">Universal AppImage and Debian / Ubuntu (.deb) packages.</p>
+            <div class="files">NeoFTP-0.5.0-Linux-x64.AppImage<br>NeoFTP-0.5.0-Linux-x64.deb</div>
           </div>
-          <a class="btn small" href="https://github.com/mr-shady/NeoFTP/releases/latest">Download for Linux</a>
+          <a class="btn small" href="https://github.com/mr-shady/NeoFTP/releases/latest" data-i18n="dlLinBtn">Download for Linux</a>
         </div>
       </div>
     </section>
 
     <section id="faq">
-      <h2>Frequently Asked Questions</h2>
+      <h2 data-i18n="faqHeading">Frequently Asked Questions</h2>
       <div class="faq">
         <details>
-          <summary>How are my passwords, SSH keys, and proxy credentials protected?</summary>
-          <p>All site credentials are encrypted on disk using AES-256-GCM. On Windows, the 256-bit vault key is sealed to your Windows user account via DPAPI. Plaintext secrets are never written to disk or sent to the UI.</p>
+          <summary data-i18n="q1">Can I import my sites AND passwords from WinSCP or FileZilla?</summary>
+          <p data-i18n="a1">Yes! NeoFTP imports WinSCP.ini (automatically decoding standard WinSCP INI passwords when no WinSCP Master Password is enabled), FileZilla sitemanager.xml (including Base64 passwords and folders), Cyberduck .duck, MobaXterm .mxtsessions, and ~/.ssh/config — then immediately encrypts every credential using AES-256-GCM.</p>
         </details>
         <details>
-          <summary>How does VS Code live editing work for remote files?</summary>
-          <p>NeoFTP automatically detects Visual Studio Code (along with Cursor, Sublime Text, Notepad++, and others) and sets VS Code as the default editor. When you open a remote file, NeoFTP downloads it to a temporary workspace, launches VS Code, and watches for saves so every Ctrl+S uploads automatically back to the server.</p>
+          <summary data-i18n="q2">Why choose NeoFTP over WinSCP, FileZilla, Cyberduck, or Commander One?</summary>
+          <p data-i18n="a2">NeoFTP combines the best features of every major client in one fast, free, open-source app: dual-pane + Explorer navigation, an integrated interactive SSH terminal, VS Code auto-upload editing, S3/R2/WebDAV/SCP protocols, 10 modern themes (including OLED Black &amp; Dracula), zero bundled adware, and native MCP support for AI workflows.</p>
         </details>
         <details>
-          <summary>Can I migrate my saved sites from WinSCP?</summary>
-          <p>Yes. Click Import in the Sites sidebar or Connect popup, select WinSCP .ini, and paste your exported WinSCP.ini sections. All folders, hosts, protocols, usernames, and default paths import cleanly.</p>
+          <summary data-i18n="q3">How are passwords, SSH private keys, and proxy credentials protected?</summary>
+          <p data-i18n="a3">All credentials are encrypted on disk with AES-256-GCM, with the master key sealed to your Windows account via DPAPI. SFTP connections verify SHA-256 host key fingerprints and alert on mismatches.</p>
         </details>
         <details>
-          <summary>Can an AI agent modify or delete files without my permission?</summary>
-          <p>No. By default, no sites are exposed to AI and the global policy is Read-Only. An AI agent can only write, upload, or run commands on sites where you explicitly enable Allow AI Bridge and switch the policy to Read &amp; Write.</p>
+          <summary data-i18n="q4">Does NeoFTP check for updates automatically?</summary>
+          <p data-i18n="a4">Yes. NeoFTP checks GitHub Releases on launch and shows an update badge in the top bar whenever a newer version is available, letting you download and launch the new installer in one click.</p>
         </details>
       </div>
     </section>
@@ -347,7 +514,10 @@ footer { border-top: 1px solid var(--line); padding: 42px 0 54px; }
 
   <footer>
     <div class="foot">
-      <div class="credit">Designed &amp; developed by <a href="https://reza-nemati.ir">Reza Nemati</a></div>
+      <div class="credit">
+        <span data-i18n="designedBy">Designed &amp; developed by</span>
+        <a href="https://reza-nemati.ir" rel="noopener" data-i18n="authorName">Reza Nemati</a>
+      </div>
       <nav>
         <a href="https://github.com/mr-shady/NeoFTP">GitHub</a>
         <a href="https://github.com/mr-shady/NeoFTP/releases">Releases</a>
@@ -358,51 +528,170 @@ footer { border-top: 1px solid var(--line); padding: 42px 0 54px; }
 </div>
 
 <script>
+const I18N = {
+  en: {
+    navFeatures: 'Features', navCompare: 'Compare', navScreens: 'Screenshots', navMcp: 'AI & MCP', navDownload: 'Download',
+    themeBtn: 'Theme', kicker: 'Open-Source WinSCP, FileZilla & Cyberduck Alternative',
+    heroTitle: 'The modern <em>FTP, SFTP, SSH &amp; S3</em> client built for speed and AI',
+    heroLead: 'A native Windows, macOS & Linux desktop client combining File Explorer ergonomics, an interactive SSH terminal, VS Code live auto-upload editing, 10 themes, 5 icon packs, per-site proxies, and a built-in MCP server — 100% free with zero adware.',
+    downloadCta: 'Download NeoFTP v0.5.0', githubCta: 'View on GitHub',
+    heroMeta: 'Version <span class="mono">0.5.0</span> · Free &amp; Open Source (MIT) · Windows, macOS &amp; Linux · EN / فارسی',
+    shotDark: 'Dark + SSH Terminal', shotLight: 'Studio Light', shotPreview: 'Thumbnails & Preview', shotSettings: '10 Themes & 5 Icon Packs',
+    featHeading: 'Everything pro server managers need — zero legacy clutter',
+    featSub: 'Engineered for developers, DevOps engineers, and webmasters moving beyond dated FTP managers.',
+    f1t: '9 Protocols + Live SSH PTY Terminal', f1d: 'Connect over SSH (full ANSI xterm.js terminal + files side-by-side), SFTP, SCP, FTPS Explicit/Implicit, FTP, WebDAV/WebDAVS, and Amazon S3 / Cloudflare R2 / MinIO / ArvanCloud (SigV4), with SSH Jump Host & Agent auth.',
+    f2t: 'Custom Frameless Titlebar & Multi-Tabs', f2d: 'Theme-matched frameless window titlebar gives maximum space to parallel server tabs, with Session Restore on startup, drag-and-drop site & folder reordering, colored initial avatars, and draggable bookmarks.',
+    f3t: 'VS Code Live Edit & Full Queue Tracking', f3d: 'Auto-detects VS Code, Cursor, Sublime, and Notepad++. Every edit download, Ctrl+S auto-upload, and drag-and-drop transfer is tracked in a crisp concurrent queue (up to 12 workers) with instant Copy/Cut/Paste.',
+    f4t: '10 Themes, 5 Icon Packs & EN / فارسی', f4d: 'Switch cleanly between Obsidian, OLED Black, Dracula, Catppuccin, Tokyo Night, Nord, Emerald, Rosé Pine, Studio Light, and Sandstone Warm, plus 5 colorful icon packs and full English / Persian RTL support.',
+    f5t: '1-Click Import from WinSCP, FileZilla & More', f5d: 'Migrate in seconds from WinSCP.ini (with automatic standard password recovery), FileZilla XML (with Base64 passwords), Cyberduck .duck, MobaXterm .mxtsessions, and ~/.ssh/config.',
+    f6t: 'AES-256-GCM DPAPI Vault & Auto-Updates', f6d: 'All passwords, SSH keys, and per-site SOCKS5/SOCKS4/HTTP proxy credentials are encrypted at rest with AES-256-GCM (Windows DPAPI sealed), SFTP SHA-256 host key checks, and built-in GitHub update alerts.',
+    cmpHeading: 'NeoFTP vs WinSCP, FileZilla, Cyberduck & Commander One',
+    cmpSub: 'See why developers and teams switch to NeoFTP for daily FTP, SFTP, SSH, and cloud object storage management.',
+    cmpFeature: 'Feature',
+    c1: 'Windows, macOS & Linux native', c2: '100% Free, Open Source & Zero Adware', c3: 'Built-in Interactive SSH PTY Terminal',
+    c4: 'Native AI Agent / MCP Server Bridge', c5: 'S3 / R2 / MinIO / WebDAV Included Free', c6: 'Modern UI, 10 Themes (OLED/Dracula) & 5 Icon Packs',
+    c7: 'VS Code Auto-Detect & Live Auto-Upload on Save', c8: 'Dual-Pane + Resizable Tree + Thumbnail Gallery',
+    c9: 'Per-Site SOCKS5/HTTP Proxy + SSH Jump Host', c10: 'Session Restore + English & Persian (RTL) UI',
+    scrHeading: 'Inside NeoFTP v0.5', scrSub: 'Real screenshots captured directly from the NeoFTP desktop app with zero hidden-file clutter.',
+    g0: 'Dark Workspace & SSH Terminal', g1: 'Thumbnails & Image Preview', g2: 'Studio Light Mode', g3: '10 Themes, 5 Icon Packs & Language',
+    mcpHeading: 'Native AI & MCP Bridge', mcpSub: 'Let Claude Desktop, Antigravity, Cursor, or any MCP-compatible AI agent inspect logs, read configs, compare folders, or deploy changes under your explicit permission.',
+    mcpIntro: "Full safety controls built into NeoFTP's AI Bridge:",
+    mcp1: 'Switch global mode between Disabled, Read-Only, and Read & Write anytime.',
+    mcp2: 'Opt-in individual sites — AI agents cannot even list sites without Allow AI Bridge enabled.',
+    mcp3: 'Every AI action is logged live and Bearer tokens can be rotated in one click.',
+    dlHeading: 'Download NeoFTP for Windows, macOS & Linux', dlSub: 'Standalone native desktop installers — built automatically via GitHub Actions with built-in update notifications.',
+    dlWinDesc: 'NSIS installer with desktop shortcut plus standalone portable .exe.', dlWinBtn: 'Download for Windows',
+    dlMacDesc: 'Native DMG & ZIP builds for M1–M4 (arm64) and Intel Macs.', dlMacBtn: 'Download for macOS',
+    dlLinDesc: 'Universal AppImage and Debian / Ubuntu (.deb) packages.', dlLinBtn: 'Download for Linux',
+    faqHeading: 'Frequently Asked Questions',
+    q1: 'Can I import my sites AND passwords from WinSCP or FileZilla?',
+    a1: 'Yes! NeoFTP imports WinSCP.ini (automatically decoding standard WinSCP INI passwords when no WinSCP Master Password is enabled), FileZilla sitemanager.xml (including Base64 passwords and folders), Cyberduck .duck, MobaXterm .mxtsessions, and ~/.ssh/config — then immediately encrypts every credential using AES-256-GCM.',
+    q2: 'Why choose NeoFTP over WinSCP, FileZilla, Cyberduck, or Commander One?',
+    a2: 'NeoFTP combines the best features of every major client in one fast, free, open-source app: dual-pane + Explorer navigation, an integrated interactive SSH terminal, VS Code auto-upload editing, S3/R2/WebDAV/SCP protocols, 10 modern themes (including OLED Black & Dracula), zero bundled adware, and native MCP support for AI workflows.',
+    q3: 'How are passwords, SSH private keys, and proxy credentials protected?',
+    a3: 'All credentials are encrypted on disk with AES-256-GCM, with the master key sealed to your Windows account via DPAPI. SFTP connections verify SHA-256 host key fingerprints and alert on mismatches.',
+    q4: 'Does NeoFTP check for updates automatically?',
+    a4: 'Yes. NeoFTP checks GitHub Releases on launch and shows an update badge in the top bar whenever a newer version is available, letting you download and launch the new installer in one click.',
+    designedBy: 'Designed & developed by', authorName: 'Reza Nemati',
+    captions: [
+      'Frameless dark workspace with colored site avatars, resizable remote directory tree, live interactive SSH terminal, and zero clutter.',
+      'Thumbnail gallery with bespoke parent-folder icon and instant remote PNG/WebP/SVG/PDF previewer.',
+      'Crisp Studio Light theme with full frameless titlebar harmony, custom sort controls, and clean transfer queue.',
+      '10 color themes (Obsidian, OLED Black, Dracula, Catppuccin, Tokyo Night, Nord & more), 5 colorful icon packs, and EN / Persian language switcher.'
+    ]
+  },
+  fa: {
+    navFeatures: 'امکانات', navCompare: 'مقایسه با رقبا', navScreens: 'تصاویر', navMcp: 'هوش مصنوعی و MCP', navDownload: 'دانلود',
+    themeBtn: 'تغییر تم', kicker: 'جایگزین رایگان، مدرن و متن‌باز WinSCP، FileZilla و Cyberduck',
+    heroTitle: 'مدرن‌ترین برنامه مدیریت <em>FTP، SFTP، SSH و S3</em> با سرعت بالا و هوش مصنوعی',
+    heroLead: 'کلاینت دسکتاپ بومی برای ویندوز، مک و لینوکس با تجربه کاربری فایل اکسپلورر، ترمینال تعاملی SSH، ویرایش زنده در VS Code، ۱۰ تم حرفه‌ای (دراکولا و OLED)، ۵ آیکن‌پک، پروکسی اختصاصی هر سایت و سرور بومی MCP — کاملاً رایگان و بدون تبلیغات.',
+    downloadCta: 'دانلود رایگان NeoFTP v0.5.0', githubCta: 'مشاهده در گیتهاب',
+    heroMeta: 'نسخه <span class="mono">0.5.0</span> · رایگان و متن‌باز (MIT) · ویندوز، مک و لینوکس · فارسی و انگلیسی',
+    shotDark: 'حالت تاریک + ترمینال SSH', shotLight: 'حالت روشن', shotPreview: 'تامبنیل و پیش‌نمایش', shotSettings: '۱۰ تم و ۵ آیکن‌پک',
+    featHeading: 'هر آنچه برای اتصال به FTP و مدیریت سرور نیاز دارید — بدون شلوغی قدیمی',
+    featSub: 'طراحی‌شده برای برنامه‌نویسان، مدیران سرور و طراحان وب که به دنبال جایگزینی سریع و مدرن برای برنامه‌های قدیمی FTP هستند.',
+    f1t: '۹ پروتکل اتصال + ترمینال زنده SSH', f1d: 'اتصال به سرور از طریق SSH (ترمینال کامل رنگی xterm.js در کنار فایل‌ها)، SFTP، SCP، FTPS، FTP، WebDAV و فضای ابری S3 / Cloudflare R2 / MinIO / ابرآروان همراه با SSH Jump Host و Agent.',
+    f2t: 'تایتل‌بار اختصاصی هم‌رنگ تم و تب‌های نامحدود', f2d: 'تایتل‌بار اختصاصی یکپارچه با تم برنامه، فضای حداکثری برای اتصال همزمان به چند سرور، بازیابی خودکار نشست قبلی، درگ‌اند‌دراپ پوشه و سایت‌ها، آواتار رنگی و بوکمارک‌های قابل مرتب‌سازی.',
+    f3t: 'ویرایش زنده در VS Code و ردیابی کامل صف انتقال', f3d: 'تشخیص خودکار VS Code، Cursor و Notepad++؛ هر فایل با Ctrl+S خودکار روی سرور آپلود می‌شود. امکان کپی، کات و پیست کامل و صف انتقال پرسرعت تا ۱۲ کانکشن همزمان.',
+    f4t: '۱۰ تم حرفه‌ای، ۵ آیکن‌پک و زبان فارسی (RTL)', f4d: 'شامل تم‌های OLED مشکی خالص، Dracula، Catppuccin، Tokyo Night، Nord، Obsidian، Emerald، Rosé Pine و ۲ تم روشن، به همراه ۵ آیکن‌پک رنگی و پشتیبانی کامل از زبان فارسی.',
+    f5t: 'انتقال یک‌کلیکی از WinSCP، FileZilla و Cyberduck', f5d: 'سایت‌ها و پوشه‌های خود را از WinSCP.ini (با بازیابی خودکار پسوردهای استاندارد)، FileZilla XML (با پسوردهای Base64)، Cyberduck، MobaXterm و ~/.ssh/config در چند ثانیه منتقل کنید.',
+    f6t: 'خزانه رمزنگاری‌شده AES-256-GCM و آپدیت خودکار', f6d: 'تمام رمزها، کلیدهای SSH و پروکسی‌های SOCKS5/HTTP با رمزنگاری AES-256-GCM و DPAPI ویندوز محافظت می‌شوند و برنامه نسخه‌های جدید گیتهاب را خودکار اطلاع می‌دهد.',
+    cmpHeading: 'مقایسه NeoFTP با WinSCP، FileZilla، Cyberduck و Commander One',
+    cmpSub: 'ببینید چرا NeoFTP بهترین جایگزین مدرن برای اتصال به FTP، SFTP، SSH و فضای ابری است.',
+    cmpFeature: 'ویژگی',
+    c1: 'اجرای بومی روی ویندوز، مک و لینوکس', c2: '۱۰۰٪ رایگان، متن‌باز و بدون تبلیغات/Adware', c3: 'ترمینال تعاملی SSH داخلی کنار فایل‌ها',
+    c4: 'سرور بومی هوش مصنوعی (MCP Bridge)', c5: 'پشتیبانی رایگان از S3 / R2 / ابرآروان / WebDAV', c6: 'رابط مدرن، ۱۰ تم (OLED و Dracula) و ۵ آیکن‌پک',
+    c7: 'تشخیص خودکار VS Code و آپلود خودکار با ذخیره', c8: 'دو پنله + درخت قابل تغییر عرض + گالری تامبنیل',
+    c9: 'پروکسی SOCKS5/HTTP مجزا برای هر سایت + Jump Host', c10: 'بازیابی نشست قبلی + رابط فارسی (RTL) و انگلیسی',
+    scrHeading: 'نگاهی به محیط NeoFTP v0.5', scrSub: 'اسکرین‌شات‌های واقعی از نسخه دسکتاپ NeoFTP بدون نمایش فایل‌ها و پوشه‌های مخفی.',
+    g0: 'فضای کار تاریک + ترمینال SSH', g1: 'گالری تامبنیل و پیش‌نمایش تصویر', g2: 'حالت روشن استودیویی', g3: '۱۰ تم، ۵ آیکن‌پک و زبان فارسی',
+    mcpHeading: 'پل بومی هوش مصنوعی و MCP', mcpSub: 'به Claude Desktop، Antigravity، Cursor و سایر ایجنت‌های هوش مصنوعی اجازه دهید با سطح دسترسی کنترل‌شده به سرور شما متصل شوند، لاگ بخوانند یا فایل دیپلوی کنند.',
+    mcpIntro: 'کنترل امنیتی کامل در دستان شما:',
+    mcp1: 'تغییر وضعیت جهانی بین غیرفعال، فقط‌خواندنی (Read-Only) و خواندن/نوشتن در هر لحظه.',
+    mcp2: 'انتخاب جداگانه سایت‌های مجاز برای هوش مصنوعی — سایر سایت‌ها کاملاً مخفی می‌مانند.',
+    mcp3: 'ثبت زنده تمام فعالیت‌های هوش مصنوعی در لاگ و امکان تغییر توکن با یک کلیک.',
+    dlHeading: 'دانلود NeoFTP برای ویندوز، مک و لینوکس', dlSub: 'نسخه‌های نصبی و پرتابل مستقل با بررسی خودکار به‌روزرسانی از گیتهاب.',
+    dlWinDesc: 'فایل نصبی کامل ویندوز به همراه نسخه پرتابل بدون نیاز به نصب.', dlWinBtn: 'دانلود نسخه ویندوز',
+    dlMacDesc: 'نسخه بومی اپل سیلیکون (M1 تا M4) و اینتل مک.', dlMacBtn: 'دانلود نسخه مک',
+    dlLinDesc: 'پکیج AppImage و فایل نصبی دبیان / اوبونتو (.deb).', dlLinBtn: 'دانلود نسخه لینوکس',
+    faqHeading: 'سوالات متداول',
+    q1: 'آیا هنگام ایمپورت از WinSCP و FileZilla پسوردها هم منتقل می‌شوند؟',
+    a1: 'بله! در فایل WinSCP.ini (در صورتی که Master Password فعال نباشد) و در FileZilla XML (پسوردهای Base64)، NeoFTP به‌صورت خودکار پسوردها را بازیابی کرده و فوراً با AES-256-GCM رمزنگاری و ذخیره می‌کند.',
+    q2: 'مزیت اصلی NeoFTP نسبت به WinSCP، FileZilla، Cyberduck و Commander One چیست؟',
+    a2: 'NeoFTP بهترین امکانات همه این برنامه‌ها را یکجا و کاملاً رایگان ارائه می‌دهد: اجرا روی ویندوز/مک/لینوکس بدون تبلیغات، ترمینال زنده SSH داخلی، ۱۰ تم مدرن شامل OLED و Dracula، آپلود خودکار با VS Code، پشتیبانی رایگان از S3 و WebDAV، زبان فارسی و پل هوش مصنوعی MCP.',
+    q3: 'امنیت پسوردها و کلیدهای SSH چگونه تامین می‌شود؟',
+    a3: 'همه اطلاعات اتصال با AES-256-GCM رمزنگاری شده و کلید اصلی روی ویندوز با DPAPI به حساب کاربری شما قفل می‌شود. اثرانگشت SHA-256 سرورهای SFTP نیز در هر اتصال بررسی می‌شود.',
+    q4: 'آیا برنامه به‌صورت خودکار آپدیت‌ها را بررسی می‌کند؟',
+    a4: 'بله؛ NeoFTP در هر اجرا آخرین نسخه گیتهاب را بررسی کرده و در صورت وجود آپدیت، نشانگر آپدیت را در نوار بالا نمایش می‌دهد تا با یک کلیک نسخه جدید را دانلود و نصب کنید.',
+    designedBy: 'طراحی و توسعه توسط', authorName: 'رضا نعمتی',
+    captions: [
+      'محیط کار تاریک با تایتل‌بار اختصاصی، آواتار رنگی سایت‌ها، درخت پوشه قابل تغییر عرض و ترمینال تعاملی SSH.',
+      'گالری تامبنیل با آیکن اختصاصی پوشه بالاتر و پیش‌نمایش فوری تصاویر PNG/WebP/SVG/PDF از روی سرور.',
+      'تم روشن Studio Light هماهنگ با تایتل‌بار اختصاصی، ابزار مرتب‌سازی چندحالته و صف انتقال حرفه‌ای.',
+      '۱۰ تم رنگی (شامل OLED Black و Dracula)، ۵ آیکن‌پک رنگی و سوییچ فوری زبان فارسی و انگلیسی.'
+    ]
+  }
+};
+
+const galleryShots = ['assets/shots/dark.png', 'assets/shots/preview.png', 'assets/shots/light.png', 'assets/shots/settings.png'];
+let activeGalleryIdx = 0;
+let currentLang = localStorage.getItem('neoftp.docs.lang') === 'fa' ? 'fa' : 'en';
+
+function applyLang(lang) {
+  currentLang = lang;
+  localStorage.setItem('neoftp.docs.lang', lang);
+  document.documentElement.lang = lang;
+  document.documentElement.dir = lang === 'fa' ? 'rtl' : 'ltr';
+  const dict = I18N[lang];
+  document.querySelectorAll('[data-i18n]').forEach(el => {
+    const k = el.dataset.i18n;
+    if (dict[k]) el.textContent = dict[k];
+  });
+  document.querySelectorAll('[data-i18n-html]').forEach(el => {
+    const k = el.dataset.i18nHtml;
+    if (dict[k]) el.innerHTML = dict[k];
+  });
+  document.getElementById('langBtn').textContent = lang === 'fa' ? 'English' : 'فارسی';
+  document.getElementById('galleryCaption').textContent = dict.captions[activeGalleryIdx];
+}
+
+document.getElementById('langBtn').addEventListener('click', () => {
+  applyLang(currentLang === 'en' ? 'fa' : 'en');
+});
+applyLang(currentLang);
+
+const heroShot = document.getElementById('heroShot');
+document.querySelectorAll('.chip').forEach(btn => {
+  btn.addEventListener('click', () => {
+    heroShot.src = btn.dataset.shot;
+    document.querySelectorAll('.chip').forEach(b => b.setAttribute('aria-pressed', String(b === btn)));
+  });
+});
+
+const galleryImg = document.getElementById('galleryImg');
+const galleryCaption = document.getElementById('galleryCaption');
+document.querySelectorAll('.tab').forEach(btn => {
+  btn.addEventListener('click', () => {
+    activeGalleryIdx = Number(btn.dataset.gallery);
+    galleryImg.src = galleryShots[activeGalleryIdx];
+    galleryCaption.textContent = I18N[currentLang].captions[activeGalleryIdx];
+    document.querySelectorAll('.tab').forEach(b => b.setAttribute('aria-selected', String(b === btn)));
+  });
+});
+
+document.getElementById('copyMcp').addEventListener('click', (e) => {
+  navigator.clipboard.writeText(document.getElementById('mcpCode').textContent);
+  e.target.textContent = currentLang === 'fa' ? 'کپی شد ✓' : 'Copied ✓';
+  setTimeout(() => e.target.textContent = 'Copy JSON', 1800);
+});
+
 const root = document.documentElement;
-const saved = localStorage.getItem('neoftp-docs-theme');
-if (saved) root.setAttribute('data-theme', saved);
-
+const saved = localStorage.getItem('neoftp.docs.theme');
+if (saved) root.dataset.theme = saved;
 document.getElementById('themeBtn').addEventListener('click', () => {
-  const cur = root.getAttribute('data-theme') ||
-    (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
-  const next = cur === 'dark' ? 'light' : 'dark';
-  root.setAttribute('data-theme', next);
-  localStorage.setItem('neoftp-docs-theme', next);
-});
-
-const heroImg = document.getElementById('heroShot');
-document.querySelectorAll('.view-switch .chip').forEach((btn) => {
-  btn.addEventListener('click', () => {
-    heroImg.src = btn.dataset.shot;
-    document.querySelectorAll('.view-switch .chip').forEach((b) =>
-      b.setAttribute('aria-pressed', String(b === btn))
-    );
-  });
-});
-
-const galleryData = [
-  { src: 'assets/shots/dark.png', cap: 'Dual-pane Commander workspace with high-contrast Sites folders, green connected indicator, collapsible host directory tree, colorful icons, and transfer queue.' },
-  { src: 'assets/shots/preview.png', cap: 'Medium thumbnails gallery on a live SFTP server paired with the built-in PNG image previewer (zoom, checkerboard canvas, pixel dimensions).' },
-  { src: 'assets/shots/light.png', cap: 'Crisp Studio Light mode with high-contrast typography and instant zero-lag theme switching.' },
-  { src: 'assets/shots/settings.png', cap: '6 curated color themes, 3 live-preview icon packs, auto-detected external editors (VS Code default), and global/per-site SOCKS5/HTTP proxies.' }
-];
-const gImg = document.getElementById('galleryImg');
-const gCap = document.getElementById('galleryCaption');
-document.querySelectorAll('.tabs .tab').forEach((btn) => {
-  btn.addEventListener('click', () => {
-    const item = galleryData[Number(btn.dataset.gallery)];
-    gImg.src = item.src;
-    gCap.textContent = item.cap;
-    document.querySelectorAll('.tabs .tab').forEach((b) =>
-      b.setAttribute('aria-selected', String(b === btn))
-    );
-  });
-});
-
-document.getElementById('copyMcp').addEventListener('click', async (e) => {
-  await navigator.clipboard.writeText(document.getElementById('mcpCode').textContent);
-  e.target.textContent = 'Copied!';
-  setTimeout(() => (e.target.textContent = 'Copy JSON'), 1600);
+  const isDark = root.dataset.theme === 'dark' || (!root.dataset.theme && matchMedia('(prefers-color-scheme: dark)').matches);
+  root.dataset.theme = isDark ? 'light' : 'dark';
+  localStorage.setItem('neoftp.docs.theme', root.dataset.theme);
 });
 </script>
 </body>

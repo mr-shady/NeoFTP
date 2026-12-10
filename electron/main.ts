@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { app, BrowserWindow, dialog, ipcMain, Menu, shell } from 'electron';
 import { createNeoFtpServer, NeoFtpServerInstance } from '../server/index.js';
@@ -237,6 +238,26 @@ ipcMain.handle('neoftp:windowClose', () => {
 
 ipcMain.handle('neoftp:windowIsMaximized', () => {
   return Boolean(mainWindow?.isMaximized());
+});
+
+ipcMain.handle('neoftp:openExternal', async (_ev, rawUrl: string) => {
+  if (typeof rawUrl === 'string' && (rawUrl.startsWith('https://') || rawUrl.startsWith('http://'))) {
+    await shell.openExternal(rawUrl);
+  }
+});
+
+ipcMain.handle('neoftp:launchInstallerAndQuit', async (_ev, filePath: string) => {
+  if (typeof filePath !== 'string') return false;
+  const resolved = path.resolve(filePath);
+  const tmpDir = path.resolve(os.tmpdir());
+  if (!resolved.startsWith(tmpDir) || !fs.existsSync(resolved)) return false;
+  if (!/\.(exe|dmg|AppImage|deb)$/i.test(resolved)) return false;
+  const err = await shell.openPath(resolved);
+  if (err) return false;
+  if (process.platform === 'win32') {
+    setTimeout(() => app.quit(), 400);
+  }
+  return true;
 });
 
 app.whenReady().then(async () => {

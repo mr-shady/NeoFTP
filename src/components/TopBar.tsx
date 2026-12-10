@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   ArrowsLeftRight,
+  CloudArrowDown,
   Code,
   Command,
   CopySimple,
@@ -8,6 +9,7 @@ import {
   DotsThreeVertical,
   GearSix,
   HardDrive,
+  Info,
   Layout,
   Minus,
   Palette,
@@ -19,6 +21,7 @@ import {
   SpinnerGap,
   Square,
   TerminalWindow,
+  Translate,
   X,
 } from '@phosphor-icons/react';
 import { protocolShortLabel } from '../../server/types.js';
@@ -28,19 +31,20 @@ import {
   THEMES,
   useAppStore,
 } from '../store/useAppStore.js';
+import { tr } from '../lib/i18n.js';
 
 const PANE_ITEMS: Array<{
   id: PaneId;
-  label: string;
+  labelKey: 'sites' | 'local' | 'remote' | 'editor' | 'queue' | 'console';
   desc: string;
   icon: typeof SidebarSimple;
 }> = [
-  { id: 'sites', label: 'Sites', desc: 'Site manager & bookmarks', icon: SidebarSimple },
-  { id: 'local', label: 'Local', desc: 'Local machine filesystem', icon: HardDrive },
-  { id: 'remote', label: 'Remote', desc: 'Connected server files', icon: Desktop },
-  { id: 'editor', label: 'Editor', desc: 'Fast inline editor & preview', icon: Code },
-  { id: 'transfers', label: 'Queue', desc: 'Concurrent transfer queue', icon: Queue },
-  { id: 'console', label: 'Console', desc: 'Activity log & SSH terminal', icon: TerminalWindow },
+  { id: 'sites', labelKey: 'sites', desc: 'Site manager & bookmarks', icon: SidebarSimple },
+  { id: 'local', labelKey: 'local', desc: 'Local machine filesystem', icon: HardDrive },
+  { id: 'remote', labelKey: 'remote', desc: 'Connected server files', icon: Desktop },
+  { id: 'editor', labelKey: 'editor', desc: 'Fast inline editor & preview', icon: Code },
+  { id: 'transfers', labelKey: 'queue', desc: 'Concurrent transfer queue', icon: Queue },
+  { id: 'console', labelKey: 'console', desc: 'Activity log & SSH terminal', icon: TerminalWindow },
 ];
 
 const PRESETS: Array<{ id: LayoutPreset; label: string; detail: string }> = [
@@ -54,6 +58,8 @@ export function TopBar() {
   const {
     themeId,
     setThemeId,
+    lang,
+    setLang,
     panes,
     togglePane,
     setPaneVisible,
@@ -66,9 +72,11 @@ export function TopBar() {
     setSitesPopupOpen,
     setAiModalOpen,
     setSettingsModalOpen,
+    setAboutModalOpen,
     setSyncModalOpen,
     setCommandPaletteOpen,
     openTerminalAt,
+    updateInfo,
     settings,
     transfers,
   } = useAppStore();
@@ -116,6 +124,7 @@ export function TopBar() {
 
   return (
     <header
+      dir="ltr"
       className={`neo-drag flex h-[42px] shrink-0 items-center gap-1.5 border-b select-none ${
         isMac ? 'pl-[76px] pr-2' : 'pl-2 pr-0'
       }`}
@@ -124,7 +133,7 @@ export function TopBar() {
         borderColor: 'var(--border-subtle)',
       }}
     >
-      {/* Left: Compact Connect Button (no bulky logo/title) */}
+      {/* Left: Compact Connect Button */}
       <div className="neo-no-drag flex shrink-0 items-center gap-1.5">
         <button
           type="button"
@@ -141,11 +150,11 @@ export function TopBar() {
           ) : (
             <Plug size={14} weight="bold" />
           )}
-          <span>{connectingSiteId ? 'Connecting...' : 'Connect'}</span>
+          <span>{connectingSiteId ? tr(lang, 'connecting') : tr(lang, 'connect')}</span>
         </button>
       </div>
 
-      {/* Center: Spacious Tab Strip (owns most of the top bar; trailing space drags window) */}
+      {/* Center: Spacious Tab Strip */}
       <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto no-scrollbar px-0.5">
         {sessions.map((s) => {
           const active = s.id === activeSessionId;
@@ -200,7 +209,7 @@ export function TopBar() {
           <Plus size={13} weight="bold" />
         </button>
 
-        {/* Flexible drag strip so user can drag window from empty space next to tabs */}
+        {/* Window Drag Area */}
         <div
           className="h-full min-w-[24px] flex-1"
           onDoubleClick={() => {
@@ -209,9 +218,27 @@ export function TopBar() {
         />
       </div>
 
-      {/* Right: Compact Tools + Unified Menu + Custom Themed Window Controls */}
+      {/* Right: Update Badge + Terminal + Panes + Unified App Menu + Window Controls */}
       <div className="neo-no-drag flex shrink-0 items-center gap-1">
-        {/* Live Transfer Progress Badge (only appears while active) */}
+        {/* Live GitHub Update Available Badge */}
+        {updateInfo?.hasUpdate && (
+          <button
+            type="button"
+            title={`NeoFTP v${updateInfo.latestVersion} available — click to update`}
+            onClick={() => setAboutModalOpen(true)}
+            className="neo-transition inline-flex h-[28px] items-center gap-1.5 rounded-lg border px-2 text-[11.5px] font-semibold cursor-pointer"
+            style={{
+              backgroundColor: 'var(--success-soft)',
+              borderColor: 'var(--success)',
+              color: 'var(--success)',
+            }}
+          >
+            <CloudArrowDown size={14} weight="bold" />
+            <span>v{updateInfo.latestVersion}</span>
+          </button>
+        )}
+
+        {/* Live Transfer Progress Badge */}
         {runningTransfers.length > 0 && (
           <button
             type="button"
@@ -228,7 +255,7 @@ export function TopBar() {
           </button>
         )}
 
-        {/* Quick SSH Terminal Trigger when connected to SSH/SFTP/SCP */}
+        {/* Quick SSH Terminal Trigger */}
         {activeSession?.supportsTerminal && (
           <button
             type="button"
@@ -242,7 +269,7 @@ export function TopBar() {
             }}
           >
             <TerminalWindow size={14} weight="duotone" style={{ color: 'var(--success)' }} />
-            <span className="hidden lg:inline">Terminal</span>
+            <span className="hidden lg:inline">{tr(lang, 'terminal')}</span>
           </button>
         )}
 
@@ -263,11 +290,12 @@ export function TopBar() {
             }}
           >
             <Layout size={14} weight="duotone" style={{ color: 'var(--accent)' }} />
-            <span className="hidden sm:inline">Panes</span>
+            <span className="hidden sm:inline">{tr(lang, 'panes')}</span>
           </button>
 
           {paneMenuOpen && (
             <div
+              dir={lang === 'fa' ? 'rtl' : 'ltr'}
               className="absolute right-0 top-9 z-50 w-72 rounded-xl p-3"
               style={{
                 backgroundColor: 'var(--bg-elevated)',
@@ -278,7 +306,7 @@ export function TopBar() {
                 className="mb-2 text-[11.5px] font-semibold"
                 style={{ color: 'var(--text-secondary)' }}
               >
-                Workspace panes
+                {tr(lang, 'workspacePanes')}
               </div>
               <div className="space-y-0.5">
                 {PANE_ITEMS.map((item) => {
@@ -289,7 +317,7 @@ export function TopBar() {
                       key={item.id}
                       type="button"
                       onClick={() => togglePane(item.id)}
-                      className="neo-transition flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left cursor-pointer hover:bg-black/5 dark:hover:bg-white/5"
+                      className="neo-transition flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-start cursor-pointer hover:bg-black/5 dark:hover:bg-white/5"
                     >
                       <div className="flex items-center gap-2.5">
                         <Icon
@@ -299,7 +327,7 @@ export function TopBar() {
                         />
                         <div>
                           <div className="text-[12.5px] font-medium leading-tight">
-                            {item.label}
+                            {tr(lang, item.labelKey)}
                           </div>
                           <div className="text-[10.5px]" style={{ color: 'var(--text-muted)' }}>
                             {item.desc}
@@ -307,6 +335,7 @@ export function TopBar() {
                         </div>
                       </div>
                       <div
+                        dir="ltr"
                         className="neo-transition flex h-4.5 w-8 items-center rounded-full p-0.5"
                         style={{
                           backgroundColor: on ? 'var(--accent)' : 'var(--border-strong)',
@@ -332,7 +361,7 @@ export function TopBar() {
                 className="mb-1.5 text-[11.5px] font-semibold"
                 style={{ color: 'var(--text-secondary)' }}
               >
-                Quick layouts
+                {tr(lang, 'quickLayouts')}
               </div>
               <div className="grid grid-cols-2 gap-1.5">
                 {PRESETS.map((p) => (
@@ -343,7 +372,7 @@ export function TopBar() {
                       applyPreset(p.id);
                       setPaneMenuOpen(false);
                     }}
-                    className="neo-transition rounded-lg border px-2 py-1.5 text-left cursor-pointer hover:border-blue-500/50"
+                    className="neo-transition rounded-lg border px-2 py-1.5 text-start cursor-pointer hover:border-blue-500/50"
                     style={{
                       backgroundColor: 'var(--bg-surface)',
                       borderColor: 'var(--border-subtle)',
@@ -363,17 +392,17 @@ export function TopBar() {
           )}
         </div>
 
-        {/* Unified Compact App Menu (Sync, AI Bridge, Ctrl+K, Settings, 6 Themes) */}
+        {/* Unified Compact App Menu */}
         <div className="relative" ref={menuRef}>
           <button
             type="button"
-            title="Tools, Themes & Settings"
+            title="Tools, Themes, Language & Settings"
             aria-label="Tools, Themes & Settings"
             onClick={() => {
               setPaneMenuOpen(false);
               setAppMenuOpen((o) => !o);
             }}
-            className="neo-transition flex h-[28px] w-[30px] items-center justify-center rounded-lg border cursor-pointer"
+            className="neo-transition relative flex h-[28px] w-[30px] items-center justify-center rounded-lg border cursor-pointer"
             style={{
               backgroundColor: appMenuOpen ? 'var(--bg-hover)' : 'var(--bg-surface)',
               borderColor: 'var(--border-subtle)',
@@ -381,11 +410,18 @@ export function TopBar() {
             }}
           >
             <DotsThreeVertical size={17} weight="bold" />
+            {updateInfo?.hasUpdate && (
+              <span
+                className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full"
+                style={{ backgroundColor: 'var(--success)' }}
+              />
+            )}
           </button>
 
           {appMenuOpen && (
             <div
-              className="absolute right-0 top-9 z-50 w-64 rounded-xl p-2 text-[12.5px]"
+              dir={lang === 'fa' ? 'rtl' : 'ltr'}
+              className="absolute right-0 top-9 z-50 w-72 rounded-xl p-2 text-[12.5px]"
               style={{
                 backgroundColor: 'var(--bg-elevated)',
                 boxShadow: 'var(--shadow-popover)',
@@ -398,11 +434,11 @@ export function TopBar() {
                   setAppMenuOpen(false);
                   setSyncModalOpen(true);
                 }}
-                className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-start hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
               >
                 <span className="flex items-center gap-2">
                   <ArrowsLeftRight size={15} />
-                  <span>Sync directories</span>
+                  <span>{tr(lang, 'syncDirs')}</span>
                 </span>
               </button>
 
@@ -412,7 +448,7 @@ export function TopBar() {
                   setAppMenuOpen(false);
                   setAiModalOpen(true);
                 }}
-                className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+                className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-start hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
               >
                 <span className="flex items-center gap-2">
                   <Robot
@@ -427,7 +463,7 @@ export function TopBar() {
                             : 'var(--text-muted)',
                     }}
                   />
-                  <span>AI & MCP Bridge</span>
+                  <span>{tr(lang, 'aiBridge')}</span>
                 </span>
                 <span
                   className="rounded px-1.5 py-0.5 font-mono text-[10px] uppercase"
@@ -447,11 +483,11 @@ export function TopBar() {
                   setAppMenuOpen(false);
                   setCommandPaletteOpen(true);
                 }}
-                className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+                className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-start hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
               >
                 <span className="flex items-center gap-2">
                   <Command size={15} />
-                  <span>Command palette</span>
+                  <span>{tr(lang, 'commandPalette')}</span>
                 </span>
                 <span className="font-mono text-[10.5px]" style={{ color: 'var(--text-muted)' }}>
                   Ctrl+K
@@ -464,15 +500,40 @@ export function TopBar() {
                   setAppMenuOpen(false);
                   setSettingsModalOpen(true);
                 }}
-                className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+                className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-start hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
               >
                 <span className="flex items-center gap-2">
                   <GearSix size={15} weight="duotone" />
-                  <span>Settings</span>
+                  <span>{tr(lang, 'settings')}</span>
                 </span>
                 <span className="font-mono text-[10.5px]" style={{ color: 'var(--text-muted)' }}>
                   Ctrl+,
                 </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setAppMenuOpen(false);
+                  setAboutModalOpen(true);
+                }}
+                className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-start hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+              >
+                <span className="flex items-center gap-2">
+                  <Info size={15} weight="duotone" style={{ color: 'var(--accent)' }} />
+                  <span>{tr(lang, 'aboutUpdates')}</span>
+                </span>
+                {updateInfo?.hasUpdate && (
+                  <span
+                    className="rounded-full px-1.5 py-0.5 font-mono text-[9.5px] font-semibold"
+                    style={{
+                      backgroundColor: 'var(--success-soft)',
+                      color: 'var(--success)',
+                    }}
+                  >
+                    v{updateInfo.latestVersion}
+                  </span>
+                )}
               </button>
 
               <div
@@ -480,14 +541,57 @@ export function TopBar() {
                 style={{ borderColor: 'var(--border-subtle)' }}
               />
 
+              {/* Language Switcher */}
+              <div className="mb-2 flex items-center justify-between px-2">
+                <span
+                  className="flex items-center gap-1.5 text-[11px] font-semibold"
+                  style={{ color: 'var(--text-muted)' }}
+                >
+                  <Translate size={13} style={{ color: 'var(--accent)' }} />
+                  <span>{tr(lang, 'language')}</span>
+                </span>
+                <div
+                  dir="ltr"
+                  className="flex rounded-lg border p-0.5 text-[11px]"
+                  style={{
+                    backgroundColor: 'var(--bg-canvas)',
+                    borderColor: 'var(--border-subtle)',
+                  }}
+                >
+                  <button
+                    type="button"
+                    onClick={() => setLang('en')}
+                    className="rounded px-2 py-0.5 font-semibold cursor-pointer"
+                    style={{
+                      backgroundColor: lang === 'en' ? 'var(--bg-surface)' : 'transparent',
+                      color: lang === 'en' ? 'var(--accent)' : 'var(--text-muted)',
+                    }}
+                  >
+                    EN
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setLang('fa')}
+                    className="rounded px-2 py-0.5 font-semibold cursor-pointer"
+                    style={{
+                      backgroundColor: lang === 'fa' ? 'var(--bg-surface)' : 'transparent',
+                      color: lang === 'fa' ? 'var(--accent)' : 'var(--text-muted)',
+                    }}
+                  >
+                    فارسی
+                  </button>
+                </div>
+              </div>
+
+              {/* 10 Themes Picker */}
               <div
                 className="mb-1.5 flex items-center gap-1.5 px-2 text-[11px] font-semibold"
                 style={{ color: 'var(--text-muted)' }}
               >
                 <Palette size={13} style={{ color: 'var(--accent)' }} />
-                <span>Theme</span>
+                <span>{tr(lang, 'theme')}</span>
               </div>
-              <div className="grid grid-cols-2 gap-1 px-1">
+              <div className="grid max-h-48 grid-cols-2 gap-1 overflow-y-auto px-1">
                 {THEMES.map((t) => {
                   const active = t.id === themeId;
                   return (
@@ -495,7 +599,7 @@ export function TopBar() {
                       key={t.id}
                       type="button"
                       onClick={() => setThemeId(t.id)}
-                      className="neo-transition flex items-center justify-between gap-1 rounded-lg border px-2 py-1.5 text-[11.5px] cursor-pointer"
+                      className="neo-transition flex items-center justify-between gap-1 rounded-lg border px-2 py-1.5 text-[11px] cursor-pointer"
                       style={{
                         backgroundColor: active ? 'var(--accent-soft)' : 'var(--bg-surface)',
                         borderColor: active ? 'var(--accent)' : 'var(--border-subtle)',
@@ -522,7 +626,7 @@ export function TopBar() {
           )}
         </div>
 
-        {/* Custom Themed Window Controls (Minimize / Maximize / Close) for Frameless Desktop Window */}
+        {/* Custom Themed Window Controls */}
         {showWinControls && (
           <div className="ml-1 flex h-[42px] items-stretch">
             <button

@@ -303,13 +303,66 @@ async function run() {
     const reloaded = new EncryptedVault(dataDir);
     assert.equal(reloaded.getSite(siteId)?.password, 'super-secret-pass');
 
-    // WinSCP .ini import + SSH config import + Drag-Drop reorder
+    // WinSCP .ini import WITH password recovery + FileZilla XML + Cyberduck + MobaXterm + SSH config + Reorder
+    const encodeWinScpPw = (user: string, host: string, pw: string) => {
+      const encByte = (b: number) => (((~b & 0xff) ^ 0xa3) & 0xff).toString(16).padStart(2, '0').toUpperCase();
+      const plain = Buffer.from(`${user}${host}${pw}`, 'utf8');
+      const skip = 2;
+      let hex = encByte(0xff) + encByte(0x00) + encByte(plain.length) + encByte(skip) + '1234';
+      for (const b of plain) hex += encByte(b);
+      return hex;
+    };
+    const encodedWinScpPass = encodeWinScpPw('deploy', '10.0.0.5', 'MyWinScpPass!99');
     const iniRes = await uiFetch('POST', '/api/sites/import', {
       format: 'winscp-ini',
-      content: '[Sessions\\Prod/Web01]\nHostName=10.0.0.5\nUserName=deploy\nPortNumber=2222\nFSProtocol=0\n',
+      content: `[Sessions\\Prod/Web01]\nHostName=10.0.0.5\nUserName=deploy\nPassword=${encodedWinScpPass}\nPortNumber=2222\nFSProtocol=0\n`,
     });
     assert.equal(iniRes.status, 200);
     assert.equal(iniRes.json.importedCount, 1);
+    assert.equal(iniRes.json.passwordsRecovered, 1, 'WinSCP standard INI password must be recovered');
+    const importedWinScp = srv.vault.listSites().find((s) => s.name === 'Web01');
+    assert.equal(importedWinScp?.password, 'MyWinScpPass!99');
+
+    // FileZilla XML import with Base64 password & folder hierarchy
+    const fzPassB64 = Buffer.from('FzSecret#42', 'utf8').toString('base64');
+    const fzRes = await uiFetch('POST', '/api/sites/import', {
+      format: 'filezilla-xml',
+      content: `<FileZilla3><Servers><Folder>Clients<Server><Host>fz.example.com</Host><Port>21</Port><Protocol>4</Protocol><Logontype>1</Logontype><User>fzuser</User><Pass encoding="base64">${fzPassB64}</Pass><Name>Client FTP</Name></Server></Folder></Servers></FileZilla3>`,
+    });
+    assert.equal(fzRes.status, 200);
+    assert.equal(fzRes.json.importedCount, 1);
+    assert.equal(fzRes.json.passwordsRecovered, 1);
+    const importedFz = srv.vault.listSites().find((s) => s.name === 'Client FTP');
+    assert.equal(importedFz?.group, 'Clients');
+    assert.equal(importedFz?.protocol, 'ftps-explicit');
+    assert.equal(importedFz?.password, 'FzSecret#42');
+
+    // Cyberduck .duck & MobaXterm import
+    const duckRes = await uiFetch('POST', '/api/sites/import', {
+      format: 'cyberduck',
+      content: '<plist><dict><key>Protocol</key><string>sftp</string><key>Hostname</key><string>duck.example.com</string><key>Port</key><string>22</string><key>Username</key><string>duck</string><key>Nickname</key><string>Duck Box</string></dict></plist>',
+    });
+    assert.equal(duckRes.status, 200);
+    assert.equal(duckRes.json.importedCount, 1);
+
+    const mobaRes = await uiFetch('POST', '/api/sites/import', {
+      format: 'mobaxterm',
+      content: '[Bookmarks]\nSubRep=Infra\nDB01=#109#0%10.0.1.8%22%root%\n',
+    });
+    assert.equal(mobaRes.status, 200);
+    assert.equal(mobaRes.json.importedCount, 1);
+
+    // Local copy check
+    const copyLocalRes = await uiFetch('POST', '/api/local/copy', {
+      sourcePath: path.join(localRoot, 'upload-test.txt'),
+      destPath: path.join(localRoot, 'upload-test-copy.txt'),
+    });
+    assert.equal(copyLocalRes.status, 200);
+    assert.equal(
+      fs.readFileSync(path.join(localRoot, 'upload-test-copy.txt'), 'utf8'),
+      'Uploaded via NeoFTP queue!'
+    );
+    fs.unlinkSync(path.join(localRoot, 'upload-test-copy.txt'));
 
     const sshCfgRes = await uiFetch('POST', '/api/sites/import-ssh-config', {
       content: 'Host prod-box\n  HostName 10.0.0.9\n  User ubuntu\n  Port 2200\n',

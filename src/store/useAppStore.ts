@@ -1,13 +1,17 @@
 import { create } from 'zustand';
 import type {
+  AppLang,
+  Bookmark,
   FileEntry,
   HostKeyErrorPayload,
   HostKeyRecord,
   IconPackId,
   LogEntry,
+  Protocol,
   PublicAppSettings,
   PublicSite,
   SessionSummary,
+  SiteColor,
   ThemeId,
   TransferItem,
   ViewMode,
@@ -15,11 +19,13 @@ import type {
 import {
   ApiError,
   DetectedEditor,
+  UpdateCheckResult,
   api,
   connectWebSocket,
   getMediaUrl,
 } from '../lib/api.js';
 import { getExtension } from '../lib/format.js';
+import { applyLangDom } from '../lib/i18n.js';
 
 export type PaneId =
   | 'sites'
@@ -114,6 +120,41 @@ export type DialogRequest =
       resolve: (value: string | null) => void;
     };
 
+export interface FileClipboard {
+  op: 'copy' | 'cut';
+  scope: 'local' | 'remote';
+  sessionId?: string;
+  entries: FileEntry[];
+}
+
+export interface SavedSessionSnapshot {
+  siteId: string;
+  name: string;
+  protocol: Protocol;
+  host: string;
+  cwd: string;
+  color: SiteColor;
+}
+
+export const SITE_COLORS: Array<{ id: SiteColor; hex: string; label: string }> = [
+  { id: 'neutral', hex: '#64748b', label: 'Slate' },
+  { id: 'blue', hex: '#3b82f6', label: 'Blue' },
+  { id: 'indigo', hex: '#6366f1', label: 'Indigo' },
+  { id: 'violet', hex: '#8b5cf6', label: 'Violet' },
+  { id: 'purple', hex: '#a855f7', label: 'Purple' },
+  { id: 'pink', hex: '#ec4899', label: 'Pink' },
+  { id: 'rose', hex: '#f43f5e', label: 'Rose' },
+  { id: 'orange', hex: '#f97316', label: 'Orange' },
+  { id: 'amber', hex: '#f59e0b', label: 'Amber' },
+  { id: 'emerald', hex: '#10b981', label: 'Emerald' },
+  { id: 'teal', hex: '#14b8a6', label: 'Teal' },
+  { id: 'cyan', hex: '#06b6d4', label: 'Cyan' },
+];
+
+export function siteColorHex(color?: SiteColor): string {
+  return SITE_COLORS.find((c) => c.id === color)?.hex || '#3b82f6';
+}
+
 export const THEMES: Array<{
   id: ThemeId;
   name: string;
@@ -121,10 +162,14 @@ export const THEMES: Array<{
   swatch: [string, string, string];
 }> = [
   { id: 'obsidian', name: 'Obsidian Dark', isDark: true, swatch: ['#090b0f', '#141821', '#3b82f6'] },
-  { id: 'light', name: 'Studio Light', isDark: false, swatch: ['#eef1f6', '#ffffff', '#2563eb'] },
-  { id: 'nord', name: 'Nord Frost', isDark: true, swatch: ['#20252f', '#2e3440', '#88c0d0'] },
+  { id: 'oled', name: 'OLED Black', isDark: true, swatch: ['#000000', '#0a0b0e', '#38bdf8'] },
+  { id: 'dracula', name: 'Dracula', isDark: true, swatch: ['#21222c', '#282a36', '#bd93f9'] },
+  { id: 'catppuccin', name: 'Catppuccin', isDark: true, swatch: ['#11111b', '#1e1e2e', '#cba6f7'] },
   { id: 'tokyo', name: 'Tokyo Night', isDark: true, swatch: ['#13141c', '#1a1b26', '#7aa2f7'] },
+  { id: 'nord', name: 'Nord Frost', isDark: true, swatch: ['#20252f', '#2e3440', '#88c0d0'] },
   { id: 'emerald', name: 'Emerald Carbon', isDark: true, swatch: ['#080b0a', '#121816', '#10b981'] },
+  { id: 'rosepine', name: 'Rosé Pine', isDark: true, swatch: ['#13111c', '#1f1d2e', '#ebbcba'] },
+  { id: 'light', name: 'Studio Light', isDark: false, swatch: ['#eef1f6', '#ffffff', '#2563eb'] },
   { id: 'sandstone', name: 'Sandstone Warm', isDark: false, swatch: ['#ece8df', '#fffdf9', '#3b5bdb'] },
 ];
 
@@ -148,6 +193,7 @@ export function isImageFile(filename: string): boolean {
 }
 
 const STORAGE_THEME = 'neoftp.themeId';
+const STORAGE_LANG = 'neoftp.lang';
 const STORAGE_ICON_PACK = 'neoftp.iconPack';
 const STORAGE_PANES = 'neoftp.panes';
 const STORAGE_SIZES = 'neoftp.sizes';
@@ -156,6 +202,7 @@ const STORAGE_REMOTE_VIEW = 'neoftp.view.remote';
 const STORAGE_LOCAL_SORT = 'neoftp.sort.local';
 const STORAGE_REMOTE_SORT = 'neoftp.sort.remote';
 const STORAGE_REMOTE_TREE = 'neoftp.remoteTree';
+const STORAGE_LAST_SESSIONS = 'neoftp.lastSessions';
 
 const DEFAULT_SORT: SortState = { key: 'name', asc: true, folderOrder: 'first' };
 
@@ -183,12 +230,14 @@ const DEFAULT_SETTINGS: PublicAppSettings = {
   preserveTimestamps: true,
   defaultViewMode: 'details',
   showHiddenByDefault: true,
+  showHiddenFoldersByDefault: true,
   confirmDelete: true,
   doubleClickAction: 'open',
   defaultEditor: 'auto',
   customEditorPath: '',
   iconPack: 'vivid',
   themeId: 'obsidian',
+  language: 'en',
   editorFontSize: 13,
   editorWordWrap: false,
   editorTabSize: 2,
@@ -231,8 +280,51 @@ function loadThemeId(): ThemeId {
 
 function loadIconPack(): IconPackId {
   const raw = localStorage.getItem(STORAGE_ICON_PACK) as IconPackId | null;
-  if (raw === 'vivid' || raw === 'material' || raw === 'minimal') return raw;
+  if (raw && ['vivid', 'material', 'glass', 'retro', 'minimal'].includes(raw)) return raw;
   return 'vivid';
+}
+
+function loadLang(): AppLang {
+  const raw = localStorage.getItem(STORAGE_LANG);
+  return raw === 'fa' ? 'fa' : 'en';
+}
+
+function saveLastSessionsSnapshot(sessions: SessionSummary[], sessionTabs: Record<string, SessionTabCache>, activeId: string | null, activeCwd: string) {
+  try {
+    const saved: SavedSessionSnapshot[] = [];
+    const seen = new Set<string>();
+    for (const s of sessions) {
+      if (!s.siteId || seen.has(s.siteId)) continue;
+      seen.add(s.siteId);
+      const cwd = s.id === activeId ? activeCwd : sessionTabs[s.id]?.cwd || s.cwd || '/';
+      saved.push({
+        siteId: s.siteId,
+        name: s.name,
+        protocol: s.protocol,
+        host: s.host,
+        cwd,
+        color: s.color,
+      });
+    }
+    if (saved.length > 0) {
+      localStorage.setItem(STORAGE_LAST_SESSIONS, JSON.stringify(saved));
+    } else {
+      localStorage.removeItem(STORAGE_LAST_SESSIONS);
+    }
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+function loadLastSessionsSnapshot(): SavedSessionSnapshot[] {
+  try {
+    const raw = localStorage.getItem(STORAGE_LAST_SESSIONS);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
 }
 
 export function applyThemeDom(themeId: ThemeId): void {
@@ -247,12 +339,16 @@ export function applyThemeDom(themeId: ThemeId): void {
 }
 
 const initialThemeId = loadThemeId();
+const initialLang = loadLang();
 applyThemeDom(initialThemeId);
+applyLangDom(initialLang);
 
 interface AppStore {
   ready: boolean;
+  appVersion: string;
   themeId: ThemeId;
   theme: 'dark' | 'light';
+  lang: AppLang;
   iconPack: IconPackId;
   panes: PanesState;
   sizes: PaneSizes;
@@ -316,8 +412,13 @@ interface AppStore {
   editingSite: PublicSite | null;
   aiModalOpen: boolean;
   settingsModalOpen: boolean;
+  aboutModalOpen: boolean;
   syncModalOpen: boolean;
   commandPaletteOpen: boolean;
+  clipboard: FileClipboard | null;
+  pendingRestore: SavedSessionSnapshot[];
+  updateInfo: UpdateCheckResult | null;
+  checkingUpdate: boolean;
   chmodTarget: { sessionId: string; entry: FileEntry } | null;
   hostKeyPrompt: PendingHostKeyRetry | null;
   dialog: DialogRequest | null;
@@ -332,8 +433,17 @@ interface AppStore {
   // Actions
   init: () => Promise<void>;
   setThemeId: (themeId: ThemeId) => void;
+  setLang: (lang: AppLang) => void;
   toggleTheme: () => void;
   setIconPack: (pack: IconPackId) => void;
+  setClipboard: (clip: FileClipboard | null) => void;
+  clearClipboard: () => void;
+  addBookmarkForActiveSite: (remotePath: string, label?: string) => Promise<void>;
+  reorderBookmarks: (siteId: string, bookmarks: Bookmark[]) => Promise<void>;
+  dismissRestore: () => void;
+  restorePreviousSessions: (selected: SavedSessionSnapshot[]) => Promise<void>;
+  checkForUpdates: (silent?: boolean) => Promise<void>;
+  setAboutModalOpen: (open: boolean) => void;
   togglePane: (pane: PaneId) => void;
   setPaneVisible: (pane: PaneId, visible: boolean) => void;
   toggleRemoteTree: () => void;
@@ -459,8 +569,10 @@ export function subscribeWsEvents(
 
 export const useAppStore = create<AppStore>((set, get) => ({
   ready: false,
+  appVersion: '0.5.0',
   themeId: initialThemeId,
   theme: (THEMES.find((t) => t.id === initialThemeId)?.isDark ?? true) ? 'dark' : 'light',
+  lang: initialLang,
   iconPack: loadIconPack(),
   panes: loadJson(STORAGE_PANES, DEFAULT_PANES),
   sizes: loadJson(STORAGE_SIZES, DEFAULT_SIZES),
@@ -513,8 +625,13 @@ export const useAppStore = create<AppStore>((set, get) => ({
   editingSite: null,
   aiModalOpen: false,
   settingsModalOpen: false,
+  aboutModalOpen: false,
   syncModalOpen: false,
   commandPaletteOpen: false,
+  clipboard: null,
+  pendingRestore: [],
+  updateInfo: null,
+  checkingUpdate: false,
   chmodTarget: null,
   hostKeyPrompt: null,
   dialog: null,
@@ -575,6 +692,13 @@ export const useAppStore = create<AppStore>((set, get) => ({
     set({ themeId, theme: isDark ? 'dark' : 'light' });
   },
 
+  setLang: (lang) => {
+    applyLangDom(lang);
+    localStorage.setItem(STORAGE_LANG, lang);
+    set({ lang });
+    void api.updateSettings({ language: lang }).catch(() => {});
+  },
+
   toggleTheme: () => {
     const next: ThemeId = get().theme === 'dark' ? 'light' : 'obsidian';
     get().setThemeId(next);
@@ -584,6 +708,97 @@ export const useAppStore = create<AppStore>((set, get) => ({
     localStorage.setItem(STORAGE_ICON_PACK, iconPack);
     set({ iconPack });
   },
+
+  setClipboard: (clipboard) => set({ clipboard }),
+  clearClipboard: () => set({ clipboard: null }),
+
+  addBookmarkForActiveSite: async (remotePath, customLabel) => {
+    const activeSession = get().sessions.find((s) => s.id === get().activeSessionId);
+    const activeSite = activeSession?.siteId
+      ? get().sites.find((s) => s.id === activeSession.siteId)
+      : null;
+    if (!activeSite) {
+      get().toast('error', 'Save this connection as a site to pin bookmarks.');
+      return;
+    }
+    const cleanPath = remotePath.trim() || '/';
+    if (activeSite.bookmarks.some((b) => b.remotePath === cleanPath)) {
+      get().toast('info', `Already bookmarked: ${cleanPath}`);
+      return;
+    }
+    const label =
+      customLabel?.trim() ||
+      cleanPath.split('/').filter(Boolean).pop() ||
+      cleanPath;
+    const updated: Bookmark[] = [
+      ...activeSite.bookmarks,
+      {
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        label,
+        remotePath: cleanPath,
+      },
+    ];
+    try {
+      await api.updateSite(activeSite.id, { bookmarks: updated });
+      await get().refreshSites();
+      get().toast('success', `Bookmarked "${label}"`);
+    } catch (err) {
+      get().toast('error', err instanceof Error ? err.message : 'Failed to save bookmark');
+    }
+  },
+
+  reorderBookmarks: async (siteId, bookmarks) => {
+    set((s) => ({
+      sites: s.sites.map((site) => (site.id === siteId ? { ...site, bookmarks } : site)),
+    }));
+    try {
+      await api.updateSite(siteId, { bookmarks });
+    } catch (err) {
+      get().toast('error', err instanceof Error ? err.message : 'Failed to reorder bookmarks');
+      await get().refreshSites();
+    }
+  },
+
+  dismissRestore: () => {
+    localStorage.removeItem(STORAGE_LAST_SESSIONS);
+    set({ pendingRestore: [] });
+  },
+
+  restorePreviousSessions: async (selected) => {
+    set({ pendingRestore: [] });
+    if (selected.length === 0) {
+      localStorage.removeItem(STORAGE_LAST_SESSIONS);
+      return;
+    }
+    for (const snap of selected) {
+      await get().connectToSite(snap.siteId);
+      const sess = get().sessions.find((s) => s.siteId === snap.siteId);
+      if (sess && snap.cwd && snap.cwd !== sess.cwd) {
+        await get().loadRemote(snap.cwd, sess.id);
+      }
+    }
+  },
+
+  checkForUpdates: async (silent = false) => {
+    if (get().checkingUpdate) return;
+    set({ checkingUpdate: true });
+    try {
+      const info = await api.checkUpdate();
+      set({ updateInfo: info, checkingUpdate: false });
+      if (!silent) {
+        if (info.error) get().toast('info', info.error);
+        else if (info.hasUpdate) get().toast('success', `NeoFTP v${info.latestVersion} is available!`);
+        else get().toast('info', `NeoFTP v${info.currentVersion} is up to date.`);
+      }
+    } catch (err) {
+      set({ checkingUpdate: false });
+      if (!silent) {
+        get().toast('error', err instanceof Error ? err.message : 'Update check failed');
+      }
+    }
+  },
+
+  setAboutModalOpen: (aboutModalOpen) => set({ aboutModalOpen }),
 
   togglePane: (pane) => {
     const next = { ...get().panes, [pane]: !get().panes[pane] };
@@ -729,11 +944,23 @@ export const useAppStore = create<AppStore>((set, get) => ({
       if (!localStorage.getItem(STORAGE_THEME) && boot.settings.themeId) {
         applyThemeDom(boot.settings.themeId);
       }
+      if (!localStorage.getItem(STORAGE_LANG) && boot.settings.language) {
+        applyLangDom(boot.settings.language);
+      }
+      // Offer sleek Session Restore modal if user had active saved-site connections before closing
+      const prevSaved =
+        boot.sessions.length === 0
+          ? loadLastSessionsSnapshot().filter((snap) =>
+              boot.sites.some((s) => s.id === snap.siteId)
+            )
+          : [];
       set({
         ready: true,
+        appVersion: boot.version || '0.5.0',
         sites: boot.sites,
         sessions: boot.sessions,
         activeSessionId: firstSession?.id || null,
+        pendingRestore: prevSaved,
         transfers: boot.transfers,
         logs: boot.logs,
         settings: boot.settings,
@@ -742,6 +969,9 @@ export const useAppStore = create<AppStore>((set, get) => ({
         localRoots: boot.localRoots,
         localCwd: boot.localHome,
         security: boot.security,
+        ...(!localStorage.getItem(STORAGE_LANG) && boot.settings.language
+          ? { lang: boot.settings.language }
+          : {}),
         ...(!localStorage.getItem(STORAGE_ICON_PACK) && boot.settings.iconPack
           ? { iconPack: boot.settings.iconPack }
           : {}),
@@ -752,6 +982,11 @@ export const useAppStore = create<AppStore>((set, get) => ({
           ? { remoteViewMode: boot.settings.defaultViewMode }
           : {}),
       });
+
+      // Silently check GitHub Releases for updates in background shortly after boot
+      setTimeout(() => {
+        void get().checkForUpdates(true);
+      }, 3000);
 
       // Load Local & Remote in parallel for maximum startup speed
       await Promise.all([
@@ -855,6 +1090,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
       if (!get().panes.remote) get().setPaneVisible('remote', true);
       if (session.defaultLocalDir) void get().loadLocal(session.defaultLocalDir);
       await get().loadRemote(session.cwd, session.id);
+      saveLastSessionsSnapshot(get().sessions, get().sessionTabs, get().activeSessionId, get().remoteCwd);
       if (session.protocol === 'ssh' && session.supportsTerminal) {
         get().openTerminalAt(session.id, session.cwd);
       }
@@ -970,6 +1206,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
         ...(wasActive ? { remoteSelected: [] } : {}),
         ...(!nextActive ? { remoteEntries: [], remoteCwd: '/' } : {}),
       });
+      saveLastSessionsSnapshot(remaining, tabs, nextActive, get().remoteCwd);
       if (wasActive && nextActive) {
         await get().selectSession(nextActive);
       }
@@ -1056,6 +1293,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
           ),
         };
       });
+      saveLastSessionsSnapshot(get().sessions, get().sessionTabs, get().activeSessionId, get().remoteCwd);
     } catch (err) {
       set({ remoteLoading: false, remoteLoadingTarget: null });
       get().toast(

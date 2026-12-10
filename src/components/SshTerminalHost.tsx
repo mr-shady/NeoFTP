@@ -50,6 +50,34 @@ function xtermThemeFor(themeId: ThemeId) {
         cursor: '#10b981',
         selectionBackground: 'rgba(16, 185, 129, 0.25)',
       };
+    case 'oled':
+      return {
+        background: '#000000',
+        foreground: '#f8fafc',
+        cursor: '#38bdf8',
+        selectionBackground: 'rgba(56, 189, 248, 0.28)',
+      };
+    case 'dracula':
+      return {
+        background: '#282a36',
+        foreground: '#f8f8f2',
+        cursor: '#bd93f9',
+        selectionBackground: 'rgba(189, 147, 249, 0.28)',
+      };
+    case 'catppuccin':
+      return {
+        background: '#1e1e2e',
+        foreground: '#cdd6f4',
+        cursor: '#cba6f7',
+        selectionBackground: 'rgba(203, 166, 247, 0.26)',
+      };
+    case 'rosepine':
+      return {
+        background: '#191724',
+        foreground: '#e0def4',
+        cursor: '#ebbcba',
+        selectionBackground: 'rgba(235, 188, 186, 0.26)',
+      };
     case 'obsidian':
     default:
       return {

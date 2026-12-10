@@ -9,7 +9,20 @@ export type Protocol =
   | 'webdavs'
   | 's3';
 export type AuthType = 'password' | 'key' | 'agent' | 'anonymous';
-export type SiteColor = 'neutral' | 'blue' | 'emerald' | 'amber' | 'rose' | 'cyan';
+export type SiteColor =
+  | 'neutral'
+  | 'blue'
+  | 'indigo'
+  | 'violet'
+  | 'purple'
+  | 'pink'
+  | 'rose'
+  | 'orange'
+  | 'amber'
+  | 'emerald'
+  | 'teal'
+  | 'cyan';
+export type AppLang = 'en' | 'fa';
 export type AiMode = 'disabled' | 'readonly' | 'readwrite';
 export type ProxyType = 'none' | 'global' | 'socks5' | 'socks4' | 'http';
 export type ViewMode =
@@ -210,12 +223,16 @@ export interface AiPolicy {
 
 export type ThemeId =
   | 'obsidian'
-  | 'light'
-  | 'nord'
+  | 'oled'
+  | 'dracula'
+  | 'catppuccin'
   | 'tokyo'
+  | 'nord'
   | 'emerald'
+  | 'rosepine'
+  | 'light'
   | 'sandstone';
-export type IconPackId = 'vivid' | 'material' | 'minimal';
+export type IconPackId = 'vivid' | 'material' | 'glass' | 'retro' | 'minimal';
 
 export interface AppSettings {
   maxConcurrentTransfers: number;
@@ -224,12 +241,14 @@ export interface AppSettings {
   preserveTimestamps: boolean;
   defaultViewMode: ViewMode;
   showHiddenByDefault: boolean;
+  showHiddenFoldersByDefault: boolean;
   confirmDelete: boolean;
   doubleClickAction: 'open' | 'transfer';
   defaultEditor: string;
   customEditorPath?: string;
   iconPack: IconPackId;
   themeId: ThemeId;
+  language: AppLang;
   editorFontSize: number;
   editorWordWrap: boolean;
   editorTabSize: number;

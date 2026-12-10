@@ -130,6 +130,18 @@ function fileBadge(name: string): BadgeStyle {
 
 function folderPalette(name: string, pack: IconPackId) {
   const lower = name.toLowerCase();
+  if (pack === 'glass') {
+    if (lower.includes('backup') || lower.includes('archive')) return { back: '#6366f1', front: '#818cf8', accent: '#e0e7ff' };
+    if (lower.includes('asset') || lower.includes('image') || lower.includes('media')) return { back: '#0891b2', front: '#22d3ee', accent: '#cffafe' };
+    if (lower.includes('config') || lower.includes('etc')) return { back: '#0d9488', front: '#2dd4bf', accent: '#ccfbf1' };
+    return { back: '#1d4ed8', front: '#60a5fa', accent: '#dbeafe' };
+  }
+  if (pack === 'retro') {
+    if (lower.includes('backup') || lower.includes('archive')) return { back: '#1e1b4b', front: '#a855f7', accent: '#f3e8ff' };
+    if (lower.includes('public') || lower.includes('www')) return { back: '#0c4a6e', front: '#38bdf8', accent: '#e0f2fe' };
+    if (lower.includes('asset') || lower.includes('media')) return { back: '#134e4a', front: '#2dd4bf', accent: '#ccfbf1' };
+    return { back: '#451a03', front: '#f59e0b', accent: '#fef3c7' };
+  }
   if (pack === 'material') {
     if (lower.includes('backup') || lower.includes('archive')) return { back: '#9333ea', front: '#a855f7', accent: '#e9d5ff' };
     if (lower.includes('public') || lower.includes('www') || lower.includes('web')) return { back: '#0284c7', front: '#38bdf8', accent: '#bae6fd' };
@@ -142,6 +154,49 @@ function folderPalette(name: string, pack: IconPackId) {
   if (lower.includes('public') || lower.includes('www')) return { back: '#2563eb', front: '#60a5fa', accent: '#bfdbfe' };
   if (lower.includes('asset') || lower.includes('image') || lower.includes('media')) return { back: '#0d9488', front: '#2dd4bf', accent: '#99f6e4' };
   return { back: '#d97706', front: '#fbbf24', accent: '#fef08a' };
+}
+
+// Bespoke Parent Folder icon: clean folder silhouette with integrated curved Up-level arrow
+export function ParentFolderSvg({
+  pack = 'vivid',
+  size = 24,
+}: {
+  pack?: IconPackId;
+  size?: number;
+}) {
+  const isGlass = pack === 'glass';
+  const isRetro = pack === 'retro';
+  const back = isGlass ? '#334155' : isRetro ? '#0f172a' : '#475569';
+  const front = isGlass ? '#475569' : isRetro ? '#1e293b' : '#64748b';
+  const stroke = isRetro ? '#38bdf8' : 'var(--accent)';
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 32 32"
+      fill="none"
+      className="shrink-0 drop-shadow-[0_1px_2px_rgba(0,0,0,0.22)]"
+      aria-hidden="true"
+    >
+      <path
+        d="M3 8.5C3 6.84 4.34 5.5 6 5.5H12.2C13.06 5.5 13.87 5.87 14.43 6.52L15.8 8.1H26C27.66 8.1 29 9.44 29 11.1V24.5C29 26.16 27.66 27.5 26 27.5H6C4.34 27.5 3 26.16 3 24.5V8.5Z"
+        fill={back}
+      />
+      <path
+        d="M3 12.2C3 10.7 4.2 9.5 5.7 9.5H26.3C27.8 9.5 29 10.7 29 12.2V24.5C29 26.16 27.66 27.5 26 27.5H6C4.34 27.5 3 26.16 3 24.5V12.2Z"
+        fill={front}
+        stroke={isRetro ? '#38bdf8' : 'rgba(255,255,255,0.16)'}
+        strokeWidth={isRetro ? '1.3' : '0.8'}
+      />
+      <path
+        d="M19.5 22V18.2C19.5 16.54 18.16 15.2 16.5 15.2H12M12 15.2L15 12.2M12 15.2L15 18.2"
+        stroke={stroke}
+        strokeWidth="2.3"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
 }
 
 export function FolderSvg({
@@ -223,6 +278,81 @@ export function FileEntryIcon({
       return <FileText size={size} weight="duotone" className="shrink-0 text-slate-400" />;
     }
     return <File size={size} weight="duotone" className="shrink-0 text-slate-400" />;
+  }
+
+  if (pack === 'glass') {
+    return (
+      <svg
+        width={size}
+        height={size}
+        viewBox="0 0 32 32"
+        fill="none"
+        className="shrink-0 drop-shadow-[0_2px_4px_rgba(0,0,0,0.28)]"
+        aria-hidden="true"
+      >
+        <rect
+          x="3.5"
+          y="3"
+          width="25"
+          height="26"
+          rx="7"
+          fill={badge.sheet}
+          stroke={badge.bg}
+          strokeWidth="1.5"
+        />
+        <rect x="6" y="5.5" width="20" height="8" rx="4" fill="#ffffff" opacity="0.14" />
+        <rect x="6.5" y="15.5" width="19" height="9.5" rx="4" fill={badge.bg} />
+        <text
+          x="16"
+          y="22.1"
+          textAnchor="middle"
+          fill={badge.text || '#ffffff'}
+          fontFamily="var(--font-mono)"
+          fontWeight="800"
+          fontSize={badge.label.length >= 4 ? '6.1' : '7.4'}
+        >
+          {badge.label}
+        </text>
+      </svg>
+    );
+  }
+
+  if (pack === 'retro') {
+    return (
+      <svg
+        width={size}
+        height={size}
+        viewBox="0 0 32 32"
+        fill="none"
+        className="shrink-0"
+        aria-hidden="true"
+      >
+        <rect
+          x="3.5"
+          y="3.5"
+          width="25"
+          height="25"
+          rx="4"
+          fill="#0b0f17"
+          stroke={badge.bg}
+          strokeWidth="2"
+        />
+        <rect x="3.5" y="3.5" width="25" height="6" rx="2" fill={badge.bg} />
+        <circle cx="7.5" cy="6.5" r="1.1" fill="#0b0f17" />
+        <circle cx="11" cy="6.5" r="1.1" fill="#0b0f17" />
+        <text
+          x="16"
+          y="21.5"
+          textAnchor="middle"
+          fill={badge.fold}
+          fontFamily="var(--font-mono)"
+          fontWeight="800"
+          fontSize={badge.label.length >= 4 ? '6.5' : '8'}
+        >
+          {badge.label}
+        </text>
+      </svg>
+    );
   }
 
   if (pack === 'material') {
