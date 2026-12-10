@@ -8,6 +8,7 @@ import { KnownHostsStore } from './security/knownHosts.js';
 import { LocalAuthGuard } from './security/auth.js';
 import { SessionManager } from './services/sessionManager.js';
 import { TransferEngine } from './services/transferEngine.js';
+import { closeAllExternalWatches } from './services/externalEditor.js';
 import { handleApiRequest, sendJson } from './routes/api.js';
 
 const RESOLVED_FILENAME =
@@ -111,6 +112,7 @@ export async function createNeoFtpServer(options?: {
           transfers,
           port: boundPort,
           projectRoot,
+          broadcast,
         });
         return;
       }
@@ -229,6 +231,7 @@ export async function createNeoFtpServer(options?: {
     sessions,
     transfers,
     async close() {
+      closeAllExternalWatches();
       await sessions.disconnectAll();
       for (const ws of wsClients) ws.close();
       wss.close();

@@ -176,6 +176,15 @@ export interface AiPolicy {
   maxReadBytes: number;
 }
 
+export type ThemeId =
+  | 'obsidian'
+  | 'light'
+  | 'nord'
+  | 'tokyo'
+  | 'emerald'
+  | 'sandstone';
+export type IconPackId = 'vivid' | 'material' | 'minimal';
+
 export interface AppSettings {
   maxConcurrentTransfers: number;
   globalSpeedLimitKbps: number;
@@ -185,6 +194,10 @@ export interface AppSettings {
   showHiddenByDefault: boolean;
   confirmDelete: boolean;
   doubleClickAction: 'open' | 'transfer';
+  defaultEditor: string;
+  customEditorPath?: string;
+  iconPack: IconPackId;
+  themeId: ThemeId;
   editorFontSize: number;
   editorWordWrap: boolean;
   editorTabSize: number;

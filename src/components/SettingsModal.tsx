@@ -1,35 +1,51 @@
 import { useEffect, useState } from 'react';
 import {
+  ArrowClockwise,
   ArrowsLeftRight,
   Code,
   GearSix,
   Globe,
-  Moon,
+  Palette,
   SlidersHorizontal,
-  Sun,
   X,
 } from '@phosphor-icons/react';
-import type { ConflictPolicy, ProxyType, ViewMode } from '../../server/types.js';
-import { useAppStore } from '../store/useAppStore.js';
+import type {
+  ConflictPolicy,
+  IconPackId,
+  ProxyType,
+  ViewMode,
+} from '../../server/types.js';
+import { THEMES, useAppStore } from '../store/useAppStore.js';
 import { api } from '../lib/api.js';
+import { FileEntryIcon, FolderSvg } from './FileIcons.js';
 
-type SettingsTab = 'general' | 'transfers' | 'editor' | 'network';
+type SettingsTab = 'appearance' | 'general' | 'transfers' | 'editor' | 'network';
+
+const ICON_PACKS: Array<{ id: IconPackId; name: string; desc: string }> = [
+  { id: 'vivid', name: 'Fluent Vivid', desc: 'Rich golden folders & colorful file badges' },
+  { id: 'material', name: 'Material Dev', desc: 'Bold flat VS Code style colored file tiles' },
+  { id: 'minimal', name: 'Minimal Duotone', desc: 'Clean subtle duotone line icons' },
+];
 
 export function SettingsModal() {
   const {
     settingsModalOpen,
     setSettingsModalOpen,
     settings,
-    theme,
-    setTheme,
+    editors,
+    themeId,
+    setThemeId,
+    iconPack,
+    setIconPack,
     updateSecurityMeta,
     toast,
   } = useAppStore();
 
-  const [tab, setTab] = useState<SettingsTab>('general');
+  const [tab, setTab] = useState<SettingsTab>('appearance');
   const [saving, setSaving] = useState(false);
+  const [rescanning, setRescanning] = useState(false);
+  const [detectedEditors, setDetectedEditors] = useState(editors);
 
-  // Local form state synced from store when opened
   const [defaultViewMode, setDefaultViewMode] = useState<ViewMode>(settings.defaultViewMode);
   const [showHiddenByDefault, setShowHiddenByDefault] = useState(settings.showHiddenByDefault);
   const [confirmDelete, setConfirmDelete] = useState(settings.confirmDelete);
@@ -50,6 +66,8 @@ export function SettingsModal() {
     settings.preserveTimestamps
   );
 
+  const [defaultEditor, setDefaultEditor] = useState(settings.defaultEditor || 'auto');
+  const [customEditorPath, setCustomEditorPath] = useState(settings.customEditorPath || '');
   const [editorFontSize, setEditorFontSize] = useState(settings.editorFontSize);
   const [editorWordWrap, setEditorWordWrap] = useState(settings.editorWordWrap);
   const [editorTabSize, setEditorTabSize] = useState(settings.editorTabSize);
@@ -81,6 +99,7 @@ export function SettingsModal() {
 
   useEffect(() => {
     if (!settingsModalOpen) return;
+    setDetectedEditors(editors);
     setDefaultViewMode(settings.defaultViewMode);
     setShowHiddenByDefault(settings.showHiddenByDefault);
     setConfirmDelete(settings.confirmDelete);
@@ -89,6 +108,8 @@ export function SettingsModal() {
     setGlobalSpeedLimitKbps(settings.globalSpeedLimitKbps);
     setConflictPolicy(settings.conflictPolicy);
     setPreserveTimestamps(settings.preserveTimestamps);
+    setDefaultEditor(settings.defaultEditor || 'auto');
+    setCustomEditorPath(settings.customEditorPath || '');
     setEditorFontSize(settings.editorFontSize);
     setEditorWordWrap(settings.editorWordWrap);
     setEditorTabSize(settings.editorTabSize);
@@ -101,9 +122,31 @@ export function SettingsModal() {
     setProxyPort(String(settings.defaultProxy?.port || 1080));
     setProxyUser(settings.defaultProxy?.username || '');
     setProxyPass('');
-  }, [settingsModalOpen, settings]);
+  }, [settingsModalOpen, settings, editors]);
 
   if (!settingsModalOpen) return null;
+
+  const rescanEditors = async () => {
+    setRescanning(true);
+    try {
+      const res = await api.detectEditors(true);
+      setDetectedEditors(res.editors);
+      useAppStore.setState({ editors: res.editors });
+      toast('success', `Detected ${res.editors.length - 1} installed editor(s)`);
+    } catch {
+      toast('error', 'Failed to scan installed editors');
+    } finally {
+      setRescanning(false);
+    }
+  };
+
+  const pickCustomEditor = async () => {
+    const picked = await window.neoftpDesktop?.pickFile();
+    if (picked) {
+      setCustomEditorPath(picked);
+      setDefaultEditor('custom');
+    }
+  };
 
   const saveAll = async () => {
     setSaving(true);
@@ -121,6 +164,10 @@ export function SettingsModal() {
         showHiddenByDefault,
         confirmDelete,
         doubleClickAction,
+        defaultEditor,
+        customEditorPath: customEditorPath.trim(),
+        iconPack,
+        themeId,
         maxConcurrentTransfers,
         globalSpeedLimitKbps,
         conflictPolicy,
@@ -145,11 +192,14 @@ export function SettingsModal() {
   };
 
   const nav: Array<{ id: SettingsTab; label: string; icon: typeof GearSix }> = [
-    { id: 'general', label: 'General & UI', icon: SlidersHorizontal },
+    { id: 'appearance', label: 'Themes & Icons', icon: Palette },
+    { id: 'editor', label: 'Editors & Preview', icon: Code },
+    { id: 'general', label: 'Behavior', icon: SlidersHorizontal },
     { id: 'transfers', label: 'Transfers', icon: ArrowsLeftRight },
-    { id: 'editor', label: 'Editor & Preview', icon: Code },
     { id: 'network', label: 'Network & Proxy', icon: Globe },
   ];
+
+  const vsCodeInstalled = detectedEditors.some((e) => e.id === 'vscode');
 
   return (
     <div
@@ -162,9 +212,8 @@ export function SettingsModal() {
           backgroundColor: 'var(--bg-elevated)',
           boxShadow: 'var(--shadow-modal)',
         }}
-        className="flex h-[560px] max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl"
+        className="flex h-[600px] max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl"
       >
-        {/* Header */}
         <div
           className="flex items-center justify-between border-b px-5 py-3.5"
           style={{ borderColor: 'var(--border-subtle)' }}
@@ -182,7 +231,6 @@ export function SettingsModal() {
           </button>
         </div>
 
-        {/* Split Sidebar + Content */}
         <div className="flex min-h-0 flex-1 overflow-hidden">
           <nav
             className="w-48 shrink-0 space-y-1 border-r p-3"
@@ -213,37 +261,252 @@ export function SettingsModal() {
           </nav>
 
           <div className="flex-1 space-y-5 overflow-y-auto p-5 text-[13px]">
-            {tab === 'general' && (
+            {tab === 'appearance' && (
               <>
                 <div>
-                  <div className="mb-1.5 font-medium">Appearance</div>
-                  <div className="grid grid-cols-2 gap-2.5">
-                    {(
-                      [
-                        ['dark', 'Dark mode', Moon],
-                        ['light', 'Light mode', Sun],
-                      ] as const
-                    ).map(([mode, label, Icon]) => (
-                      <button
-                        key={mode}
-                        type="button"
-                        onClick={() => setTheme(mode)}
-                        className="flex items-center gap-2.5 rounded-xl border px-3.5 py-2.5 text-left font-medium cursor-pointer"
-                        style={{
-                          backgroundColor:
-                            theme === mode ? 'var(--accent-soft)' : 'var(--bg-chrome)',
-                          borderColor:
-                            theme === mode ? 'var(--accent)' : 'var(--border-subtle)',
-                          color: theme === mode ? 'var(--accent)' : 'var(--text-primary)',
-                        }}
-                      >
-                        <Icon size={16} weight="duotone" />
-                        <span>{label}</span>
-                      </button>
-                    ))}
+                  <div className="mb-2 font-semibold">Color theme</div>
+                  <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+                    {THEMES.map((t) => {
+                      const active = themeId === t.id;
+                      return (
+                        <button
+                          key={t.id}
+                          type="button"
+                          onClick={() => setThemeId(t.id)}
+                          className="neo-transition flex flex-col gap-2 rounded-xl border p-3 text-left cursor-pointer"
+                          style={{
+                            backgroundColor: active ? 'var(--accent-soft)' : 'var(--bg-chrome)',
+                            borderColor: active ? 'var(--accent)' : 'var(--border-subtle)',
+                          }}
+                        >
+                          <div className="flex items-center gap-1.5">
+                            {t.swatch.map((hex) => (
+                              <span
+                                key={hex}
+                                className="h-4 w-4 rounded-full border border-white/20"
+                                style={{ backgroundColor: hex }}
+                              />
+                            ))}
+                          </div>
+                          <div className="text-[12.5px] font-semibold">{t.name}</div>
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
 
+                <div>
+                  <div className="mb-2 font-semibold">File & folder icon pack</div>
+                  <div className="space-y-2">
+                    {ICON_PACKS.map((p) => {
+                      const active = iconPack === p.id;
+                      return (
+                        <button
+                          key={p.id}
+                          type="button"
+                          onClick={() => setIconPack(p.id)}
+                          className="neo-transition flex w-full items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-left cursor-pointer"
+                          style={{
+                            backgroundColor: active ? 'var(--accent-soft)' : 'var(--bg-chrome)',
+                            borderColor: active ? 'var(--accent)' : 'var(--border-subtle)',
+                          }}
+                        >
+                          <div>
+                            <div className="font-semibold">{p.name}</div>
+                            <div className="text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
+                              {p.desc}
+                            </div>
+                          </div>
+                          <div className="flex shrink-0 items-center gap-1.5">
+                            <FolderSvg name="public_html" pack={p.id} size={24} />
+                            <FileEntryIcon entry={{ name: 'index.html', type: 'file' }} pack={p.id} size={24} />
+                            <FileEntryIcon entry={{ name: 'app.ts', type: 'file' }} pack={p.id} size={24} />
+                            <FileEntryIcon entry={{ name: 'doc.pdf', type: 'file' }} pack={p.id} size={24} />
+                            <FileEntryIcon entry={{ name: 'backup.zip', type: 'file' }} pack={p.id} size={24} />
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </>
+            )}
+
+            {tab === 'editor' && (
+              <>
+                <div
+                  className="space-y-3 rounded-xl border p-4"
+                  style={{
+                    backgroundColor: 'var(--bg-chrome)',
+                    borderColor: 'var(--border-subtle)',
+                  }}
+                >
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <div className="font-semibold">Default code / text editor</div>
+                      <div className="text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
+                        Remote files open in your editor and auto-upload back to the server on Ctrl+S.
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={rescanning}
+                      onClick={() => void rescanEditors()}
+                      className="inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11.5px] font-medium cursor-pointer"
+                      style={{
+                        backgroundColor: 'var(--bg-surface)',
+                        borderColor: 'var(--border-subtle)',
+                      }}
+                    >
+                      <ArrowClockwise size={13} className={rescanning ? 'animate-spin' : ''} />
+                      <span>Rescan</span>
+                    </button>
+                  </div>
+
+                  <select
+                    value={defaultEditor}
+                    onChange={(e) => setDefaultEditor(e.target.value)}
+                    className="h-9.5 w-full rounded-lg border px-2.5 outline-none"
+                    style={{
+                      backgroundColor: 'var(--bg-surface)',
+                      borderColor: 'var(--border-subtle)',
+                    }}
+                  >
+                    <option value="auto">
+                      Auto ({vsCodeInstalled ? 'Visual Studio Code — detected' : 'Best available editor'})
+                    </option>
+                    {detectedEditors.map((ed) => (
+                      <option key={ed.id} value={ed.id}>
+                        {ed.name} {ed.executable !== 'builtin' ? `(${ed.executable})` : ''}
+                      </option>
+                    ))}
+                    <option value="custom">Custom editor executable...</option>
+                  </select>
+
+                  {defaultEditor === 'custom' && (
+                    <div className="flex gap-2">
+                      <input
+                        value={customEditorPath}
+                        onChange={(e) => setCustomEditorPath(e.target.value)}
+                        placeholder="C:\Path\To\Editor.exe"
+                        className="h-9 flex-1 rounded-lg border px-3 font-mono text-[12px] outline-none"
+                        style={{
+                          backgroundColor: 'var(--bg-surface)',
+                          borderColor: 'var(--border-subtle)',
+                        }}
+                      />
+                      {window.neoftpDesktop?.isDesktop && (
+                        <button
+                          type="button"
+                          onClick={() => void pickCustomEditor()}
+                          className="h-9 rounded-lg border px-3 text-[12px] font-medium cursor-pointer"
+                          style={{
+                            backgroundColor: 'var(--bg-surface)',
+                            borderColor: 'var(--border-subtle)',
+                          }}
+                        >
+                          Browse...
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-3 gap-3">
+                  <div>
+                    <label className="mb-1 block text-[12px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+                      Built-in font size (px)
+                    </label>
+                    <input
+                      type="number"
+                      min={11}
+                      max={22}
+                      value={editorFontSize}
+                      onChange={(e) => setEditorFontSize(Number(e.target.value) || 13)}
+                      className="h-9 w-full rounded-lg border px-3 font-mono tabular-nums outline-none"
+                      style={{
+                        backgroundColor: 'var(--bg-input)',
+                        borderColor: 'var(--border-subtle)',
+                      }}
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[12px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+                      Tab width
+                    </label>
+                    <select
+                      value={editorTabSize}
+                      onChange={(e) => setEditorTabSize(Number(e.target.value))}
+                      className="h-9 w-full rounded-lg border px-2.5 outline-none"
+                      style={{
+                        backgroundColor: 'var(--bg-input)',
+                        borderColor: 'var(--border-subtle)',
+                      }}
+                    >
+                      <option value={2}>2 spaces</option>
+                      <option value={4}>4 spaces</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[12px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+                      Max preview (MB)
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={50}
+                      value={maxPreviewMb}
+                      onChange={(e) => setMaxPreviewMb(Number(e.target.value) || 15)}
+                      className="h-9 w-full rounded-lg border px-3 font-mono tabular-nums outline-none"
+                      style={{
+                        backgroundColor: 'var(--bg-input)',
+                        borderColor: 'var(--border-subtle)',
+                      }}
+                    />
+                  </div>
+                </div>
+
+                <div
+                  className="space-y-3 rounded-xl border p-4"
+                  style={{
+                    backgroundColor: 'var(--bg-chrome)',
+                    borderColor: 'var(--border-subtle)',
+                  }}
+                >
+                  <label className="flex items-center justify-between cursor-pointer">
+                    <div>
+                      <div className="font-medium">Image thumbnails in gallery & list views</div>
+                      <div className="text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
+                        Stream and cache thumbnails for PNG, JPG, WebP, ICO, GIF, and SVG files
+                      </div>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={thumbnailsEnabled}
+                      onChange={(e) => setThumbnailsEnabled(e.target.checked)}
+                      className="h-4 w-4 accent-blue-500"
+                    />
+                  </label>
+                  <label className="flex items-center justify-between cursor-pointer">
+                    <div>
+                      <div className="font-medium">Word wrap in built-in editor</div>
+                      <div className="text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
+                        Wrap long lines instead of horizontal scrolling
+                      </div>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={editorWordWrap}
+                      onChange={(e) => setEditorWordWrap(e.target.checked)}
+                      className="h-4 w-4 accent-blue-500"
+                    />
+                  </label>
+                </div>
+              </>
+            )}
+
+            {tab === 'general' && (
+              <>
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <div>
                     <label className="mb-1 block text-[12px] font-medium" style={{ color: 'var(--text-secondary)' }}>
@@ -281,7 +544,7 @@ export function SettingsModal() {
                         borderColor: 'var(--border-subtle)',
                       }}
                     >
-                      <option value="open">Preview / Edit file</option>
+                      <option value="open">Preview / Edit in default editor</option>
                       <option value="transfer">Upload / Download immediately</option>
                     </select>
                   </div>
@@ -312,7 +575,7 @@ export function SettingsModal() {
                     <div>
                       <div className="font-medium">Confirm before deleting files</div>
                       <div className="text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
-                        Show a confirmation prompt prior to local or remote deletion
+                        Show a themed confirmation dialog before local or remote deletion
                       </div>
                     </div>
                     <input
@@ -403,101 +666,6 @@ export function SettingsModal() {
                     className="h-4 w-4 accent-blue-500"
                   />
                 </label>
-              </>
-            )}
-
-            {tab === 'editor' && (
-              <>
-                <div className="grid grid-cols-3 gap-3">
-                  <div>
-                    <label className="mb-1 block text-[12px] font-medium" style={{ color: 'var(--text-secondary)' }}>
-                      Editor font size (px)
-                    </label>
-                    <input
-                      type="number"
-                      min={11}
-                      max={22}
-                      value={editorFontSize}
-                      onChange={(e) => setEditorFontSize(Number(e.target.value) || 13)}
-                      className="h-9 w-full rounded-lg border px-3 font-mono tabular-nums outline-none"
-                      style={{
-                        backgroundColor: 'var(--bg-input)',
-                        borderColor: 'var(--border-subtle)',
-                      }}
-                    />
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-[12px] font-medium" style={{ color: 'var(--text-secondary)' }}>
-                      Tab width
-                    </label>
-                    <select
-                      value={editorTabSize}
-                      onChange={(e) => setEditorTabSize(Number(e.target.value))}
-                      className="h-9 w-full rounded-lg border px-2.5 outline-none"
-                      style={{
-                        backgroundColor: 'var(--bg-input)',
-                        borderColor: 'var(--border-subtle)',
-                      }}
-                    >
-                      <option value={2}>2 spaces</option>
-                      <option value={4}>4 spaces</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-[12px] font-medium" style={{ color: 'var(--text-secondary)' }}>
-                      Max preview size (MB)
-                    </label>
-                    <input
-                      type="number"
-                      min={1}
-                      max={50}
-                      value={maxPreviewMb}
-                      onChange={(e) => setMaxPreviewMb(Number(e.target.value) || 15)}
-                      className="h-9 w-full rounded-lg border px-3 font-mono tabular-nums outline-none"
-                      style={{
-                        backgroundColor: 'var(--bg-input)',
-                        borderColor: 'var(--border-subtle)',
-                      }}
-                    />
-                  </div>
-                </div>
-
-                <div
-                  className="space-y-3 rounded-xl border p-4"
-                  style={{
-                    backgroundColor: 'var(--bg-chrome)',
-                    borderColor: 'var(--border-subtle)',
-                  }}
-                >
-                  <label className="flex items-center justify-between cursor-pointer">
-                    <div>
-                      <div className="font-medium">Image thumbnails in gallery & list views</div>
-                      <div className="text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
-                        Stream and cache thumbnails for PNG, JPG, WebP, ICO, GIF, and SVG files
-                      </div>
-                    </div>
-                    <input
-                      type="checkbox"
-                      checked={thumbnailsEnabled}
-                      onChange={(e) => setThumbnailsEnabled(e.target.checked)}
-                      className="h-4 w-4 accent-blue-500"
-                    />
-                  </label>
-                  <label className="flex items-center justify-between cursor-pointer">
-                    <div>
-                      <div className="font-medium">Word wrap in code editor</div>
-                      <div className="text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
-                        Wrap long lines instead of horizontal scrolling
-                      </div>
-                    </div>
-                    <input
-                      type="checkbox"
-                      checked={editorWordWrap}
-                      onChange={(e) => setEditorWordWrap(e.target.checked)}
-                      className="h-4 w-4 accent-blue-500"
-                    />
-                  </label>
-                </div>
               </>
             )}
 
@@ -658,7 +826,6 @@ export function SettingsModal() {
           </div>
         </div>
 
-        {/* Footer */}
         <div
           className="flex items-center justify-end gap-2 border-t px-5 py-3"
           style={{
@@ -681,7 +848,7 @@ export function SettingsModal() {
             type="button"
             disabled={saving}
             onClick={() => void saveAll()}
-            className="h-9 rounded-lg px-4 text-[13px] font-medium cursor-pointer disabled:opacity-50"
+            className="h-9 rounded-lg px-4 text-[13px] font-semibold cursor-pointer disabled:opacity-50"
             style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-fg)' }}
           >
             {saving ? 'Saving...' : 'Save settings'}

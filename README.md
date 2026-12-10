@@ -15,7 +15,7 @@
 </p>
 
 <p align="center">
-  <img alt="Version" src="https://img.shields.io/badge/version-0.2.0-2F6FED">
+  <img alt="Version" src="https://img.shields.io/badge/version-0.3.0-2F6FED">
   <img alt="Platforms" src="https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-5B6577">
   <img alt="Protocols" src="https://img.shields.io/badge/protocols-SFTP%20%7C%20FTP%20%7C%20FTPS-5B6577">
   <img alt="MCP Ready" src="https://img.shields.io/badge/AI%20Bridge-MCP%20%2B%20REST-10B981">
@@ -40,8 +40,10 @@
 ## Features
 
 - **High-speed SFTP, FTP & FTPS engine** — pipelined `fastPut`/`fastGet` SFTP transfers, pooled parallel FTP/FTPS data connections, multi-tab sessions, and a concurrent transfer queue (`1–12` workers) with live speed, ETA, pause, resume, cancel, and retry.
-- **File Explorer-grade navigation** — clickable breadcrumb address bar (double-click or `Ctrl+L` to edit full path), Back/Forward/Up history (`Alt+Left` / `Alt+Right` / mouse side buttons), `..` parent row, zero layout shift on selection, and smooth loading feedback on every folder open.
-- **5 view modes & live image preview** — switch instantly between **Details list**, **List with thumbnails**, **Small icons**, **Medium thumbnails**, and **Large thumbnails**. Double-click PNG, JPG, WebP, ICO, GIF, SVG, PDF, audio, or video files for an interactive preview with zoom & checkerboard canvas (plus visual/code toggle for SVG) — or edit code directly on the server with CodeMirror 6 (`Ctrl+S`).
+- **Explorer-grade navigation & Host Directory Tree** — large Back/Forward/Up buttons (`Alt+Left` / `Alt+Right` / mouse side buttons), clickable breadcrumb bar (double-click or `Ctrl+L` to edit path), collapsible remote host directory tree, recursive remote file search, batch multi-rename, SHA-256/MD5 checksums, and selectable/copyable path bar.
+- **6 color themes & 3 colorful icon packs** — switch instantaneously between **Obsidian Dark**, **Studio Light**, **Nord Frost**, **Tokyo Night**, **Emerald Carbon**, and **Sandstone Warm**, and pick from **Fluent Vivid**, **Material Dev**, or **Minimal Duotone** file/folder icon packs across **5 view modes** (Details, List + Thumbnails, Small Icons, Medium Thumbnails, Large Thumbnails).
+- **VS Code live editing & Rich media preview** — auto-detects **VS Code** (default), Cursor, Antigravity IDE, Windsurf, Sublime Text, and Notepad++; saving a remote file in VS Code automatically uploads it back to the server! Press `Space` for instant Quick Look on PNG, JPG, WebP, ICO, GIF, SVG, PDF, audio, video, or code.
+- **Sites Sidebar + Connect Popup (`Ctrl+O`)** — high-contrast collapsible site folders, green live-connected indicator, Play/Pause connect & disconnect controls with inline loading spinner, right-click Edit/Copy/Delete, multi-tab parallel sessions with instant tab caching, and WinSCP `.ini` import.
 - **Complete pane control** — independently toggle and resize all 6 panes (**Sites**, **Local**, **Remote**, **Editor & Preview**, **Transfer Queue**, **Console & Log**) or switch layout presets (*Commander*, *Explorer*, *Code Studio*, *Full Ops*).
 - **Advanced Site Manager & per-site proxies** — folder groups, color tags, Password / SSH Private Key auth, bookmarks, connection latency tester, JSON & `WinSCP.ini` import, and dedicated **SOCKS5 / SOCKS4 / HTTP CONNECT proxy** configuration globally or per site.
 - **WinSCP-class operations** — visual 3×3 + octal Chmod editor, local↔remote Directory Compare & Synchronize, drag-and-drop between panes or from OS Explorer, remote SSH/FTP command console, and Command Palette (`Ctrl+K`).
@@ -73,9 +75,9 @@ Grab the native desktop build from **[GitHub Releases](https://github.com/mr-sha
 
 | Platform | Packages |
 | --- | --- |
-| **Windows (x64)** | `NeoFTP-Setup-0.2.0.exe` (Installer) · `NeoFTP-0.2.0-Windows-Portable.exe` (Portable) |
-| **macOS (Apple Silicon & Intel)** | `NeoFTP-0.2.0-macOS-arm64.dmg` · `NeoFTP-0.2.0-macOS-x64.dmg` |
-| **Linux (x64)** | `NeoFTP-0.2.0-Linux-x64.AppImage` · `NeoFTP-0.2.0-Linux-x64.deb` |
+| **Windows (x64)** | `NeoFTP-Setup-0.3.0.exe` (Installer) · `NeoFTP-0.3.0-Windows-Portable.exe` (Portable) |
+| **macOS (Apple Silicon & Intel)** | `NeoFTP-0.3.0-macOS-arm64.dmg` · `NeoFTP-0.3.0-macOS-x64.dmg` |
+| **Linux (x64)** | `NeoFTP-0.3.0-Linux-x64.AppImage` · `NeoFTP-0.3.0-Linux-x64.deb` |
 
 ## Run from source
 

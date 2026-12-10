@@ -24,6 +24,7 @@ export function AiBridgeModal() {
     knownHosts,
     refreshSites,
     updateSecurityMeta,
+    confirmDialog,
     toast,
   } = useAppStore();
 
@@ -50,9 +51,13 @@ export function AiBridgeModal() {
   };
 
   const rotateToken = async () => {
-    if (!window.confirm('Rotate API token? Connected AI agents will need the new token.')) {
-      return;
-    }
+    const ok = await confirmDialog({
+      title: 'Rotate AI API token',
+      message: 'Existing AI agents and MCP configs will need the new token to reconnect.',
+      confirmLabel: 'Rotate token',
+      danger: true,
+    });
+    if (!ok) return;
     try {
       const res = await api.rotateAiToken();
       updateSecurityMeta({ aiToken: res.aiToken, mcpConfig: res.mcpConfig });

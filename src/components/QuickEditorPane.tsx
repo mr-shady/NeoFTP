@@ -1,28 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
-import { EditorState, Compartment } from '@codemirror/state';
-import {
-  EditorView,
-  keymap,
-  lineNumbers,
-  highlightActiveLine,
-  highlightActiveLineGutter,
-} from '@codemirror/view';
-import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
-import {
-  defaultHighlightStyle,
-  syntaxHighlighting,
-  bracketMatching,
-} from '@codemirror/language';
-import { searchKeymap, highlightSelectionMatches } from '@codemirror/search';
-import { javascript } from '@codemirror/lang-javascript';
-import { json } from '@codemirror/lang-json';
-import { html } from '@codemirror/lang-html';
-import { css } from '@codemirror/lang-css';
-import { python } from '@codemirror/lang-python';
-import { markdown } from '@codemirror/lang-markdown';
-import { xml } from '@codemirror/lang-xml';
-import { yaml } from '@codemirror/lang-yaml';
-import { oneDark } from '@codemirror/theme-one-dark';
+import { Suspense, lazy, useEffect, useState } from 'react';
 import {
   Code,
   Copy,
@@ -38,43 +14,10 @@ import {
 } from '@phosphor-icons/react';
 import { isImageFile, useAppStore } from '../store/useAppStore.js';
 import { api } from '../lib/api.js';
-import { formatBytes, formatDate, getExtension } from '../lib/format.js';
+import { formatBytes, formatDate } from '../lib/format.js';
 
-function languageForFile(name: string) {
-  const ext = getExtension(name);
-  switch (ext) {
-    case 'js':
-    case 'mjs':
-    case 'cjs':
-    case 'jsx':
-      return javascript({ jsx: true });
-    case 'ts':
-    case 'tsx':
-      return javascript({ jsx: true, typescript: true });
-    case 'json':
-    case 'jsonc':
-      return json();
-    case 'html':
-    case 'htm':
-      return html();
-    case 'css':
-    case 'scss':
-      return css();
-    case 'py':
-      return python();
-    case 'md':
-    case 'markdown':
-      return markdown();
-    case 'xml':
-    case 'svg':
-      return xml();
-    case 'yml':
-    case 'yaml':
-      return yaml();
-    default:
-      return [];
-  }
-}
+// Lazy-load CodeMirror 6 on first code file open for fast desktop startup
+const CodeMirrorHost = lazy(() => import('./CodeMirrorHost.js'));
 
 export function QuickEditorPane({ width }: { width: number }) {
   const {
@@ -91,10 +34,6 @@ export function QuickEditorPane({ width }: { width: number }) {
     setPaneVisible,
     toast,
   } = useAppStore();
-
-  const hostRef = useRef<HTMLDivElement>(null);
-  const viewRef = useRef<EditorView | null>(null);
-  const themeCompRef = useRef(new Compartment());
 
   const [svgView, setSvgView] = useState<'preview' | 'code'>('preview');
   const [imgZoom, setImgZoom] = useState<'fit' | number>('fit');
@@ -127,74 +66,6 @@ export function QuickEditorPane({ width }: { width: number }) {
     !editorDoc.binary &&
     editorDoc.content !== editorDoc.originalContent;
 
-  useEffect(() => {
-    if (!hostRef.current || !showCodeEditor || !editorDoc) {
-      viewRef.current?.destroy();
-      viewRef.current = null;
-      return;
-    }
-
-    const saveKeymap = keymap.of([
-      {
-        key: 'Mod-s',
-        run: () => {
-          void useAppStore.getState().saveEditorFile();
-          return true;
-        },
-      },
-    ]);
-
-    const fontTheme = EditorView.theme({
-      '&': { fontSize: `${settings.editorFontSize || 13}px` },
-    });
-
-    const state = EditorState.create({
-      doc: editorDoc.content,
-      extensions: [
-        lineNumbers(),
-        highlightActiveLine(),
-        highlightActiveLineGutter(),
-        history(),
-        bracketMatching(),
-        highlightSelectionMatches(),
-        syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
-        languageForFile(editorDoc.name),
-        fontTheme,
-        ...(settings.editorWordWrap ? [EditorView.lineWrapping] : []),
-        themeCompRef.current.of(theme === 'dark' ? oneDark : []),
-        keymap.of([...defaultKeymap, ...historyKeymap, ...searchKeymap]),
-        saveKeymap,
-        EditorView.updateListener.of((u) => {
-          if (u.docChanged) {
-            updateEditorContent(u.state.doc.toString());
-          }
-        }),
-      ],
-    });
-
-    viewRef.current?.destroy();
-    viewRef.current = new EditorView({ state, parent: hostRef.current });
-
-    return () => {
-      viewRef.current?.destroy();
-      viewRef.current = null;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [
-    editorDoc?.path,
-    editorDoc?.scope,
-    showCodeEditor,
-    settings.editorFontSize,
-    settings.editorWordWrap,
-  ]);
-
-  useEffect(() => {
-    if (!viewRef.current) return;
-    viewRef.current.dispatch({
-      effects: themeCompRef.current.reconfigure(theme === 'dark' ? oneDark : []),
-    });
-  }, [theme]);
-
   const handleDownloadCurrent = async () => {
     if (!editorDoc || editorDoc.scope !== 'remote' || !editorDoc.sessionId) return;
     const url = await api.downloadBrowserUrl(editorDoc.sessionId, editorDoc.path);
@@ -215,7 +86,7 @@ export function QuickEditorPane({ width }: { width: number }) {
     >
       {/* Header */}
       <div
-        className="flex h-10 shrink-0 items-center justify-between gap-2 border-b px-3 select-none"
+        className="flex h-11 shrink-0 items-center justify-between gap-2 border-b px-3 select-none"
         style={{
           backgroundColor: 'var(--bg-chrome)',
           borderColor: 'var(--border-subtle)',
@@ -235,13 +106,9 @@ export function QuickEditorPane({ width }: { width: number }) {
               className="shrink-0 rounded px-1.5 py-0.5 font-mono text-[10px] uppercase"
               style={{
                 backgroundColor:
-                  editorDoc.scope === 'remote'
-                    ? 'var(--accent-soft)'
-                    : 'var(--bg-hover)',
+                  editorDoc.scope === 'remote' ? 'var(--accent-soft)' : 'var(--bg-hover)',
                 color:
-                  editorDoc.scope === 'remote'
-                    ? 'var(--accent)'
-                    : 'var(--text-secondary)',
+                  editorDoc.scope === 'remote' ? 'var(--accent)' : 'var(--text-secondary)',
               }}
             >
               {editorDoc.scope}
@@ -342,9 +209,7 @@ export function QuickEditorPane({ width }: { width: number }) {
         ) : (editorDoc.mediaKind === 'image' ||
             (editorDoc.mediaKind === 'svg' && svgView === 'preview')) &&
           editorDoc.mediaUrl ? (
-          /* Rich Image & SVG Previewer */
           <div className="flex min-h-0 flex-1 flex-col">
-            {/* Image Controls Strip */}
             <div
               className="flex h-9 shrink-0 items-center justify-between gap-2 border-b px-3 text-[11.5px] select-none"
               style={{
@@ -433,7 +298,6 @@ export function QuickEditorPane({ width }: { width: number }) {
               </div>
             </div>
 
-            {/* Preview Stage */}
             <div
               className={`relative flex min-h-0 flex-1 items-center justify-center overflow-auto p-5 ${
                 imgBg === 'checker'
@@ -478,14 +342,14 @@ export function QuickEditorPane({ width }: { width: number }) {
             </div>
 
             <div
-              className="flex h-7 shrink-0 items-center justify-between border-t px-3 font-mono text-[11px] tabular-nums"
+              className="flex h-8 shrink-0 items-center justify-between border-t px-3 font-mono text-[11px] tabular-nums"
               style={{
                 backgroundColor: 'var(--bg-chrome)',
                 borderColor: 'var(--border-subtle)',
                 color: 'var(--text-muted)',
               }}
             >
-              <span className="truncate">{editorDoc.path}</span>
+              <span className="truncate select-text cursor-text">{editorDoc.path}</span>
               <span className="shrink-0">
                 {imgDims ? `${imgDims.w}×${imgDims.h}px · ` : ''}
                 {formatBytes(editorDoc.size)}
@@ -529,16 +393,34 @@ export function QuickEditorPane({ width }: { width: number }) {
           </div>
         ) : (
           <div className="flex min-h-0 flex-1 flex-col">
-            <div ref={hostRef} className="min-h-0 flex-1 overflow-hidden" />
+            <Suspense
+              fallback={
+                <div className="flex flex-1 items-center justify-center gap-2 text-[12.5px]" style={{ color: 'var(--text-muted)' }}>
+                  <SpinnerGap size={18} className="animate-spin" style={{ color: 'var(--accent)' }} />
+                  <span>Loading code editor...</span>
+                </div>
+              }
+            >
+              <CodeMirrorHost
+                fileKey={`${editorDoc.scope}:${editorDoc.path}`}
+                fileName={editorDoc.name}
+                initialDoc={editorDoc.content}
+                isDark={theme === 'dark'}
+                fontSize={settings.editorFontSize || 13}
+                wordWrap={Boolean(settings.editorWordWrap)}
+                onChange={updateEditorContent}
+                onSave={() => void useAppStore.getState().saveEditorFile()}
+              />
+            </Suspense>
             <div
-              className="flex h-7 shrink-0 items-center justify-between border-t px-3 font-mono text-[11px]"
+              className="flex h-8 shrink-0 items-center justify-between border-t px-3 font-mono text-[11px]"
               style={{
                 backgroundColor: 'var(--bg-chrome)',
                 borderColor: 'var(--border-subtle)',
                 color: 'var(--text-muted)',
               }}
             >
-              <span className="truncate">{editorDoc.path}</span>
+              <span className="truncate select-text cursor-text">{editorDoc.path}</span>
               <span className="shrink-0 tabular-nums">
                 {formatBytes(editorDoc.size)} · Ctrl+S to save
               </span>
@@ -549,7 +431,7 @@ export function QuickEditorPane({ width }: { width: number }) {
         <div className="flex-1 overflow-y-auto p-4 text-[13px]">
           <div className="font-semibold break-all">{inspectedEntry.entry.name}</div>
           <div
-            className="mt-0.5 font-mono text-[11.5px] break-all"
+            className="mt-0.5 font-mono text-[11.5px] break-all select-text cursor-text"
             style={{ color: 'var(--text-muted)' }}
           >
             {inspectedEntry.entry.path}
@@ -598,7 +480,8 @@ export function QuickEditorPane({ width }: { width: number }) {
                   void openFileInEditor(
                     inspectedEntry.scope,
                     inspectedEntry.entry,
-                    activeSessionId ?? undefined
+                    activeSessionId ?? undefined,
+                    { forceBuiltin: true }
                   )
                 }
                 className="neo-transition inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[12.5px] font-medium cursor-pointer"
@@ -612,7 +495,7 @@ export function QuickEditorPane({ width }: { width: number }) {
                 <span>
                   {isImageFile(inspectedEntry.entry.name)
                     ? 'Preview image'
-                    : 'Open in editor'}
+                    : 'Quick Edit'}
                 </span>
               </button>
             )}
@@ -659,10 +542,10 @@ export function QuickEditorPane({ width }: { width: number }) {
         >
           <ImageIcon size={28} weight="duotone" className="mb-2 opacity-60" />
           <div className="font-medium" style={{ color: 'var(--text-secondary)' }}>
-            Preview & Inline Editor
+            Quick Look & Built-in Editor
           </div>
           <p className="mt-1 max-w-[240px] text-[12px] leading-relaxed">
-            Double-click any image, PDF, or text file (or press F4) to preview or edit directly on the server.
+            Press Space on any file for instant preview, or double-click text files to edit in your preferred editor.
           </p>
         </div>
       )}

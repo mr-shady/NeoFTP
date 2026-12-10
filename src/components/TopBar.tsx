@@ -7,26 +7,22 @@ import {
   GearSix,
   HardDrive,
   Layout,
-  Moon,
+  Palette,
+  Plug,
   Plus,
   Queue,
   Robot,
   SidebarSimple,
-  Sun,
+  SpinnerGap,
   TerminalWindow,
   X,
 } from '@phosphor-icons/react';
-import { LayoutPreset, PaneId, useAppStore } from '../store/useAppStore.js';
-import type { SiteColor } from '../../server/types.js';
-
-const COLOR_DOT: Record<SiteColor, string> = {
-  neutral: 'bg-slate-400',
-  blue: 'bg-blue-500',
-  emerald: 'bg-emerald-500',
-  amber: 'bg-amber-500',
-  rose: 'bg-rose-500',
-  cyan: 'bg-cyan-500',
-};
+import {
+  LayoutPreset,
+  PaneId,
+  THEMES,
+  useAppStore,
+} from '../store/useAppStore.js';
 
 const PANE_ITEMS: Array<{
   id: PaneId;
@@ -37,7 +33,7 @@ const PANE_ITEMS: Array<{
   { id: 'sites', label: 'Sites', desc: 'Site manager & bookmarks', icon: SidebarSimple },
   { id: 'local', label: 'Local', desc: 'Local machine filesystem', icon: HardDrive },
   { id: 'remote', label: 'Remote', desc: 'Connected server files', icon: Desktop },
-  { id: 'editor', label: 'Editor', desc: 'Fast inline editor & inspector', icon: Code },
+  { id: 'editor', label: 'Editor', desc: 'Fast inline editor & preview', icon: Code },
   { id: 'transfers', label: 'Queue', desc: 'Concurrent transfer queue', icon: Queue },
   { id: 'console', label: 'Console', desc: 'Activity log & SSH/FTP shell', icon: TerminalWindow },
 ];
@@ -51,16 +47,17 @@ const PRESETS: Array<{ id: LayoutPreset; label: string; detail: string }> = [
 
 export function TopBar() {
   const {
-    theme,
-    toggleTheme,
+    themeId,
+    setThemeId,
     panes,
     togglePane,
     applyPreset,
     sessions,
     activeSessionId,
+    connectingSiteId,
     selectSession,
     disconnectSession,
-    openNewSiteModal,
+    setSitesPopupOpen,
     setAiModalOpen,
     setSettingsModalOpen,
     setSyncModalOpen,
@@ -70,33 +67,42 @@ export function TopBar() {
   } = useAppStore();
 
   const [paneMenuOpen, setPaneMenuOpen] = useState(false);
-  const menuRef = useRef<HTMLDivElement>(null);
+  const [themeMenuOpen, setThemeMenuOpen] = useState(false);
+  const paneRef = useRef<HTMLDivElement>(null);
+  const themeRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!paneMenuOpen) return;
+    if (!paneMenuOpen && !themeMenuOpen) return;
     const onDown = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+      if (paneRef.current && !paneRef.current.contains(e.target as Node)) {
         setPaneMenuOpen(false);
+      }
+      if (themeRef.current && !themeRef.current.contains(e.target as Node)) {
+        setThemeMenuOpen(false);
       }
     };
     window.addEventListener('mousedown', onDown);
     return () => window.removeEventListener('mousedown', onDown);
-  }, [paneMenuOpen]);
+  }, [paneMenuOpen, themeMenuOpen]);
 
-  const activeTransfers = transfers.filter(
+  const runningTransfers = transfers.filter(
     (t) => t.status === 'running' || t.status === 'queued'
-  ).length;
+  );
+  const totalBytes = runningTransfers.reduce((a, t) => a + t.totalBytes, 0);
+  const doneBytes = runningTransfers.reduce((a, t) => a + t.bytesTransferred, 0);
+  const overallPct = totalBytes > 0 ? Math.min(99, Math.round((doneBytes / totalBytes) * 100)) : 0;
+
   const aiMode = settings.aiPolicy.mode;
 
   return (
     <header
-      className="flex h-[50px] shrink-0 items-center justify-between gap-2 border-b px-3 select-none"
+      className="flex h-[52px] shrink-0 items-center justify-between gap-2 border-b px-3 select-none"
       style={{
         backgroundColor: 'var(--bg-chrome)',
         borderColor: 'var(--border-subtle)',
       }}
     >
-      {/* Left: Brand & New Site */}
+      {/* Left: Brand & Connect Popup Trigger */}
       <div className="flex items-center gap-2.5 shrink-0">
         <div className="flex items-center gap-2">
           <div
@@ -126,43 +132,48 @@ export function TopBar() {
 
         <button
           type="button"
-          onClick={openNewSiteModal}
-          className="neo-transition inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-[13px] font-medium cursor-pointer active:scale-[0.98]"
+          title="Open Site Manager & Connect (Ctrl+O)"
+          onClick={() => setSitesPopupOpen(true)}
+          className="neo-transition inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-[13px] font-semibold cursor-pointer active:scale-[0.98]"
           style={{
             backgroundColor: 'var(--accent)',
             color: 'var(--accent-fg)',
           }}
         >
-          <Plus size={14} weight="bold" />
-          <span>New site</span>
+          {connectingSiteId ? (
+            <SpinnerGap size={14} weight="bold" className="animate-spin" />
+          ) : (
+            <Plug size={14} weight="bold" />
+          )}
+          <span>{connectingSiteId ? 'Connecting...' : 'Connect'}</span>
         </button>
       </div>
 
-      {/* Center: Session Tabs */}
-      <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto px-1">
+      {/* Center: Multi-Site Connected Session Tabs */}
+      <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto no-scrollbar px-1">
         {sessions.map((s) => {
           const active = s.id === activeSessionId;
           return (
             <div
               key={s.id}
               onClick={() => void selectSession(s.id)}
-              className="neo-transition group flex h-8 max-w-[220px] shrink-0 items-center gap-2 rounded-lg border px-2.5 text-[13px] cursor-pointer"
+              className="neo-transition group flex h-8 max-w-[230px] shrink-0 items-center gap-2 rounded-lg border px-2.5 text-[13px] cursor-pointer"
               style={{
                 backgroundColor: active ? 'var(--bg-surface)' : 'transparent',
-                borderColor: active ? 'var(--border-strong)' : 'transparent',
+                borderColor: active ? 'var(--success)' : 'var(--border-subtle)',
                 color: active ? 'var(--text-primary)' : 'var(--text-secondary)',
               }}
             >
               <span
-                className={`h-2 w-2 shrink-0 rounded-full ${COLOR_DOT[s.color] || 'bg-blue-500'}`}
+                className="h-2 w-2 shrink-0 rounded-full"
+                style={{
+                  backgroundColor: 'var(--success)',
+                  boxShadow: active ? '0 0 7px rgba(16, 185, 129, 0.75)' : 'none',
+                }}
               />
               <span className="truncate font-medium">{s.name}</span>
-              <span
-                className="font-mono text-[10px] uppercase opacity-70"
-              >
-                {s.protocol === 'ftps-explicit' || s.protocol === 'ftps-implicit'
-                  ? 'FTPS'
-                  : s.protocol.toUpperCase()}
+              <span className="font-mono text-[10px] uppercase opacity-65">
+                {s.protocol.startsWith('ftps') ? 'FTPS' : s.protocol.toUpperCase()}
               </span>
               <button
                 type="button"
@@ -171,16 +182,31 @@ export function TopBar() {
                   e.stopPropagation();
                   void disconnectSession(s.id);
                 }}
-                className="neo-transition ml-0.5 rounded p-0.5 opacity-50 hover:opacity-100 hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer"
+                className="neo-transition ml-0.5 rounded p-0.5 opacity-55 hover:opacity-100 hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer"
               >
                 <X size={12} />
               </button>
             </div>
           );
         })}
+
+        {sessions.length > 0 && (
+          <button
+            type="button"
+            title="Connect to another server in a new tab (Ctrl+O)"
+            onClick={() => setSitesPopupOpen(true)}
+            className="neo-transition flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border opacity-70 hover:opacity-100 cursor-pointer"
+            style={{
+              backgroundColor: 'var(--bg-surface)',
+              borderColor: 'var(--border-subtle)',
+            }}
+          >
+            <Plus size={13} weight="bold" />
+          </button>
+        )}
       </div>
 
-      {/* Right: Pane Manager, Tools, Theme */}
+      {/* Right: Pane Manager, Tools, Themes, Settings */}
       <div className="flex items-center gap-1.5 shrink-0">
         {/* Direct Pane Toggle Strip */}
         <div
@@ -210,15 +236,16 @@ export function TopBar() {
               >
                 <Icon size={14} weight={on ? 'duotone' : 'regular'} />
                 <span className="hidden xl:inline">{item.label}</span>
-                {item.id === 'transfers' && activeTransfers > 0 && (
+                {item.id === 'transfers' && runningTransfers.length > 0 && (
                   <span
-                    className="ml-0.5 rounded-full px-1 text-[10px] font-mono tabular-nums"
+                    className="ml-0.5 inline-flex items-center gap-1 rounded-full px-1.5 text-[10px] font-mono tabular-nums"
                     style={{
                       backgroundColor: 'var(--accent)',
                       color: 'var(--accent-fg)',
                     }}
                   >
-                    {activeTransfers}
+                    <SpinnerGap size={9} className="animate-spin" />
+                    <span>{overallPct > 0 ? `${overallPct}%` : runningTransfers.length}</span>
                   </span>
                 )}
               </button>
@@ -227,7 +254,7 @@ export function TopBar() {
         </div>
 
         {/* Panes & Presets Popover */}
-        <div className="relative" ref={menuRef}>
+        <div className="relative" ref={paneRef}>
           <button
             type="button"
             title="Pane manager & layout presets"
@@ -275,10 +302,7 @@ export function TopBar() {
                           <div className="text-[13px] font-medium leading-tight">
                             {item.label}
                           </div>
-                          <div
-                            className="text-[11px]"
-                            style={{ color: 'var(--text-muted)' }}
-                          >
+                          <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
                             {item.desc}
                           </div>
                         </div>
@@ -301,10 +325,7 @@ export function TopBar() {
                 })}
               </div>
 
-              <div
-                className="my-2.5 border-t"
-                style={{ borderColor: 'var(--border-subtle)' }}
-              />
+              <div className="my-2.5 border-t" style={{ borderColor: 'var(--border-subtle)' }} />
               <div className="mb-1.5 text-[12px] font-semibold" style={{ color: 'var(--text-secondary)' }}>
                 Quick layouts
               </div>
@@ -324,10 +345,7 @@ export function TopBar() {
                     }}
                   >
                     <div className="text-[12.5px] font-medium">{p.label}</div>
-                    <div
-                      className="truncate text-[10.5px]"
-                      style={{ color: 'var(--text-muted)' }}
-                    >
+                    <div className="truncate text-[10.5px]" style={{ color: 'var(--text-muted)' }}>
                       {p.detail}
                     </div>
                   </button>
@@ -417,20 +435,71 @@ export function TopBar() {
           <GearSix size={16} weight="duotone" />
         </button>
 
-        {/* Theme Switch */}
-        <button
-          type="button"
-          title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
-          onClick={toggleTheme}
-          className="neo-transition flex h-8 w-8 items-center justify-center rounded-lg border cursor-pointer active:scale-[0.96]"
-          style={{
-            backgroundColor: 'var(--bg-surface)',
-            borderColor: 'var(--border-subtle)',
-            color: 'var(--text-primary)',
-          }}
-        >
-          {theme === 'dark' ? <Sun size={16} weight="duotone" /> : <Moon size={16} weight="duotone" />}
-        </button>
+        {/* 6-Theme Picker */}
+        <div className="relative" ref={themeRef}>
+          <button
+            type="button"
+            title="Switch theme (6 themes)"
+            onClick={() => setThemeMenuOpen((o) => !o)}
+            className="neo-transition flex h-8 w-8 items-center justify-center rounded-lg border cursor-pointer active:scale-[0.96]"
+            style={{
+              backgroundColor: themeMenuOpen ? 'var(--bg-hover)' : 'var(--bg-surface)',
+              borderColor: 'var(--border-subtle)',
+              color: 'var(--text-primary)',
+            }}
+          >
+            <Palette size={16} weight="duotone" style={{ color: 'var(--accent)' }} />
+          </button>
+
+          {themeMenuOpen && (
+            <div
+              className="absolute right-0 top-10 z-50 w-56 rounded-xl p-2"
+              style={{
+                backgroundColor: 'var(--bg-elevated)',
+                boxShadow: 'var(--shadow-popover)',
+              }}
+            >
+              <div
+                className="mb-1.5 px-2 text-[11.5px] font-semibold"
+                style={{ color: 'var(--text-muted)' }}
+              >
+                Color theme
+              </div>
+              <div className="space-y-1">
+                {THEMES.map((t) => {
+                  const active = t.id === themeId;
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => {
+                        setThemeId(t.id);
+                        setThemeMenuOpen(false);
+                      }}
+                      className="neo-transition flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-[12.5px] cursor-pointer"
+                      style={{
+                        backgroundColor: active ? 'var(--accent-soft)' : 'transparent',
+                        color: active ? 'var(--accent)' : 'var(--text-primary)',
+                        fontWeight: active ? 600 : 400,
+                      }}
+                    >
+                      <span>{t.name}</span>
+                      <div className="flex items-center gap-1">
+                        {t.swatch.map((hex) => (
+                          <span
+                            key={hex}
+                            className="h-3.5 w-3.5 rounded-full border border-white/20"
+                            style={{ backgroundColor: hex }}
+                          />
+                        ))}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </div>
       </div>
     </header>
   );

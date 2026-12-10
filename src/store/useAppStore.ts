@@ -3,17 +3,23 @@ import type {
   FileEntry,
   HostKeyErrorPayload,
   HostKeyRecord,
+  IconPackId,
   LogEntry,
   PublicAppSettings,
   PublicSite,
   SessionSummary,
+  ThemeId,
   TransferItem,
   ViewMode,
 } from '../../server/types.js';
-import { ApiError, api, connectWebSocket, getMediaUrl } from '../lib/api.js';
+import {
+  ApiError,
+  DetectedEditor,
+  api,
+  connectWebSocket,
+  getMediaUrl,
+} from '../lib/api.js';
 import { getExtension } from '../lib/format.js';
-
-export type ThemeMode = 'dark' | 'light';
 
 export type PaneId =
   | 'sites'
@@ -40,7 +46,6 @@ export interface PaneSizes {
 }
 
 export type LayoutPreset = 'commander' | 'explorer' | 'studio' | 'operations';
-
 export type MediaKind = 'text' | 'image' | 'svg' | 'pdf' | 'audio' | 'video' | 'binary';
 
 export interface EditorDocument {
@@ -69,6 +74,48 @@ export interface PendingHostKeyRetry {
   retry: () => Promise<void>;
 }
 
+export interface SessionTabCache {
+  cwd: string;
+  entries: FileEntry[];
+  history: string[];
+  historyIdx: number;
+}
+
+export type DialogRequest =
+  | {
+      kind: 'confirm';
+      title: string;
+      message: string;
+      detail?: string;
+      confirmLabel?: string;
+      danger?: boolean;
+      resolve: (ok: boolean) => void;
+    }
+  | {
+      kind: 'input';
+      title: string;
+      message?: string;
+      label: string;
+      initialValue?: string;
+      placeholder?: string;
+      confirmLabel?: string;
+      resolve: (value: string | null) => void;
+    };
+
+export const THEMES: Array<{
+  id: ThemeId;
+  name: string;
+  isDark: boolean;
+  swatch: [string, string, string];
+}> = [
+  { id: 'obsidian', name: 'Obsidian Dark', isDark: true, swatch: ['#090b0f', '#141821', '#3b82f6'] },
+  { id: 'light', name: 'Studio Light', isDark: false, swatch: ['#eef1f6', '#ffffff', '#2563eb'] },
+  { id: 'nord', name: 'Nord Frost', isDark: true, swatch: ['#20252f', '#2e3440', '#88c0d0'] },
+  { id: 'tokyo', name: 'Tokyo Night', isDark: true, swatch: ['#13141c', '#1a1b26', '#7aa2f7'] },
+  { id: 'emerald', name: 'Emerald Carbon', isDark: true, swatch: ['#080b0a', '#121816', '#10b981'] },
+  { id: 'sandstone', name: 'Sandstone Warm', isDark: false, swatch: ['#ece8df', '#fffdf9', '#3b5bdb'] },
+];
+
 const IMAGE_EXTS = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'ico', 'bmp', 'avif']);
 const AUDIO_EXTS = new Set(['mp3', 'wav', 'ogg']);
 const VIDEO_EXTS = new Set(['mp4', 'webm']);
@@ -88,11 +135,13 @@ export function isImageFile(filename: string): boolean {
   return ext === 'svg' || IMAGE_EXTS.has(ext);
 }
 
-const STORAGE_THEME = 'neoftp.theme';
+const STORAGE_THEME = 'neoftp.themeId';
+const STORAGE_ICON_PACK = 'neoftp.iconPack';
 const STORAGE_PANES = 'neoftp.panes';
 const STORAGE_SIZES = 'neoftp.sizes';
 const STORAGE_LOCAL_VIEW = 'neoftp.view.local';
 const STORAGE_REMOTE_VIEW = 'neoftp.view.remote';
+const STORAGE_REMOTE_TREE = 'neoftp.remoteTree';
 
 const DEFAULT_PANES: PanesState = {
   sites: true,
@@ -104,10 +153,10 @@ const DEFAULT_PANES: PanesState = {
 };
 
 const DEFAULT_SIZES: PaneSizes = {
-  sidebarWidth: 256,
+  sidebarWidth: 252,
   splitRatio: 0.48,
   editorWidth: 400,
-  bottomHeight: 205,
+  bottomHeight: 200,
 };
 
 const DEFAULT_SETTINGS: PublicAppSettings = {
@@ -119,6 +168,10 @@ const DEFAULT_SETTINGS: PublicAppSettings = {
   showHiddenByDefault: true,
   confirmDelete: true,
   doubleClickAction: 'open',
+  defaultEditor: 'auto',
+  customEditorPath: '',
+  iconPack: 'vivid',
+  themeId: 'obsidian',
   editorFontSize: 13,
   editorWordWrap: false,
   editorTabSize: 2,
@@ -151,28 +204,45 @@ function loadViewMode(key: string, fallback: ViewMode = 'details'): ViewMode {
   return fallback;
 }
 
-function applyThemeClass(theme: ThemeMode): void {
+function loadThemeId(): ThemeId {
+  const raw = localStorage.getItem(STORAGE_THEME) as ThemeId | null;
+  if (raw && THEMES.some((t) => t.id === raw)) return raw;
+  const legacy = localStorage.getItem('neoftp.theme');
+  if (legacy === 'light') return 'light';
+  return 'obsidian';
+}
+
+function loadIconPack(): IconPackId {
+  const raw = localStorage.getItem(STORAGE_ICON_PACK) as IconPackId | null;
+  if (raw === 'vivid' || raw === 'material' || raw === 'minimal') return raw;
+  return 'vivid';
+}
+
+export function applyThemeDom(themeId: ThemeId): void {
   const el = document.documentElement;
+  const meta = THEMES.find((t) => t.id === themeId) || THEMES[0];
   el.classList.add('theme-switching');
-  if (theme === 'dark') el.classList.add('dark');
+  el.setAttribute('data-theme', themeId);
+  if (meta.isDark) el.classList.add('dark');
   else el.classList.remove('dark');
-  // Force reflow so all elements switch theme instantaneously without grey mid-transition lag
   void el.offsetHeight;
   requestAnimationFrame(() => el.classList.remove('theme-switching'));
 }
 
-const initialTheme: ThemeMode =
-  (localStorage.getItem(STORAGE_THEME) as ThemeMode) || 'dark';
-applyThemeClass(initialTheme);
+const initialThemeId = loadThemeId();
+applyThemeDom(initialThemeId);
 
 interface AppStore {
   ready: boolean;
-  theme: ThemeMode;
+  themeId: ThemeId;
+  theme: 'dark' | 'light';
+  iconPack: IconPackId;
   panes: PanesState;
   sizes: PaneSizes;
   bottomView: 'split' | 'tabs';
   activeBottomTab: 'transfers' | 'console';
   activePane: 'local' | 'remote';
+  remoteTreeOpen: boolean;
 
   localViewMode: ViewMode;
   remoteViewMode: ViewMode;
@@ -181,9 +251,12 @@ interface AppStore {
   sites: PublicSite[];
   sessions: SessionSummary[];
   activeSessionId: string | null;
+  connectingSiteId: string | null;
+  sessionTabs: Record<string, SessionTabCache>;
   transfers: TransferItem[];
   logs: LogEntry[];
   settings: PublicAppSettings;
+  editors: DetectedEditor[];
   knownHosts: HostKeyRecord[];
   security: {
     keyProtection: 'dpapi' | 'local-file';
@@ -193,7 +266,7 @@ interface AppStore {
     mcpConfig: Record<string, unknown>;
   } | null;
 
-  // Local pane state + navigation history
+  // Local pane state
   localRoots: string[];
   localCwd: string;
   localEntries: FileEntry[];
@@ -203,7 +276,7 @@ interface AppStore {
   localHistory: string[];
   localHistoryIdx: number;
 
-  // Remote pane state + navigation history
+  // Remote pane state
   remoteCwd: string;
   remoteEntries: FileEntry[];
   remoteLoading: boolean;
@@ -217,6 +290,7 @@ interface AppStore {
   inspectedEntry: { scope: 'local' | 'remote'; entry: FileEntry } | null;
 
   // Modals & UI
+  sitesPopupOpen: boolean;
   siteModalOpen: boolean;
   editingSite: PublicSite | null;
   aiModalOpen: boolean;
@@ -225,14 +299,23 @@ interface AppStore {
   commandPaletteOpen: boolean;
   chmodTarget: { sessionId: string; entry: FileEntry } | null;
   hostKeyPrompt: PendingHostKeyRetry | null;
+  dialog: DialogRequest | null;
+  batchRenameTarget: {
+    scope: 'local' | 'remote';
+    cwd: string;
+    sessionId?: string;
+    entries: FileEntry[];
+  } | null;
   toasts: ToastMessage[];
 
   // Actions
   init: () => Promise<void>;
-  setTheme: (theme: ThemeMode) => void;
+  setThemeId: (themeId: ThemeId) => void;
   toggleTheme: () => void;
+  setIconPack: (pack: IconPackId) => void;
   togglePane: (pane: PaneId) => void;
   setPaneVisible: (pane: PaneId, visible: boolean) => void;
+  toggleRemoteTree: () => void;
   applyPreset: (preset: LayoutPreset) => void;
   setSize: <K extends keyof PaneSizes>(key: K, value: PaneSizes[K]) => void;
   setBottomView: (v: 'split' | 'tabs') => void;
@@ -243,18 +326,41 @@ interface AppStore {
   toast: (level: ToastMessage['level'], message: string) => void;
   dismissToast: (id: string) => void;
 
+  // Sleek in-app replacement for window.confirm & window.prompt (works in Electron!)
+  confirmDialog: (opts: {
+    title: string;
+    message: string;
+    detail?: string;
+    confirmLabel?: string;
+    danger?: boolean;
+  }) => Promise<boolean>;
+  promptDialog: (opts: {
+    title: string;
+    message?: string;
+    label: string;
+    initialValue?: string;
+    placeholder?: string;
+    confirmLabel?: string;
+  }) => Promise<string | null>;
+  closeDialog: () => void;
+
   // Sites & Sessions
   refreshSites: () => Promise<void>;
+  setSitesPopupOpen: (open: boolean) => void;
   openNewSiteModal: () => void;
   openEditSiteModal: (site: PublicSite) => void;
   closeSiteModal: () => void;
-  connectToSite: (siteId: string, acceptHostKey?: boolean) => Promise<void>;
+  connectToSite: (
+    siteId: string,
+    opts?: { acceptHostKey?: boolean; forceNewTab?: boolean }
+  ) => Promise<void>;
   quickConnect: (
     payload: Parameters<typeof api.quickConnect>[0],
     acceptHostKey?: boolean
   ) => Promise<void>;
   selectSession: (sessionId: string) => Promise<void>;
   disconnectSession: (sessionId: string) => Promise<void>;
+  disconnectSite: (siteId: string) => Promise<void>;
 
   // Navigation
   loadLocal: (dirPath?: string, opts?: { recordHistory?: boolean }) => Promise<void>;
@@ -275,7 +381,8 @@ interface AppStore {
   openFileInEditor: (
     scope: 'local' | 'remote',
     entry: FileEntry,
-    sessionId?: string
+    sessionId?: string,
+    opts?: { forceBuiltin?: boolean; editorId?: string }
   ) => Promise<void>;
   updateEditorContent: (content: string) => void;
   saveEditorFile: () => Promise<void>;
@@ -288,6 +395,14 @@ interface AppStore {
   setCommandPaletteOpen: (open: boolean) => void;
   setChmodTarget: (target: { sessionId: string; entry: FileEntry } | null) => void;
   setHostKeyPrompt: (prompt: PendingHostKeyRetry | null) => void;
+  setBatchRenameTarget: (
+    target: {
+      scope: 'local' | 'remote';
+      cwd: string;
+      sessionId?: string;
+      entries: FileEntry[];
+    } | null
+  ) => void;
   updateSecurityMeta: (patch: {
     aiToken?: string;
     mcpConfig?: Record<string, unknown>;
@@ -300,12 +415,15 @@ let wsRef: WebSocket | null = null;
 
 export const useAppStore = create<AppStore>((set, get) => ({
   ready: false,
-  theme: initialTheme,
+  themeId: initialThemeId,
+  theme: (THEMES.find((t) => t.id === initialThemeId)?.isDark ?? true) ? 'dark' : 'light',
+  iconPack: loadIconPack(),
   panes: loadJson(STORAGE_PANES, DEFAULT_PANES),
   sizes: loadJson(STORAGE_SIZES, DEFAULT_SIZES),
   bottomView: 'tabs',
   activeBottomTab: 'transfers',
   activePane: 'local',
+  remoteTreeOpen: localStorage.getItem(STORAGE_REMOTE_TREE) === '1',
 
   localViewMode: loadViewMode(STORAGE_LOCAL_VIEW, 'details'),
   remoteViewMode: loadViewMode(STORAGE_REMOTE_VIEW, 'details'),
@@ -313,9 +431,12 @@ export const useAppStore = create<AppStore>((set, get) => ({
   sites: [],
   sessions: [],
   activeSessionId: null,
+  connectingSiteId: null,
+  sessionTabs: {},
   transfers: [],
   logs: [],
   settings: DEFAULT_SETTINGS,
+  editors: [],
   knownHosts: [],
   security: null,
 
@@ -339,6 +460,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
   editorDoc: null,
   inspectedEntry: null,
 
+  sitesPopupOpen: false,
   siteModalOpen: false,
   editingSite: null,
   aiModalOpen: false,
@@ -347,6 +469,8 @@ export const useAppStore = create<AppStore>((set, get) => ({
   commandPaletteOpen: false,
   chmodTarget: null,
   hostKeyPrompt: null,
+  dialog: null,
+  batchRenameTarget: null,
   toasts: [],
 
   toast: (level, message) => {
@@ -360,22 +484,62 @@ export const useAppStore = create<AppStore>((set, get) => ({
   dismissToast: (id) =>
     set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })),
 
-  setTheme: (theme) => {
-    applyThemeClass(theme);
-    localStorage.setItem(STORAGE_THEME, theme);
-    set({ theme });
+  confirmDialog: (opts) =>
+    new Promise<boolean>((resolve) => {
+      set({
+        dialog: {
+          kind: 'confirm',
+          ...opts,
+          resolve: (ok) => {
+            set({ dialog: null });
+            resolve(ok);
+          },
+        },
+      });
+    }),
+
+  promptDialog: (opts) =>
+    new Promise<string | null>((resolve) => {
+      set({
+        dialog: {
+          kind: 'input',
+          ...opts,
+          resolve: (val) => {
+            set({ dialog: null });
+            resolve(val);
+          },
+        },
+      });
+    }),
+
+  closeDialog: () => {
+    const d = get().dialog;
+    if (!d) return;
+    set({ dialog: null });
+    if (d.kind === 'confirm') d.resolve(false);
+    else d.resolve(null);
+  },
+
+  setThemeId: (themeId) => {
+    applyThemeDom(themeId);
+    localStorage.setItem(STORAGE_THEME, themeId);
+    const isDark = THEMES.find((t) => t.id === themeId)?.isDark ?? true;
+    set({ themeId, theme: isDark ? 'dark' : 'light' });
   },
 
   toggleTheme: () => {
-    const next = get().theme === 'dark' ? 'light' : 'dark';
-    get().setTheme(next);
+    const next: ThemeId = get().theme === 'dark' ? 'light' : 'obsidian';
+    get().setThemeId(next);
+  },
+
+  setIconPack: (iconPack) => {
+    localStorage.setItem(STORAGE_ICON_PACK, iconPack);
+    set({ iconPack });
   },
 
   togglePane: (pane) => {
     const next = { ...get().panes, [pane]: !get().panes[pane] };
-    if (!Object.values(next).some(Boolean)) {
-      next.remote = true;
-    }
+    if (!Object.values(next).some(Boolean)) next.remote = true;
     localStorage.setItem(STORAGE_PANES, JSON.stringify(next));
     set({ panes: next });
   },
@@ -384,6 +548,12 @@ export const useAppStore = create<AppStore>((set, get) => ({
     const next = { ...get().panes, [pane]: visible };
     localStorage.setItem(STORAGE_PANES, JSON.stringify(next));
     set({ panes: next });
+  },
+
+  toggleRemoteTree: () => {
+    const next = !get().remoteTreeOpen;
+    localStorage.setItem(STORAGE_REMOTE_TREE, next ? '1' : '0');
+    set({ remoteTreeOpen: next });
   },
 
   applyPreset: (preset) => {
@@ -450,6 +620,9 @@ export const useAppStore = create<AppStore>((set, get) => ({
     try {
       const boot = await api.bootstrap();
       const firstSession = boot.sessions[0] || null;
+      if (!localStorage.getItem(STORAGE_THEME) && boot.settings.themeId) {
+        applyThemeDom(boot.settings.themeId);
+      }
       set({
         ready: true,
         sites: boot.sites,
@@ -458,10 +631,14 @@ export const useAppStore = create<AppStore>((set, get) => ({
         transfers: boot.transfers,
         logs: boot.logs,
         settings: boot.settings,
+        editors: boot.editors || [],
         knownHosts: boot.knownHosts,
         localRoots: boot.localRoots,
         localCwd: boot.localHome,
         security: boot.security,
+        ...(!localStorage.getItem(STORAGE_ICON_PACK) && boot.settings.iconPack
+          ? { iconPack: boot.settings.iconPack }
+          : {}),
         ...(!localStorage.getItem(STORAGE_LOCAL_VIEW)
           ? { localViewMode: boot.settings.defaultViewMode }
           : {}),
@@ -470,17 +647,16 @@ export const useAppStore = create<AppStore>((set, get) => ({
           : {}),
       });
 
-      await get().loadLocal(boot.localHome);
-      if (firstSession) {
-        await get().loadRemote(firstSession.cwd, firstSession.id);
-      }
+      // Load Local & Remote in parallel for maximum startup speed
+      await Promise.all([
+        get().loadLocal(boot.localHome),
+        firstSession ? get().loadRemote(firstSession.cwd, firstSession.id) : Promise.resolve(),
+      ]);
 
       if (wsRef) wsRef.close();
       wsRef = await connectWebSocket((event, data) => {
         if (event === 'log') {
-          set((s) => ({
-            logs: [...s.logs.slice(-499), data as LogEntry],
-          }));
+          set((s) => ({ logs: [...s.logs.slice(-499), data as LogEntry] }));
         } else if (event === 'logs:cleared') {
           set({ logs: [] });
         } else if (event === 'sessions') {
@@ -511,6 +687,12 @@ export const useAppStore = create<AppStore>((set, get) => ({
           } else if (item.direction === 'download') {
             void get().loadLocal(get().localCwd, { recordHistory: false });
           }
+        } else if (event === 'external:uploaded') {
+          const info = data as { sessionId: string; remotePath: string; fileName: string };
+          get().toast('success', `Auto-uploaded ${info.fileName} to remote server`);
+          if (info.sessionId === get().activeSessionId) {
+            void get().loadRemote(get().remoteCwd, info.sessionId, { recordHistory: false });
+          }
         }
       });
     } catch (err) {
@@ -527,36 +709,49 @@ export const useAppStore = create<AppStore>((set, get) => ({
     set({ sites });
   },
 
+  setSitesPopupOpen: (sitesPopupOpen) => set({ sitesPopupOpen }),
   openNewSiteModal: () => set({ siteModalOpen: true, editingSite: null }),
   openEditSiteModal: (site) => set({ siteModalOpen: true, editingSite: site }),
   closeSiteModal: () => set({ siteModalOpen: false, editingSite: null }),
 
-  connectToSite: async (siteId, acceptHostKey = false) => {
+  connectToSite: async (siteId, opts) => {
+    // If already connected and not forcing a new tab, jump straight to the active tab
+    if (!opts?.forceNewTab) {
+      const existing = get().sessions.find((s) => s.siteId === siteId);
+      if (existing) {
+        set({ sitesPopupOpen: false });
+        if (!get().panes.remote) get().setPaneVisible('remote', true);
+        await get().selectSession(existing.id);
+        return;
+      }
+    }
+
+    set({ connectingSiteId: siteId });
     try {
-      const { session } = await api.connectSite(siteId, acceptHostKey);
+      const { session } = await api.connectSite(siteId, Boolean(opts?.acceptHostKey));
       set((s) => ({
+        connectingSiteId: null,
+        sitesPopupOpen: false,
         sessions: [...s.sessions.filter((x) => x.id !== session.id), session],
         activeSessionId: session.id,
         remoteCwd: session.cwd,
+        remoteEntries: [],
         remoteHistory: [],
         remoteHistoryIdx: -1,
         ...(session.defaultViewMode ? { remoteViewMode: session.defaultViewMode } : {}),
       }));
-      if (!get().panes.remote) {
-        get().setPaneVisible('remote', true);
-      }
-      if (session.defaultLocalDir) {
-        void get().loadLocal(session.defaultLocalDir);
-      }
+      if (!get().panes.remote) get().setPaneVisible('remote', true);
+      if (session.defaultLocalDir) void get().loadLocal(session.defaultLocalDir);
       await get().loadRemote(session.cwd, session.id);
       await get().refreshSites();
       get().toast('success', `Connected to ${session.name}`);
     } catch (err) {
+      set({ connectingSiteId: null });
       if (err instanceof ApiError && err.hostKey) {
         set({
           hostKeyPrompt: {
             hostKey: err.hostKey,
-            retry: () => get().connectToSite(siteId, true),
+            retry: () => get().connectToSite(siteId, { ...opts, acceptHostKey: true }),
           },
         });
         return;
@@ -569,21 +764,24 @@ export const useAppStore = create<AppStore>((set, get) => ({
   },
 
   quickConnect: async (payload, acceptHostKey = false) => {
+    set({ connectingSiteId: 'quick' });
     try {
       const { session } = await api.quickConnect(payload, acceptHostKey);
       set((s) => ({
+        connectingSiteId: null,
+        sitesPopupOpen: false,
         sessions: [...s.sessions.filter((x) => x.id !== session.id), session],
         activeSessionId: session.id,
         remoteCwd: session.cwd,
+        remoteEntries: [],
         remoteHistory: [],
         remoteHistoryIdx: -1,
       }));
-      if (!get().panes.remote) {
-        get().setPaneVisible('remote', true);
-      }
+      if (!get().panes.remote) get().setPaneVisible('remote', true);
       await get().loadRemote(session.cwd, session.id);
       get().toast('success', `Connected to ${session.host}`);
     } catch (err) {
+      set({ connectingSiteId: null });
       if (err instanceof ApiError && err.hostKey) {
         set({
           hostKeyPrompt: {
@@ -603,37 +801,69 @@ export const useAppStore = create<AppStore>((set, get) => ({
   selectSession: async (sessionId) => {
     const sess = get().sessions.find((s) => s.id === sessionId);
     if (!sess) return;
-    set({
-      activeSessionId: sessionId,
-      remoteSelected: [],
-      remoteHistory: [],
-      remoteHistoryIdx: -1,
-    });
-    await get().loadRemote(sess.cwd, sessionId);
+    // Save current tab state into cache before switching so switching back is instant
+    const prevId = get().activeSessionId;
+    const prevCache: Record<string, SessionTabCache> = { ...get().sessionTabs };
+    if (prevId && prevId !== sessionId) {
+      prevCache[prevId] = {
+        cwd: get().remoteCwd,
+        entries: get().remoteEntries,
+        history: get().remoteHistory,
+        historyIdx: get().remoteHistoryIdx,
+      };
+    }
+    const cached = prevCache[sessionId];
+    if (cached) {
+      set({
+        sessionTabs: prevCache,
+        activeSessionId: sessionId,
+        remoteCwd: cached.cwd,
+        remoteEntries: cached.entries,
+        remoteHistory: cached.history,
+        remoteHistoryIdx: cached.historyIdx,
+        remoteSelected: [],
+      });
+    } else {
+      set({
+        sessionTabs: prevCache,
+        activeSessionId: sessionId,
+        remoteCwd: sess.cwd,
+        remoteEntries: [],
+        remoteHistory: [],
+        remoteHistoryIdx: -1,
+        remoteSelected: [],
+      });
+      await get().loadRemote(sess.cwd, sessionId);
+    }
   },
 
   disconnectSession: async (sessionId) => {
     try {
       await api.disconnectSession(sessionId);
       const remaining = get().sessions.filter((s) => s.id !== sessionId);
-      const nextActive =
-        get().activeSessionId === sessionId
-          ? remaining[0]?.id || null
-          : get().activeSessionId;
+      const tabs = { ...get().sessionTabs };
+      delete tabs[sessionId];
+      const wasActive = get().activeSessionId === sessionId;
+      const nextActive = wasActive ? remaining[0]?.id || null : get().activeSessionId;
       set({
         sessions: remaining,
+        sessionTabs: tabs,
         activeSessionId: nextActive,
-        remoteEntries: nextActive ? get().remoteEntries : [],
-        remoteSelected: [],
-        remoteHistory: [],
-        remoteHistoryIdx: -1,
+        ...(wasActive ? { remoteSelected: [] } : {}),
+        ...(!nextActive ? { remoteEntries: [], remoteCwd: '/' } : {}),
       });
-      if (nextActive && nextActive !== get().activeSessionId) {
-        const nextSess = remaining.find((s) => s.id === nextActive);
-        if (nextSess) await get().loadRemote(nextSess.cwd, nextActive);
+      if (wasActive && nextActive) {
+        await get().selectSession(nextActive);
       }
     } catch (err) {
       get().toast('error', err instanceof Error ? err.message : 'Disconnect failed');
+    }
+  },
+
+  disconnectSite: async (siteId) => {
+    const matching = get().sessions.filter((s) => s.siteId === siteId);
+    for (const s of matching) {
+      await get().disconnectSession(s.id);
     }
   },
 
@@ -684,14 +914,25 @@ export const useAppStore = create<AppStore>((set, get) => ({
           history = [...history.slice(0, idx + 1), res.cwd].slice(-60);
           idx = history.length - 1;
         }
+        const tabState: SessionTabCache = {
+          cwd: res.cwd,
+          entries: res.entries,
+          history,
+          historyIdx: idx,
+        };
         return {
-          remoteCwd: res.cwd,
-          remoteEntries: res.entries,
-          remoteSelected: [],
-          remoteLoading: false,
-          remoteLoadingTarget: null,
-          remoteHistory: history,
-          remoteHistoryIdx: idx,
+          ...(s.activeSessionId === sid
+            ? {
+                remoteCwd: res.cwd,
+                remoteEntries: res.entries,
+                remoteSelected: [],
+                remoteLoading: false,
+                remoteLoadingTarget: null,
+                remoteHistory: history,
+                remoteHistoryIdx: idx,
+              }
+            : { remoteLoading: false, remoteLoadingTarget: null }),
+          sessionTabs: { ...s.sessionTabs, [sid]: tabState },
           sessions: s.sessions.map((sess) =>
             sess.id === sid ? { ...sess, cwd: res.cwd } : sess
           ),
@@ -742,21 +983,18 @@ export const useAppStore = create<AppStore>((set, get) => ({
   setRemoteSelected: (remoteSelected) => set({ remoteSelected }),
   setInspectedEntry: (inspectedEntry) => set({ inspectedEntry }),
 
-  openFileInEditor: async (scope, entry, sessionId) => {
+  openFileInEditor: async (scope, entry, sessionId, opts) => {
     if (entry.type === 'dir') return;
     const sid = scope === 'remote' ? sessionId ?? get().activeSessionId : undefined;
     if (scope === 'remote' && !sid) return;
-
-    if (!get().panes.editor) {
-      get().setPaneVisible('editor', true);
-    }
 
     const mediaKind = detectMediaKind(entry.name);
     const mediaUrl =
       getMediaUrl(scope, entry.path, sid ?? undefined, entry.modifiedAt) || undefined;
 
-    // Instant visual preview for images, PDF, audio, video — no text-read binary error!
+    // Images, PDF, Audio, Video always open directly in the sleek built-in Media Previewer!
     if (mediaKind === 'image' || mediaKind === 'pdf' || mediaKind === 'audio' || mediaKind === 'video') {
+      if (!get().panes.editor) get().setPaneVisible('editor', true);
       set({
         editorDoc: {
           scope,
@@ -775,6 +1013,33 @@ export const useAppStore = create<AppStore>((set, get) => ({
       });
       return;
     }
+
+    // For code/text files, launch user's preferred external editor (VS Code by default!) unless built-in is requested
+    const preferredEditor = opts?.editorId || get().settings.defaultEditor || 'auto';
+    if (!opts?.forceBuiltin && preferredEditor !== 'builtin') {
+      try {
+        const res =
+          scope === 'remote'
+            ? await api.editRemoteExternal(sid!, entry.path, preferredEditor)
+            : await api.editLocalExternal(entry.path, preferredEditor);
+        if (!res.useBuiltin) {
+          get().toast(
+            'info',
+            scope === 'remote'
+              ? `Opened ${entry.name} in ${res.editorName} (auto-uploads on save)`
+              : `Opened ${entry.name} in ${res.editorName}`
+          );
+          return;
+        }
+      } catch (err) {
+        get().toast(
+          'error',
+          `External editor failed, opening built-in: ${err instanceof Error ? err.message : 'error'}`
+        );
+      }
+    }
+
+    if (!get().panes.editor) get().setPaneVisible('editor', true);
 
     set({
       editorDoc: {
@@ -863,6 +1128,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
   setCommandPaletteOpen: (commandPaletteOpen) => set({ commandPaletteOpen }),
   setChmodTarget: (chmodTarget) => set({ chmodTarget }),
   setHostKeyPrompt: (hostKeyPrompt) => set({ hostKeyPrompt }),
+  setBatchRenameTarget: (batchRenameTarget) => set({ batchRenameTarget }),
 
   updateSecurityMeta: (patch) =>
     set((s) => ({

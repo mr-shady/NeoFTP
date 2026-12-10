@@ -18,5 +18,13 @@ export default defineConfig({
   build: {
     outDir: 'dist/web',
     emptyOutDir: true,
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          react: ['react', 'react-dom', 'zustand'],
+          icons: ['@phosphor-icons/react'],
+        },
+      },
+    },
   },
 });

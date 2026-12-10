@@ -4,12 +4,14 @@ import { useAppStore } from './store/useAppStore.js';
 import { TopBar } from './components/TopBar.js';
 import { PaneLayout } from './components/PaneLayout.js';
 import { SiteModal } from './components/SiteModal.js';
+import { SitesManagerModal } from './components/SitesManagerModal.js';
 import { AiBridgeModal } from './components/AiBridgeModal.js';
 import { SettingsModal } from './components/SettingsModal.js';
 import { ChmodModal } from './components/ChmodModal.js';
 import { SyncModal } from './components/SyncModal.js';
 import { HostKeyModal } from './components/HostKeyModal.js';
 import { CommandPalette } from './components/CommandPalette.js';
+import { ActionDialogModal } from './components/ActionDialogModal.js';
 
 export function App() {
   const { init, toasts, dismissToast } = useAppStore();
@@ -24,6 +26,7 @@ export function App() {
       <PaneLayout />
 
       {/* Modals */}
+      <SitesManagerModal />
       <SiteModal />
       <AiBridgeModal />
       <SettingsModal />
@@ -31,6 +34,7 @@ export function App() {
       <SyncModal />
       <HostKeyModal />
       <CommandPalette />
+      <ActionDialogModal />
 
       {/* Non-intrusive Toast Stack */}
       {toasts.length > 0 && (

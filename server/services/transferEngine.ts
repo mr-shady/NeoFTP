@@ -346,6 +346,74 @@ export class TransferEngine extends EventEmitter {
     this.emit('transfers:reset', this.list());
   }
 
+  // Tracks direct HTTP/drag-drop uploads in the live Transfer Queue so users always see progress
+  createExternalUploadTracker(params: {
+    sessionId: string;
+    siteName: string;
+    fileName: string;
+    remotePath: string;
+    totalBytes: number;
+  }) {
+    const item: TransferItem = {
+      id: crypto.randomUUID(),
+      sessionId: params.sessionId,
+      siteName: params.siteName,
+      direction: 'upload',
+      localPath: params.fileName,
+      remotePath: params.remotePath,
+      fileName: params.fileName,
+      isDirectory: false,
+      status: 'running',
+      bytesTransferred: 0,
+      totalBytes: params.totalBytes,
+      speedBps: 0,
+      etaSeconds: null,
+      createdAt: Date.now(),
+      startedAt: Date.now(),
+    };
+    this.jobs.set(item.id, { item });
+    this.emitUpdate(item);
+    let lastTime = Date.now();
+    let lastBytes = 0;
+    let lastEmit = 0;
+
+    return {
+      progress: (transferred: number, total?: number) => {
+        const now = Date.now();
+        item.bytesTransferred = transferred;
+        if (total && total > 0) item.totalBytes = total;
+        const dt = (now - lastTime) / 1000;
+        if (dt >= 0.15) {
+          item.speedBps = Math.round(Math.max(0, transferred - lastBytes) / dt);
+          const rem = Math.max(0, item.totalBytes - transferred);
+          item.etaSeconds = item.speedBps > 0 ? Math.ceil(rem / item.speedBps) : null;
+          lastTime = now;
+          lastBytes = transferred;
+        }
+        if (now - lastEmit >= 100 || transferred >= item.totalBytes) {
+          lastEmit = now;
+          this.emitUpdate(item);
+        }
+      },
+      complete: (finalBytes: number) => {
+        item.status = 'completed';
+        item.bytesTransferred = finalBytes;
+        item.totalBytes = Math.max(item.totalBytes, finalBytes);
+        item.etaSeconds = 0;
+        item.completedAt = Date.now();
+        this.emitUpdate(item);
+        this.emit('transfer:completed', { ...item });
+      },
+      fail: (errMsg: string) => {
+        item.status = 'failed';
+        item.error = errMsg;
+        item.speedBps = 0;
+        item.etaSeconds = null;
+        this.emitUpdate(item);
+      },
+    };
+  }
+
   private pump(): void {
     if (this.queuePaused) return;
     while (this.activeCount < this.maxConcurrent) {

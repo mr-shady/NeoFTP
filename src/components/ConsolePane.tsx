@@ -169,6 +169,31 @@ export function ConsolePane({ showHeader = true }: { showHeader?: boolean }) {
       ) : (
         <div className="flex min-h-0 flex-1 flex-col">
           <div className="flex-1 overflow-y-auto px-3 py-2 font-mono text-[12px]">
+            {activeSession && (
+              <div className="mb-2 flex flex-wrap items-center gap-1.5 font-sans">
+                <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                  Snippets:
+                </span>
+                {(activeSession.protocol === 'sftp'
+                  ? ['ls -la', 'df -h', 'du -sh *', 'uname -a', 'uptime']
+                  : ['PWD', 'SYST', 'STAT', 'FEAT']
+                ).map((snip) => (
+                  <button
+                    key={snip}
+                    type="button"
+                    onClick={() => setCmd(snip)}
+                    className="rounded-md border px-2 py-0.5 font-mono text-[11px] cursor-pointer hover:border-blue-500/60"
+                    style={{
+                      backgroundColor: 'var(--bg-chrome)',
+                      borderColor: 'var(--border-subtle)',
+                      color: 'var(--text-secondary)',
+                    }}
+                  >
+                    {snip}
+                  </button>
+                ))}
+              </div>
+            )}
             {outputs.length === 0 ? (
               <div
                 className="flex items-center gap-2 py-3 text-[12px]"

@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -7,6 +8,12 @@ import { KnownHostsStore } from '../security/knownHosts.js';
 import { SessionManager } from '../services/sessionManager.js';
 import { TransferEngine } from '../services/transferEngine.js';
 import { compareDirectories, enqueueSync } from '../services/syncService.js';
+import {
+  detectInstalledEditors,
+  launchLocalInEditor,
+  openRemoteInExternalEditor,
+  resolveEditor,
+} from '../services/externalEditor.js';
 import {
   deleteLocal,
   getHomeDir,
@@ -70,6 +77,7 @@ export interface ApiContext {
   transfers: TransferEngine;
   port: number;
   projectRoot: string;
+  broadcast?: (event: string, data: unknown) => void;
 }
 
 const MAX_JSON_BODY = 10 * 1024 * 1024; // 10MB for inline edits/imports
@@ -219,6 +227,7 @@ export async function handleApiRequest(
         knownHosts: ctx.knownHosts.list(),
         localHome: getHomeDir(),
         localRoots: await listRoots(),
+        editors: detectInstalledEditors(),
         security: {
           keyProtection: ctx.vault.getKeyProtection(),
           dataDir: ctx.vault.getDataDir(),
@@ -226,6 +235,13 @@ export async function handleApiRequest(
           apiBaseUrl: `http://127.0.0.1:${ctx.port}`,
           mcpConfig: buildMcpConfig(ctx),
         },
+      });
+    }
+
+    if (method === 'GET' && pathname === '/api/system/editors') {
+      if (role !== 'ui') throw new HttpError(403, 'UI-only endpoint');
+      return sendJson(res, 200, {
+        editors: detectInstalledEditors(url.searchParams.get('refresh') === '1'),
       });
     }
 
@@ -592,13 +608,96 @@ export async function handleApiRequest(
         return sendJson(res, 200, result);
       }
 
-      // Direct browser drag-and-drop file upload
+      // Launch remote file in external editor (e.g. VS Code) with live auto-upload on save
+      if (method === 'POST' && action === 'edit-external') {
+        if (role !== 'ui') throw new HttpError(403, 'UI-only endpoint');
+        const body = await readJsonBody<{ path: string; editorId?: string }>(req);
+        if (!body.path) throw new HttpError(400, 'path is required');
+        const editor = resolveEditor(
+          body.editorId || settings.defaultEditor || 'auto',
+          settings.customEditorPath
+        );
+        if (editor.executable === 'builtin') {
+          return sendJson(res, 200, { useBuiltin: true, editorName: editor.name });
+        }
+        const info = await openRemoteInExternalEditor(
+          ctx.sessions,
+          sessionId,
+          body.path,
+          editor,
+          (uploaded) => ctx.broadcast?.('external:uploaded', uploaded)
+        );
+        return sendJson(res, 200, { useBuiltin: false, ...info });
+      }
+
+      // Recursive remote file search (up to depth 4, 200 hits max for snappy response)
+      if (method === 'GET' && action === 'search') {
+        const baseDir = normalizeRemotePath(url.searchParams.get('path') || session.cwd || '/');
+        const q = (url.searchParams.get('query') || '').trim().toLowerCase();
+        if (!q) return sendJson(res, 200, { results: [] });
+        enforceAiPolicy(false, `Searched "${q}" under ${session.site.name}:${baseDir}`);
+        const results: Array<{ name: string; path: string; type: string; size: number; modifiedAt: number }> = [];
+        const walk = async (dir: string, depth: number) => {
+          if (depth > 4 || results.length >= 200) return;
+          let items;
+          try {
+            items = await session.adapter.list(dir);
+          } catch {
+            return;
+          }
+          for (const entry of items) {
+            if (results.length >= 200) break;
+            if (entry.name.toLowerCase().includes(q)) {
+              results.push({
+                name: entry.name,
+                path: entry.path,
+                type: entry.type,
+                size: entry.size,
+                modifiedAt: entry.modifiedAt,
+              });
+            }
+            if (entry.type === 'dir' && depth < 4) {
+              await walk(entry.path, depth + 1);
+            }
+          }
+        };
+        await walk(baseDir, 0);
+        return sendJson(res, 200, { results });
+      }
+
+      // Compute SHA-256 and MD5 checksum of a remote file
+      if (method === 'POST' && action === 'checksum') {
+        const body = await readJsonBody<{ path: string }>(req);
+        if (!body.path) throw new HttpError(400, 'path is required');
+        enforceAiPolicy(false, `Computed checksum for ${session.site.name}:${body.path}`);
+        const buf = await session.adapter.readBinary(body.path, 50 * 1024 * 1024);
+        const sha256 = crypto.createHash('sha256').update(buf).digest('hex');
+        const md5 = crypto.createHash('md5').update(buf).digest('hex');
+        return sendJson(res, 200, {
+          path: normalizeRemotePath(body.path),
+          size: buf.length,
+          sha256,
+          md5,
+        });
+      }
+
+      // Direct browser drag-and-drop file upload with live Transfer Queue progress
       if (method === 'POST' && action === 'upload-raw') {
         if (role !== 'ui') throw new HttpError(403, 'UI-only endpoint');
         const remoteDir = normalizeRemotePath(
           url.searchParams.get('remoteDir') || session.cwd || '/'
         );
         const rawName = path.basename(url.searchParams.get('fileName') || 'upload.bin');
+        const declaredLen = Number(req.headers['content-length'] || 0);
+        const remoteFile = joinRemotePath(remoteDir, rawName);
+        const tracker = ctx.transfers.createExternalUploadTracker({
+          sessionId,
+          siteName: session.site.name || session.site.host,
+          fileName: rawName,
+          remotePath: remoteFile,
+          totalBytes: declaredLen,
+        });
+
         const tmpFile = path.join(
           os.tmpdir(),
           `neoftp-drop-${Date.now()}-${Math.random().toString(36).slice(2)}-${rawName}`
@@ -615,16 +714,24 @@ export async function handleApiRequest(
               throw new HttpError(413, 'Uploaded file exceeds 250MB limit');
             }
             ws.write(buf);
+            // First 40% tracks incoming stream, remaining 60% tracks remote SFTP/FTP transfer
+            tracker.progress(Math.round(received * 0.4), Math.max(declaredLen, received));
           }
           await new Promise<void>((resolve, reject) => {
             ws.on('finish', resolve);
             ws.on('error', reject);
             ws.end();
           });
-          const remoteFile = joinRemotePath(remoteDir, rawName);
-          await session.adapter.uploadFile(tmpFile, remoteFile);
+          await session.adapter.uploadFile(tmpFile, remoteFile, (sent, total) => {
+            const t = total || received;
+            tracker.progress(Math.round(t * 0.4 + sent * 0.6), t);
+          });
+          tracker.complete(received);
           ctx.sessions.log('success', session.site.name, `Uploaded ${rawName} (${received} bytes)`);
           return sendJson(res, 200, { remotePath: remoteFile, bytes: received });
+        } catch (err) {
+          tracker.fail(err instanceof Error ? err.message : String(err));
+          throw err;
         } finally {
           await fs.promises.unlink(tmpFile).catch(() => {});
         }
@@ -733,6 +840,21 @@ export async function handleApiRequest(
       enforceAiPolicy(true, `Renamed local ${body.oldPath} -> ${body.newPath}`);
       await renameLocal(body.oldPath, body.newPath);
       return sendJson(res, 200, { ok: true });
+    }
+
+    if (method === 'POST' && pathname === '/api/local/edit-external') {
+      if (role !== 'ui') throw new HttpError(403, 'UI-only endpoint');
+      const body = await readJsonBody<{ path: string; editorId?: string }>(req);
+      if (!body.path) throw new HttpError(400, 'path is required');
+      const editor = resolveEditor(
+        body.editorId || settings.defaultEditor || 'auto',
+        settings.customEditorPath
+      );
+      if (editor.executable === 'builtin') {
+        return sendJson(res, 200, { useBuiltin: true, editorName: editor.name });
+      }
+      launchLocalInEditor(body.path, editor);
+      return sendJson(res, 200, { useBuiltin: false, editorName: editor.name });
     }
 
     if (method === 'POST' && pathname === '/api/local/delete') {

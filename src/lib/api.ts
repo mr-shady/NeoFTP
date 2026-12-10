@@ -19,8 +19,15 @@ declare global {
       platform: string;
       pickFolder: () => Promise<string | null>;
       pickFile: () => Promise<string | null>;
+      getPathForFile?: (file: File) => string;
     };
   }
+}
+
+export interface DetectedEditor {
+  id: string;
+  name: string;
+  executable: string;
 }
 
 export class ApiError extends Error {
@@ -115,6 +122,7 @@ export interface BootstrapPayload {
   knownHosts: HostKeyRecord[];
   localHome: string;
   localRoots: string[];
+  editors: DetectedEditor[];
   security: {
     keyProtection: 'dpapi' | 'local-file';
     dataDir: string;
@@ -257,6 +265,44 @@ export const api = {
       'POST',
       `/api/sessions/${encodeURIComponent(sessionId)}/exec`,
       { command }
+    ),
+  editRemoteExternal: (sessionId: string, remotePath: string, editorId?: string) =>
+    request<{ useBuiltin: boolean; editorName: string; localFile?: string }>(
+      'POST',
+      `/api/sessions/${encodeURIComponent(sessionId)}/edit-external`,
+      { path: remotePath, editorId }
+    ),
+  editLocalExternal: (localPath: string, editorId?: string) =>
+    request<{ useBuiltin: boolean; editorName: string }>(
+      'POST',
+      '/api/local/edit-external',
+      { path: localPath, editorId }
+    ),
+  searchRemote: (sessionId: string, remotePath: string, query: string) =>
+    request<{
+      results: Array<{
+        name: string;
+        path: string;
+        type: 'file' | 'dir' | 'symlink';
+        size: number;
+        modifiedAt: number;
+      }>;
+    }>(
+      'GET',
+      `/api/sessions/${encodeURIComponent(sessionId)}/search?path=${encodeURIComponent(
+        remotePath
+      )}&query=${encodeURIComponent(query)}`
+    ),
+  checksumRemote: (sessionId: string, remotePath: string) =>
+    request<{ path: string; size: number; sha256: string; md5: string }>(
+      'POST',
+      `/api/sessions/${encodeURIComponent(sessionId)}/checksum`,
+      { path: remotePath }
+    ),
+  detectEditors: (refresh = false) =>
+    request<{ editors: DetectedEditor[] }>(
+      'GET',
+      `/api/system/editors${refresh ? '?refresh=1' : ''}`
     ),
 
   uploadBrowserFile: async (

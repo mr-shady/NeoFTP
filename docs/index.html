@@ -1,43 +1,43 @@
 <!doctype html>
-<html lang="fa" dir="rtl">
+<html lang="en" dir="ltr">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>NeoFTP | کلاینت مدرن و پرسرعت SFTP / FTP / FTPS</title>
-<meta name="description" content="NeoFTP — برنامه دسکتاپ مدرن و پرسرعت مدیریت SFTP، FTP و FTPS برای ویندوز، مک و لینوکس با مدیریت کامل پنل‌ها، پروکسی اختصاصی، پیش‌نمایش تصاویر و اتصال بومی به هوش مصنوعی (MCP).">
-<meta property="og:title" content="NeoFTP | کلاینت مدرن و پرسرعت SFTP / FTP / FTPS">
-<meta property="og:description" content="مدیریت فایل سرورها با سرعت بالا، ۵ حالت نمایش، پیش‌نمایش زنده عکس و سرور MCP داخلی برای هوش مصنوعی. رایگان و متن‌باز.">
+<title>NeoFTP — Modern Cross-Platform SFTP, FTP &amp; FTPS Desktop Client</title>
+<meta name="description" content="NeoFTP is a fast, modern, open-source SFTP, FTP &amp; FTPS desktop client for Windows, macOS, and Linux with full pane control, VS Code live editing, per-site proxies, 5 view modes, media previews, and native AI / MCP integration.">
+<meta property="og:title" content="NeoFTP — Modern SFTP, FTP &amp; FTPS Desktop Client">
+<meta property="og:description" content="Fast cross-platform file transfers with Explorer navigation, 6 themes, 3 icon packs, VS Code auto-upload editing, per-site SOCKS5/HTTP proxies, and native MCP for AI agents.">
 <meta property="og:image" content="assets/shots/dark.png">
 <link rel="icon" href="assets/favicon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@300;400;600;800;900&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
 <style>
 :root {
   --bg: #F2F4F7;
   --surface: #FFFFFF;
-  --ink: #10141C;
-  --muted: #5B6577;
+  --ink: #0F172A;
+  --muted: #526075;
   --line: #DDE2EA;
-  --accent: #2F6FED;
+  --accent: #2563EB;
   --accent-ink: #FFFFFF;
-  --good: #12965A;
-  --screen: #0B1220;
-  --screen-2: #17233A;
+  --good: #059669;
+  --screen: #0A0E16;
+  --screen-2: #162238;
   --radius: 18px;
-  --font: "Vazirmatn", "Segoe UI", Tahoma, sans-serif;
+  --font: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --mono: "JetBrains Mono", Consolas, monospace;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #0A0E15; --surface: #121925; --ink: #EEF2F8; --muted: #8E9BB0;
-    --line: #232D3D; --accent: #4F8CFF; --good: #34C77B;
+    --bg: #090C12; --surface: #111622; --ink: #F1F5F9; --muted: #8E9BB0;
+    --line: #212B3B; --accent: #3B82F6; --good: #10B981;
     --screen: #05080E; --screen-2: #111B2D;
   }
 }
 :root[data-theme="dark"] {
-  --bg: #0A0E15; --surface: #121925; --ink: #EEF2F8; --muted: #8E9BB0;
-  --line: #232D3D; --accent: #4F8CFF; --good: #34C77B;
+  --bg: #090C12; --surface: #111622; --ink: #F1F5F9; --muted: #8E9BB0;
+  --line: #212B3B; --accent: #3B82F6; --good: #10B981;
   --screen: #05080E; --screen-2: #111B2D;
 }
 
@@ -45,50 +45,50 @@
 html { scroll-behavior: smooth; }
 body {
   margin: 0; background: var(--bg); color: var(--ink);
-  font-family: var(--font); font-size: 17px; line-height: 1.85;
+  font-family: var(--font); font-size: 16.5px; line-height: 1.7;
   -webkit-font-smoothing: antialiased;
 }
 img { max-width: 100%; display: block; }
 a { color: inherit; }
 :focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; border-radius: 8px; }
-.wrap { max-width: 1160px; margin: 0 auto; padding: 0 24px; }
-.mono { font-family: var(--mono); direction: ltr; unicode-bidi: isolate; }
+.wrap { max-width: 1180px; margin: 0 auto; padding: 0 24px; }
+.mono { font-family: var(--mono); }
 
 /* top bar */
 .top { display: flex; align-items: center; justify-content: space-between; padding: 22px 0; gap: 16px; }
-.brand { display: flex; align-items: center; gap: 12px; text-decoration: none; font-weight: 800; }
+.brand { display: flex; align-items: center; gap: 12px; text-decoration: none; font-weight: 800; font-size: 18px; letter-spacing: -0.02em; }
 .brand img { width: 38px; height: 38px; border-radius: 10px; }
-.brand small { font-family: var(--mono); font-weight: 500; font-size: 12px; color: var(--muted); }
-.top nav { display: flex; gap: 22px; font-size: 15px; align-items: center; }
+.brand small { font-family: var(--mono); font-weight: 500; font-size: 12px; color: var(--muted); margin-left: 4px; }
+.top nav { display: flex; gap: 24px; font-size: 14.5px; font-weight: 500; align-items: center; }
 .top nav a { text-decoration: none; color: var(--muted); }
 .top nav a:hover { color: var(--ink); }
 
 /* hero */
-.hero { display: grid; grid-template-columns: 0.95fr 1.25fr; gap: 48px; align-items: center; padding: 40px 0 80px; }
-.hero h1 { font-size: clamp(36px, 5vw, 58px); line-height: 1.25; font-weight: 900; margin: 0 0 18px; letter-spacing: -0.5px; }
+.hero { display: grid; grid-template-columns: 0.92fr 1.28fr; gap: 48px; align-items: center; padding: 40px 0 80px; }
+.hero h1 { font-size: clamp(36px, 4.6vw, 56px); line-height: 1.1; font-weight: 800; margin: 0 0 18px; letter-spacing: -0.03em; }
 .hero h1 em { font-style: normal; color: var(--accent); }
-.hero p.lead { font-size: 18.5px; color: var(--muted); font-weight: 400; margin: 0 0 28px; max-width: 30em; }
+.hero p.lead { font-size: 17.5px; color: var(--muted); margin: 0 0 28px; max-width: 44ch; }
 .cta { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
 .btn {
-  display: inline-flex; align-items: center; gap: 10px; padding: 13px 24px; border-radius: 14px;
-  font: 800 16px var(--font); text-decoration: none; border: 1px solid var(--line); cursor: pointer;
+  display: inline-flex; align-items: center; gap: 10px; padding: 13px 22px; border-radius: 13px;
+  font: 700 15px var(--font); text-decoration: none; border: 1px solid var(--line); cursor: pointer;
   background: var(--surface); color: var(--ink); transition: transform .15s ease, box-shadow .15s ease;
 }
-.btn:hover { transform: translateY(-2px); box-shadow: 0 10px 24px -12px rgba(16,20,28,.35); }
+.btn:hover { transform: translateY(-2px); box-shadow: 0 12px 28px -12px rgba(15,23,42,.35); }
 .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
-.btn.small { padding: 8px 15px; font-size: 14px; border-radius: 10px; }
-.meta { margin-top: 16px; font-size: 14px; color: var(--muted); }
+.btn.small { padding: 9px 16px; font-size: 14px; border-radius: 10px; }
+.meta { margin-top: 16px; font-size: 13.5px; color: var(--muted); }
 
-/* hero visual stage */
+/* hero stage */
 .stage {
-  position: relative; border-radius: 22px; padding: 5.5% 5% 0; overflow: hidden;
+  position: relative; border-radius: 22px; padding: 5% 4.5% 0; overflow: hidden;
   background:
     radial-gradient(120% 90% at 85% 0%, var(--screen-2), transparent 60%),
-    radial-gradient(80% 80% at 0% 100%, #1B2C4D, transparent 60%),
+    radial-gradient(80% 80% at 0% 100%, #162645, transparent 60%),
     var(--screen);
-  box-shadow: 0 40px 80px -40px rgba(10,20,40,.55), inset 0 0 0 1px rgba(255,255,255,.06);
+  box-shadow: 0 40px 80px -40px rgba(10,20,40,.55), inset 0 0 0 1px rgba(255,255,255,.07);
 }
-.stage img { border-radius: 10px 10px 0 0; box-shadow: 0 20px 50px -18px rgba(0,0,0,.7); width: 100%; height: auto; }
+.stage img { border-radius: 10px 10px 0 0; box-shadow: 0 20px 50px -18px rgba(0,0,0,.75); width: 100%; height: auto; }
 .view-switch { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
 .chip {
   font: 600 13px var(--font); padding: 6px 13px; border-radius: 999px; cursor: pointer;
@@ -99,26 +99,26 @@ a { color: inherit; }
 
 /* sections */
 section { padding: 78px 0; border-top: 1px solid var(--line); }
-h2 { font-size: clamp(26px, 3.3vw, 38px); font-weight: 900; line-height: 1.35; margin: 0 0 12px; }
-.sub { color: var(--muted); max-width: 44em; margin: 0 0 36px; }
+h2 { font-size: clamp(26px, 3.2vw, 38px); font-weight: 800; line-height: 1.2; letter-spacing: -0.025em; margin: 0 0 12px; }
+.sub { color: var(--muted); max-width: 56ch; margin: 0 0 36px; }
 
 /* features */
 .features { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
 .feature { background: var(--surface); padding: 26px; }
-.feature h3 { margin: 0 0 6px; font-size: 18px; font-weight: 800; }
-.feature p { margin: 0; color: var(--muted); font-size: 15px; line-height: 1.85; }
+.feature h3 { margin: 0 0 6px; font-size: 17px; font-weight: 700; letter-spacing: -0.01em; }
+.feature p { margin: 0; color: var(--muted); font-size: 14.5px; line-height: 1.7; }
 
 /* platforms */
 .platforms { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
 .plat { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 24px; display: flex; flex-direction: column; justify-content: space-between; gap: 16px; }
-.plat h3 { margin: 0 0 6px; font-size: 19px; font-weight: 800; }
+.plat h3 { margin: 0 0 6px; font-size: 18px; font-weight: 700; }
 .plat p { margin: 0; color: var(--muted); font-size: 14.5px; }
-.plat .files { font: 500 12.5px var(--mono); color: var(--muted); direction: ltr; text-align: left; margin-top: 10px; }
+.plat .files { font: 500 12.5px var(--mono); color: var(--muted); margin-top: 10px; line-height: 1.7; }
 
 /* gallery */
 .tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
 .tab {
-  font: 600 15px var(--font); padding: 8px 16px; border-radius: 10px; cursor: pointer;
+  font: 600 14px var(--font); padding: 8px 16px; border-radius: 10px; cursor: pointer;
   background: transparent; border: 1px solid var(--line); color: var(--muted);
 }
 .tab[aria-selected="true"] { background: var(--surface); color: var(--ink); border-color: var(--accent); }
@@ -127,41 +127,41 @@ h2 { font-size: clamp(26px, 3.3vw, 38px); font-weight: 900; line-height: 1.35; m
   padding: 14px; box-shadow: 0 30px 60px -40px rgba(16,20,28,.45);
 }
 .shot img { border-radius: 10px; width: 100%; height: auto; }
-.caption { color: var(--muted); font-size: 15px; margin: 14px 4px 0; }
+.caption { color: var(--muted); font-size: 14.5px; margin: 14px 4px 0; }
 
-/* mcp box */
-.mcp-grid { display: grid; grid-template-columns: 1fr 1.15fr; gap: 28px; align-items: start; }
+/* mcp */
+.mcp-grid { display: grid; grid-template-columns: 1fr 1.15fr; gap: 32px; align-items: start; }
 .code-wrap { position: relative; }
 pre {
   margin: 0; background: var(--screen); color: #D7E1F0; border-radius: var(--radius);
-  padding: 22px 24px; overflow-x: auto; font: 500 13.5px/1.8 var(--mono); direction: ltr; text-align: left;
+  padding: 22px 24px; overflow-x: auto; font: 500 13.5px/1.75 var(--mono);
 }
 .copy-btn {
-  position: absolute; top: 14px; left: 14px; background: rgba(255,255,255,.1); color: #EEF2F8;
-  border: 1px solid rgba(255,255,255,.15); border-radius: 8px; padding: 5px 12px;
-  font: 600 12.5px var(--font); cursor: pointer;
+  position: absolute; top: 14px; right: 14px; background: rgba(255,255,255,.1); color: #EEF2F8;
+  border: 1px solid rgba(255,255,255,.16); border-radius: 8px; padding: 5px 12px;
+  font: 600 12px var(--font); cursor: pointer;
 }
 .copy-btn:hover { background: rgba(255,255,255,.18); }
 
 /* faq */
 .faq { display: grid; gap: 10px; }
 .faq details { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 4px 22px; }
-.faq summary { cursor: pointer; font-weight: 800; padding: 14px 0; list-style: none; }
+.faq summary { cursor: pointer; font-weight: 700; padding: 14px 0; list-style: none; display: flex; align-items: center; gap: 12px; }
 .faq summary::-webkit-details-marker { display: none; }
-.faq summary::before { content: "+"; font: 700 18px var(--mono); color: var(--accent); margin-left: 12px; }
+.faq summary::before { content: "+"; font: 700 18px var(--mono); color: var(--accent); }
 .faq details[open] summary::before { content: "−"; }
-.faq details p { margin: 0 0 16px; color: var(--muted); font-size: 15.5px; }
+.faq details p { margin: 0 0 16px; color: var(--muted); font-size: 15px; }
 
 /* footer */
 footer { border-top: 1px solid var(--line); padding: 42px 0 54px; }
 .foot { display: flex; flex-wrap: wrap; gap: 18px; justify-content: space-between; align-items: center; }
-.credit { font-size: 16.5px; }
-.credit a { color: var(--accent); font-weight: 800; text-decoration: none; }
+.credit { font-size: 15px; color: var(--muted); }
+.credit a { color: var(--accent); font-weight: 700; text-decoration: none; }
 .credit a:hover { text-decoration: underline; }
-.foot nav { display: flex; flex-wrap: wrap; gap: 18px; color: var(--muted); font-size: 15px; align-items: center; }
+.foot nav { display: flex; flex-wrap: wrap; gap: 20px; color: var(--muted); font-size: 14.5px; align-items: center; }
 .foot nav a { text-decoration: none; }
 .foot nav a:hover { color: var(--ink); }
-.theme-btn { background: none; border: 1px solid var(--line); color: var(--muted); border-radius: 10px; padding: 6px 12px; font: 500 14px var(--font); cursor: pointer; }
+.theme-btn { background: var(--surface); border: 1px solid var(--line); color: var(--ink); border-radius: 10px; padding: 7px 13px; font: 600 13.5px var(--font); cursor: pointer; }
 
 @media (max-width: 920px) {
   .hero, .mcp-grid { grid-template-columns: 1fr; gap: 36px; }
@@ -175,106 +175,106 @@ footer { border-top: 1px solid var(--line); padding: 42px 0 54px; }
   <header class="top">
     <a class="brand" href="#">
       <img src="assets/app_icon.png" alt="NeoFTP" width="38" height="38">
-      <span>NeoFTP <small>v0.2</small></span>
+      <span>NeoFTP <small>v0.3</small></span>
     </a>
-    <nav aria-label="بخش‌ها">
-      <a href="#features">قابلیت‌ها</a>
-      <a href="#screens">اسکرین‌شات‌ها</a>
-      <a href="#mcp">هوش مصنوعی (MCP)</a>
-      <a href="#download">دانلود</a>
-      <a href="#faq">پرسش‌ها</a>
+    <nav aria-label="Primary navigation">
+      <a href="#features">Features</a>
+      <a href="#screens">Screenshots</a>
+      <a href="#mcp">AI &amp; MCP</a>
+      <a href="#download">Download</a>
+      <a href="#faq">FAQ</a>
       <a href="https://github.com/mr-shady/NeoFTP">GitHub</a>
     </nav>
-    <button class="theme-btn" id="themeBtn" type="button">تغییر تم</button>
+    <button class="theme-btn" id="themeBtn" type="button">Toggle theme</button>
   </header>
 
   <main>
     <div class="hero">
       <div>
-        <h1>مدیریت سرورهای <em>SFTP و FTP</em>، سریع، مدرن و آماده برای هوش مصنوعی</h1>
+        <h1>Fast, modern <em>SFTP &amp; FTP</em> built for developers and AI agents</h1>
         <p class="lead">
-          کلاینت دسکتاپ کراس‌پلتفرم برای ویندوز، مک و لینوکس با ناوبری راحت مثل File Explorer، ۵ حالت نمایش و پیش‌نمایش زنده عکس، پروکسی اختصاصی برای هر سایت و سرور داخلی MCP.
+          Cross-platform desktop client for Windows, macOS, and Linux with File Explorer navigation, VS Code live auto-upload editing, 6 themes, 3 colorful icon packs, per-site proxies, and a built-in MCP server.
         </p>
         <div class="cta">
-          <a class="btn primary" href="https://github.com/mr-shady/NeoFTP/releases/latest">دانلود رایگان NeoFTP</a>
-          <a class="btn" href="https://github.com/mr-shady/NeoFTP">مشاهده سورس در GitHub</a>
+          <a class="btn primary" href="https://github.com/mr-shady/NeoFTP/releases/latest">Download NeoFTP</a>
+          <a class="btn" href="https://github.com/mr-shady/NeoFTP">View on GitHub</a>
         </div>
-        <div class="meta">نسخه <span class="mono">0.2.0</span> · رایگان و متن‌باز (MIT) · ویندوز، مک و لینوکس · رابط کاربری انگلیسی</div>
+        <div class="meta">Version <span class="mono">0.3.0</span> · Free &amp; Open Source (MIT) · Windows, macOS &amp; Linux</div>
       </div>
 
       <div>
         <div class="stage">
-          <img id="heroShot" src="assets/shots/dark.png" alt="نمای محیط تاریک برنامه دسکتاپ NeoFTP">
+          <img id="heroShot" src="assets/shots/dark.png" alt="NeoFTP desktop dual-pane workspace in dark mode">
         </div>
-        <div class="view-switch" role="group" aria-label="تغییر تصویر پیش‌نمایش">
-          <button class="chip" type="button" data-shot="assets/shots/dark.png" aria-pressed="true">تم تاریک</button>
-          <button class="chip" type="button" data-shot="assets/shots/light.png" aria-pressed="false">تم روشن</button>
-          <button class="chip" type="button" data-shot="assets/shots/preview.png" aria-pressed="false">تامبنیل و پیش‌نمایش عکس</button>
-          <button class="chip" type="button" data-shot="assets/shots/settings.png" aria-pressed="false">تنظیمات و پروکسی</button>
+        <div class="view-switch" role="group" aria-label="Switch preview screenshot">
+          <button class="chip" type="button" data-shot="assets/shots/dark.png" aria-pressed="true">Obsidian Dark</button>
+          <button class="chip" type="button" data-shot="assets/shots/light.png" aria-pressed="false">Studio Light</button>
+          <button class="chip" type="button" data-shot="assets/shots/preview.png" aria-pressed="false">Thumbnails &amp; Preview</button>
+          <button class="chip" type="button" data-shot="assets/shots/settings.png" aria-pressed="false">Themes, Icons &amp; Proxy</button>
         </div>
       </div>
     </div>
 
     <section id="features">
-      <h2>ساخته‌شده برای سرعت، آرامش و کنترل کامل</h2>
-      <p class="sub">تمام امکانات حرفه‌ای کلاینت‌هایی مثل WinSCP در یک رابط کاربری مدرن، نرم و بدون شلوغی اضافی.</p>
+      <h2>Power-user transfers without dated clutter</h2>
+      <p class="sub">Everything you rely on in WinSCP, Transmit, and ForkLift — re-engineered with instant pane toggles, vibrant icons, and zero layout shift.</p>
       <div class="features">
         <div class="feature">
-          <h3>موتور انتقال موازی پرسرعت</h3>
-          <p>پشتیبانی کامل از <span class="mono">SFTP</span>، <span class="mono">FTP</span> و <span class="mono">FTPS</span> با آپلود و دانلود هم‌زمان تا ۱۲ ورکر، نمایش لحظه‌ای سرعت و زمان باقی‌مانده، توقف، ادامه و تلاش مجدد.</p>
+          <h3>High-speed SFTP, FTP &amp; FTPS</h3>
+          <p>Pipelined <span class="mono">fastPut/fastGet</span> SFTP transfers, pooled parallel FTP/FTPS data sockets, multi-tab sessions, and a concurrent queue (up to 12 workers) with live progress, speed, and ETA.</p>
         </div>
         <div class="feature">
-          <h3>ناوبری راحت و ۵ حالت نمایش</h3>
-          <p>آدرس‌بار Breadcrumb قابل کلیک (دابل‌کلیک برای ویرایش کل مسیر)، دکمه‌های Back و Forward، ۵ حالت نمایش از لیست جزئیات تا تامبنیل بزرگ و بدون پرش صفحه هنگام انتخاب فایل.</p>
+          <h3>Explorer navigation &amp; Directory Tree</h3>
+          <p>Clickable breadcrumbs (double-click or <span class="mono">Ctrl+L</span> to edit path), Back/Forward/Up history, collapsible remote host directory tree, recursive search, batch rename, and checksums.</p>
         </div>
         <div class="feature">
-          <h3>پیش‌نمایش تصاویر و ویرایشگر کد</h3>
-          <p>پریویو زنده فایل‌های PNG، JPG، WebP، ICO، SVG، PDF، صوت و ویدیو با بزرگ‌نمایی و صفحه شطرنجی، به همراه ویرایشگر کد CodeMirror 6 با ذخیره مستقیم روی سرور (<span class="mono">Ctrl+S</span>).</p>
+          <h3>VS Code live edit &amp; Media preview</h3>
+          <p>Auto-detects VS Code, Cursor, Sublime, and Notepad++. Save remote files in VS Code and NeoFTP uploads them automatically. Preview PNG, JPG, WebP, ICO, SVG, PDF, audio &amp; video inline.</p>
         </div>
         <div class="feature">
-          <h3>کنترل کامل روی تمام پنل‌ها</h3>
-          <p>هر ۶ پنل (سایت‌ها، لوکال، ریموت، ویرایشگر، صف انتقال و کنسول) را هر لحظه روشن یا خاموش کنید، اندازه‌شان را بکشید یا بین چیدمان‌های آماده جابه‌جا شوید.</p>
+          <h3>6 themes &amp; 3 colorful icon packs</h3>
+          <p>Switch cleanly between Obsidian, Studio Light, Nord Frost, Tokyo Night, Emerald Carbon, and Sandstone Warm, plus Fluent Vivid, Material Dev, and Minimal Duotone icon packs across 5 view modes.</p>
         </div>
         <div class="feature">
-          <h3>پروکسی اختصاصی برای هر سایت</h3>
-          <p>امکان تنظیم پروکسی <span class="mono">SOCKS5</span>، <span class="mono">SOCKS4</span> و <span class="mono">HTTP CONNECT</span> هم در تنظیمات سراسری و هم به صورت جداگانه برای هر سرور، به همراه گروه‌بندی، بوکمارک و ایمپورت از <span class="mono">WinSCP.ini</span>.</p>
+          <h3>Per-site proxies &amp; Connect popup</h3>
+          <p>Configure global or per-site <span class="mono">SOCKS5</span>, <span class="mono">SOCKS4</span>, and <span class="mono">HTTP CONNECT</span> proxies. Open Sites as a sidebar or popup (<span class="mono">Ctrl+O</span>), import <span class="mono">WinSCP.ini</span>, and connect in one click.</p>
         </div>
         <div class="feature">
-          <h3>امنیت واقعی در ذخیره اطلاعات</h3>
-          <p>تمام رمزها، کلیدهای SSH و اطلاعات پروکسی با <span class="mono">AES-256-GCM</span> رمزنگاری و روی ویندوز با <span class="mono">DPAPI</span> به حساب کاربری شما قفل می‌شوند؛ همراه با تایید اثر انگشت SHA-256 میزبان‌های SFTP.</p>
+          <h3>Encrypted vault &amp; SFTP host keys</h3>
+          <p>Passwords, SSH private keys, and proxy credentials are encrypted at rest with <span class="mono">AES-256-GCM</span> (sealed via Windows DPAPI), with SHA-256 host key verification and mismatch alerts.</p>
         </div>
       </div>
     </section>
 
     <section id="screens">
-      <h2>نگاهی به محیط برنامه</h2>
-      <p class="sub">تصاویر واقعی ثبت‌شده از نسخه دسکتاپ NeoFTP در حالت تاریک، روشن، گالری تصاویر و پنجره تنظیمات.</p>
+      <h2>Inside the workspace</h2>
+      <p class="sub">Real screenshots captured directly from the NeoFTP desktop application.</p>
       <div class="tabs" role="tablist">
-        <button class="tab" type="button" role="tab" aria-selected="true" data-gallery="0">حالت تاریک (Commander)</button>
-        <button class="tab" type="button" role="tab" aria-selected="false" data-gallery="1">تامبنیل و پیش‌نمایش عکس</button>
-        <button class="tab" type="button" role="tab" aria-selected="false" data-gallery="2">حالت روشن</button>
-        <button class="tab" type="button" role="tab" aria-selected="false" data-gallery="3">تنظیمات و پروکسی</button>
+        <button class="tab" type="button" role="tab" aria-selected="true" data-gallery="0">Dark Workspace &amp; Tree</button>
+        <button class="tab" type="button" role="tab" aria-selected="false" data-gallery="1">Thumbnails &amp; Image Preview</button>
+        <button class="tab" type="button" role="tab" aria-selected="false" data-gallery="2">Studio Light Mode</button>
+        <button class="tab" type="button" role="tab" aria-selected="false" data-gallery="3">Themes, Icons &amp; Settings</button>
       </div>
       <div class="shot">
-        <img id="galleryImg" src="assets/shots/dark.png" alt="محیط تاریک NeoFTP">
-        <p class="caption" id="galleryCaption">نمای دوپنله Commander با لیست سایت‌های گروه‌بندی‌شده، فایل‌های لوکال و ریموت، نوار ابزار ثابت و صف انتقال.</p>
+        <img id="galleryImg" src="assets/shots/dark.png" alt="NeoFTP Dark Workspace">
+        <p class="caption" id="galleryCaption">Dual-pane Commander workspace with high-contrast Sites folders, green connected indicator, collapsible host directory tree, colorful icons, and transfer queue.</p>
       </div>
     </section>
 
     <section id="mcp">
-      <h2>آماده برای اتصال مستقیم هوش مصنوعی (MCP)</h2>
-      <p class="sub">برخلاف کلاینت‌های قدیمی، NeoFTP یک سرور استاندارد Model Context Protocol و REST API محلی دارد تا هوش مصنوعی (Claude، Antigravity، Cursor و...) تحت کنترل کامل شما به سرورها وصل شود.</p>
+      <h2>Native AI &amp; MCP Bridge</h2>
+      <p class="sub">Let Claude Desktop, Antigravity, Cursor, or any MCP-compatible AI agent browse remote directories, inspect logs, compare folders, or deploy files under strict permission controls.</p>
       <div class="mcp-grid">
         <div>
-          <p style="margin-top:0">در پنجره <strong>AI Bridge</strong> داخل برنامه می‌توانید:</p>
-          <ul style="color:var(--muted); padding-right:20px">
-            <li>سطح دسترسی را روی <strong>غیرفعال</strong>، <strong>فقط‌خواندنی (Read-Only)</strong> یا <strong>خواندن و نوشتن</strong> قرار دهید.</li>
-            <li>برای هر سایت جداگانه مشخص کنید که هوش مصنوعی اجازه دیدن و اتصال به آن را داشته باشد یا نه.</li>
-            <li>تمام درخواست‌های هوش مصنوعی را زنده در <strong>Activity Log</strong> ببینید و هر زمان خواستید توکن را تغییر دهید.</li>
+          <p style="margin-top:0">Inside NeoFTP&apos;s <strong>AI Bridge</strong> panel you control everything:</p>
+          <ul style="color:var(--muted); padding-left:20px">
+            <li>Switch global access between <strong>Disabled</strong>, <strong>Read-Only</strong>, and <strong>Read &amp; Write</strong> at any moment.</li>
+            <li>Opt-in specific sites individually — AI agents cannot even see sites without <em>Allow AI Bridge</em> enabled.</li>
+            <li>Audit every AI tool invocation live inside the Activity Log and rotate your Bearer token with one click.</li>
           </ul>
         </div>
         <div class="code-wrap">
-          <button class="copy-btn" type="button" id="copyMcp">کپی کانفیگ</button>
+          <button class="copy-btn" type="button" id="copyMcp">Copy JSON</button>
           <pre id="mcpCode">{
   "mcpServers": {
     "neoftp": {
@@ -292,50 +292,54 @@ footer { border-top: 1px solid var(--line); padding: 42px 0 54px; }
     </section>
 
     <section id="download">
-      <h2>دانلود برای ویندوز، مک و لینوکس</h2>
-      <p class="sub">برنامه به صورت اپلیکیشن دسکتاپ مستقل ارائه می‌شود و نیازی به مرورگر یا تنظیمات اضافه ندارد.</p>
+      <h2>Download for Windows, macOS &amp; Linux</h2>
+      <p class="sub">Native standalone desktop binaries — no browser tabs, no runtime setup required.</p>
       <div class="platforms">
         <div class="plat">
           <div>
-            <h3>Windows (64-bit)</h3>
-            <p>نسخه نصبی کامل با شورتکات دسکتاپ و نسخه پرتابل بدون نیاز به نصب.</p>
-            <div class="files">NeoFTP-Setup-0.2.0.exe<br>NeoFTP-0.2.0-Windows-Portable.exe</div>
+            <h3>Windows (x64)</h3>
+            <p>Full NSIS installer with desktop shortcut plus standalone portable executable.</p>
+            <div class="files">NeoFTP-Setup-0.3.0.exe<br>NeoFTP-0.3.0-Windows-Portable.exe</div>
           </div>
-          <a class="btn primary small" href="https://github.com/mr-shady/NeoFTP/releases/latest">دانلود نسخه ویندوز</a>
+          <a class="btn primary small" href="https://github.com/mr-shady/NeoFTP/releases/latest">Download for Windows</a>
         </div>
         <div class="plat">
           <div>
             <h3>macOS (Apple Silicon &amp; Intel)</h3>
-            <p>بسته استاندارد DMG برای مک‌های M1/M2/M3/M4 و پردازنده‌های اینتل.</p>
-            <div class="files">NeoFTP-0.2.0-macOS-arm64.dmg<br>NeoFTP-0.2.0-macOS-x64.dmg</div>
+            <p>Native DMG and ZIP builds for arm64 (M1–M4) and x64 Macs.</p>
+            <div class="files">NeoFTP-0.3.0-macOS-arm64.dmg<br>NeoFTP-0.3.0-macOS-x64.dmg</div>
           </div>
-          <a class="btn small" href="https://github.com/mr-shady/NeoFTP/releases/latest">دانلود نسخه مک</a>
+          <a class="btn small" href="https://github.com/mr-shady/NeoFTP/releases/latest">Download for macOS</a>
         </div>
         <div class="plat">
           <div>
             <h3>Linux (x64)</h3>
-            <p>فایل اجرایی AppImage و پکیج Debian/Ubuntu (.deb).</p>
-            <div class="files">NeoFTP-0.2.0-Linux-x64.AppImage<br>NeoFTP-0.2.0-Linux-x64.deb</div>
+            <p>Universal AppImage and Debian/Ubuntu (.deb) packages.</p>
+            <div class="files">NeoFTP-0.3.0-Linux-x64.AppImage<br>NeoFTP-0.3.0-Linux-x64.deb</div>
           </div>
-          <a class="btn small" href="https://github.com/mr-shady/NeoFTP/releases/latest">دانلود نسخه لینوکس</a>
+          <a class="btn small" href="https://github.com/mr-shady/NeoFTP/releases/latest">Download for Linux</a>
         </div>
       </div>
     </section>
 
     <section id="faq">
-      <h2>پرسش‌های متداول</h2>
+      <h2>Frequently Asked Questions</h2>
       <div class="faq">
         <details>
-          <summary>آیا اطلاعات سایت‌ها و رمزها به صورت امن ذخیره می‌شوند؟</summary>
-          <p>بله. فایل تنظیمات و رمزها به صورت کامل با AES-256-GCM رمزنگاری می‌شود و روی ویندوز کلید آن با DPAPI فقط برای همان کاربر ویندوز بازگشایی می‌شود. هیچ رمزی به صورت متنی ذخیره نمی‌شود.</p>
+          <summary>How are my passwords, SSH keys, and proxy credentials protected?</summary>
+          <p>All site credentials are encrypted on disk using AES-256-GCM. On Windows, the 256-bit vault key is sealed to your Windows user account via DPAPI. Plaintext secrets are never written to disk or sent to the UI.</p>
         </details>
         <details>
-          <summary>آیا می‌توانم سایت‌های WinSCP را وارد NeoFTP کنم؟</summary>
-          <p>بله. در سایدبار Sites روی دکمه Import کلیک کنید، گزینه WinSCP .ini را بزنید و محتوای فایل اکسپورت‌شده WinSCP را وارد کنید تا تمام سایت‌ها و پوشه‌هایشان منتقل شوند.</p>
+          <summary>How does VS Code live editing work for remote files?</summary>
+          <p>NeoFTP automatically detects Visual Studio Code (along with Cursor, Sublime Text, Notepad++, and others) and sets VS Code as the default editor. When you open a remote file, NeoFTP downloads it to a temporary workspace, launches VS Code, and watches for saves so every Ctrl+S uploads automatically back to the server.</p>
         </details>
         <details>
-          <summary>آیا هوش مصنوعی بدون اجازه می‌تواند فایلی را روی سرور تغییر دهد؟</summary>
-          <p>خیر. به صورت پیش‌فرض هیچ سایتی برای AI فعال نیست و سطح دسترسی هم روی Read-Only است. تنها روی سایت‌هایی که خودتان تیک Allow AI Bridge access را بزنید و حالت Read &amp; Write را انتخاب کنید امکان تغییر وجود دارد.</p>
+          <summary>Can I migrate my saved sites from WinSCP?</summary>
+          <p>Yes. Click Import in the Sites sidebar or Connect popup, select WinSCP .ini, and paste your exported WinSCP.ini sections. All folders, hosts, protocols, usernames, and default paths import cleanly.</p>
+        </details>
+        <details>
+          <summary>Can an AI agent modify or delete files without my permission?</summary>
+          <p>No. By default, no sites are exposed to AI and the global policy is Read-Only. An AI agent can only write, upload, or run commands on sites where you explicitly enable Allow AI Bridge and switch the policy to Read &amp; Write.</p>
         </details>
       </div>
     </section>
@@ -343,11 +347,11 @@ footer { border-top: 1px solid var(--line); padding: 42px 0 54px; }
 
   <footer>
     <div class="foot">
-      <div class="credit">طراحی و توسعه توسط <a href="https://reza-nemati.ir">رضا نعمتی</a></div>
+      <div class="credit">Designed &amp; developed by <a href="https://reza-nemati.ir">Reza Nemati</a></div>
       <nav>
         <a href="https://github.com/mr-shady/NeoFTP">GitHub</a>
         <a href="https://github.com/mr-shady/NeoFTP/releases">Releases</a>
-        <a href="https://github.com/mr-shady/NeoFTP/issues">گزارش مشکل</a>
+        <a href="https://github.com/mr-shady/NeoFTP/issues">Issues</a>
       </nav>
     </div>
   </footer>
@@ -377,10 +381,10 @@ document.querySelectorAll('.view-switch .chip').forEach((btn) => {
 });
 
 const galleryData = [
-  { src: 'assets/shots/dark.png', cap: 'نمای دوپنله Commander با لیست سایت‌های گروه‌بندی‌شده، فایل‌های لوکال و ریموت، نوار ابزار ثابت و صف انتقال.' },
-  { src: 'assets/shots/preview.png', cap: 'نمایش تامبنیل متوسط برای فایل‌های سرور ریموت و پیش‌نمایش زنده فایل PNG با زوم و پس‌زمینه شطرنجی.' },
-  { src: 'assets/shots/light.png', cap: 'حالت روشن تمیز و خوانا با کنتراست استاندارد و تغییر آنی بین تم تاریک و روشن.' },
-  { src: 'assets/shots/settings.png', cap: 'سیستم تنظیمات جامع شامل کنترل سرعت و ورکرها، ویرایشگر، پیش‌نمایش و تنظیم پروکسی SOCKS5/SOCKS4/HTTP.' }
+  { src: 'assets/shots/dark.png', cap: 'Dual-pane Commander workspace with high-contrast Sites folders, green connected indicator, collapsible host directory tree, colorful icons, and transfer queue.' },
+  { src: 'assets/shots/preview.png', cap: 'Medium thumbnails gallery on a live SFTP server paired with the built-in PNG image previewer (zoom, checkerboard canvas, pixel dimensions).' },
+  { src: 'assets/shots/light.png', cap: 'Crisp Studio Light mode with high-contrast typography and instant zero-lag theme switching.' },
+  { src: 'assets/shots/settings.png', cap: '6 curated color themes, 3 live-preview icon packs, auto-detected external editors (VS Code default), and global/per-site SOCKS5/HTTP proxies.' }
 ];
 const gImg = document.getElementById('galleryImg');
 const gCap = document.getElementById('galleryCaption');
@@ -397,8 +401,8 @@ document.querySelectorAll('.tabs .tab').forEach((btn) => {
 
 document.getElementById('copyMcp').addEventListener('click', async (e) => {
   await navigator.clipboard.writeText(document.getElementById('mcpCode').textContent);
-  e.target.textContent = 'کپی شد ✓';
-  setTimeout(() => (e.target.textContent = 'کپی کانفیگ'), 1600);
+  e.target.textContent = 'Copied!';
+  setTimeout(() => (e.target.textContent = 'Copy JSON'), 1600);
 });
 </script>
 </body>

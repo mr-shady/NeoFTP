@@ -3,13 +3,12 @@ import {
   ArrowsLeftRight,
   Layout,
   MagnifyingGlass,
-  Moon,
+  Palette,
   Plug,
   Plus,
   Robot,
-  Sun,
 } from '@phosphor-icons/react';
-import { LayoutPreset, PaneId, useAppStore } from '../store/useAppStore.js';
+import { LayoutPreset, PaneId, THEMES, useAppStore } from '../store/useAppStore.js';
 
 interface CommandItem {
   id: string;
@@ -25,12 +24,14 @@ export function CommandPalette() {
     setCommandPaletteOpen,
     sites,
     panes,
-    theme,
+    themeId,
     activeSessionId,
     connectToSite,
     togglePane,
+    toggleRemoteTree,
     applyPreset,
-    toggleTheme,
+    setThemeId,
+    setSitesPopupOpen,
     openNewSiteModal,
     setAiModalOpen,
     setSettingsModalOpen,
@@ -70,6 +71,13 @@ export function CommandPalette() {
         run: () => void connectToSite(s.id),
       })),
       {
+        id: 'connect-popup',
+        label: 'Open Connect / Site Manager popup',
+        hint: 'Ctrl+O',
+        group: 'Actions',
+        run: () => setSitesPopupOpen(true),
+      },
+      {
         id: 'new-site',
         label: 'Add new site',
         hint: 'Site Manager',
@@ -78,6 +86,13 @@ export function CommandPalette() {
       },
       ...(activeSessionId
         ? [
+            {
+              id: 'toggle-tree',
+              label: 'Toggle Remote Host Directory Tree',
+              hint: 'Remote Pane',
+              group: 'Actions',
+              run: toggleRemoteTree,
+            },
             {
               id: 'sync',
               label: 'Compare & synchronize directories',
@@ -89,7 +104,7 @@ export function CommandPalette() {
         : []),
       {
         id: 'settings',
-        label: 'Open Settings (Proxy, View Modes, Transfers)',
+        label: 'Open Settings (Themes, Icon Packs, VS Code, Proxy)',
         hint: 'Ctrl+,',
         group: 'Actions',
         run: () => setSettingsModalOpen(true),
@@ -101,13 +116,13 @@ export function CommandPalette() {
         group: 'Actions',
         run: () => setAiModalOpen(true),
       },
-      {
-        id: 'theme',
-        label: `Switch to ${theme === 'dark' ? 'Light' : 'Dark'} mode`,
-        hint: 'Appearance',
+      ...THEMES.map((t) => ({
+        id: `theme-${t.id}`,
+        label: `Theme: ${t.name}`,
+        hint: t.id === themeId ? 'Active' : 'Appearance',
         group: 'Appearance',
-        run: toggleTheme,
-      },
+        run: () => setThemeId(t.id),
+      })),
       ...(
         [
           ['sites', 'Sites Sidebar'],
@@ -151,14 +166,17 @@ export function CommandPalette() {
   }, [
     sites,
     panes,
-    theme,
+    themeId,
     activeSessionId,
     query,
     connectToSite,
+    setSitesPopupOpen,
     openNewSiteModal,
+    toggleRemoteTree,
     setSyncModalOpen,
+    setSettingsModalOpen,
     setAiModalOpen,
-    toggleTheme,
+    setThemeId,
     togglePane,
     applyPreset,
   ]);
@@ -246,8 +264,8 @@ export function CommandPalette() {
                       <ArrowsLeftRight size={14} />
                     ) : item.id === 'new-site' ? (
                       <Plus size={14} />
-                    ) : item.id === 'theme' ? (
-                      theme === 'dark' ? <Sun size={14} /> : <Moon size={14} />
+                    ) : item.id.startsWith('theme-') ? (
+                      <Palette size={14} style={{ color: 'var(--accent)' }} />
                     ) : (
                       <Layout size={14} />
                     )}

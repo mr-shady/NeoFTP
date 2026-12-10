@@ -33,6 +33,10 @@ const DEFAULT_SETTINGS: AppSettings = {
   showHiddenByDefault: true,
   confirmDelete: true,
   doubleClickAction: 'open',
+  defaultEditor: 'auto',
+  customEditorPath: '',
+  iconPack: 'vivid',
+  themeId: 'obsidian',
   editorFontSize: 13,
   editorWordWrap: false,
   editorTabSize: 2,
@@ -378,6 +382,21 @@ export class EncryptedVault {
     if (typeof patch.confirmDelete === 'boolean') s.confirmDelete = patch.confirmDelete;
     if (patch.doubleClickAction === 'open' || patch.doubleClickAction === 'transfer') {
       s.doubleClickAction = patch.doubleClickAction;
+    }
+    if (typeof patch.defaultEditor === 'string' && patch.defaultEditor.trim()) {
+      s.defaultEditor = patch.defaultEditor.trim();
+    }
+    if (typeof patch.customEditorPath === 'string') {
+      s.customEditorPath = patch.customEditorPath.trim();
+    }
+    if (patch.iconPack && ['vivid', 'material', 'minimal'].includes(patch.iconPack)) {
+      s.iconPack = patch.iconPack;
+    }
+    if (
+      patch.themeId &&
+      ['obsidian', 'light', 'nord', 'tokyo', 'emerald', 'sandstone'].includes(patch.themeId)
+    ) {
+      s.themeId = patch.themeId;
     }
     if (typeof patch.editorFontSize === 'number') {
       s.editorFontSize = Math.max(11, Math.min(22, Math.floor(patch.editorFontSize)));
