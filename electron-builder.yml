@@ -1,0 +1,61 @@
+appId: ir.rezanemati.neoftp
+productName: NeoFTP
+copyright: Copyright © 2026 Reza Nemati
+directories:
+  output: release
+  buildResources: build
+files:
+  - dist/web/**/*
+  - dist/electron/**/*
+  - dist/mcp/**/*
+  - build/icon.png
+  - build/icon.ico
+  - package.json
+  - "!**/node_modules/*/{CHANGELOG.md,README.md,README,readme.md,readme}"
+  - "!**/node_modules/*/{test,__tests__,tests,powered-test,example,examples}"
+  - "!**/*.{iml,o,hprof,orig,pyc,pyo,rbc,swp,csproj,sln,xproj}"
+asarUnpack:
+  - node_modules/ssh2/**/*
+  - dist/mcp/**/*
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+    - target: portable
+      arch:
+        - x64
+  icon: build/icon.ico
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: NeoFTP
+  artifactName: NeoFTP-Setup-${version}.exe
+portable:
+  artifactName: NeoFTP-${version}-Windows-Portable.exe
+mac:
+  category: public.app-category.developer-tools
+  icon: build/icon.png
+  target:
+    - target: dmg
+      arch:
+        - arm64
+        - x64
+    - target: zip
+      arch:
+        - arm64
+        - x64
+  artifactName: NeoFTP-${version}-macOS-${arch}.${ext}
+linux:
+  category: Network;FileTransfer
+  icon: build/icon.png
+  target:
+    - target: AppImage
+      arch:
+        - x64
+    - target: deb
+      arch:
+        - x64
+  artifactName: NeoFTP-${version}-Linux-${arch}.${ext}

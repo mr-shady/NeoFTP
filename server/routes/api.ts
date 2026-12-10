@@ -1,0 +1,910 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import { EncryptedVault } from '../security/vault.js';
+import { KnownHostsStore } from '../security/knownHosts.js';
+import { SessionManager } from '../services/sessionManager.js';
+import { TransferEngine } from '../services/transferEngine.js';
+import { compareDirectories, enqueueSync } from '../services/syncService.js';
+import {
+  deleteLocal,
+  getHomeDir,
+  listLocalDir,
+  listRoots,
+  mkdirLocal,
+  readLocalBinary,
+  readLocalFile,
+  renameLocal,
+  writeLocalFile,
+} from '../protocols/localFs.js';
+import {
+  HostKeyVerificationError,
+  joinRemotePath,
+  mediaMimeForPath,
+  normalizeRemotePath,
+} from '../protocols/adapter.js';
+import { Protocol, toPublicSettings, toPublicSite } from '../types.js';
+
+// In-memory LRU media cache so remote image previews and thumbnail grids load instantaneously
+const MEDIA_CACHE_MAX_BYTES = 64 * 1024 * 1024;
+const mediaCache = new Map<string, { buf: Buffer; mime: string; at: number }>();
+let mediaCacheBytes = 0;
+
+function getCachedMedia(key: string) {
+  const hit = mediaCache.get(key);
+  if (!hit) return null;
+  if (Date.now() - hit.at > 120_000) {
+    mediaCache.delete(key);
+    mediaCacheBytes -= hit.buf.length;
+    return null;
+  }
+  // Refresh LRU order
+  mediaCache.delete(key);
+  mediaCache.set(key, hit);
+  return hit;
+}
+
+function putCachedMedia(key: string, buf: Buffer, mime: string) {
+  if (buf.length > 8 * 1024 * 1024) return;
+  const existing = mediaCache.get(key);
+  if (existing) {
+    mediaCacheBytes -= existing.buf.length;
+    mediaCache.delete(key);
+  }
+  while (mediaCacheBytes + buf.length > MEDIA_CACHE_MAX_BYTES && mediaCache.size > 0) {
+    const oldestKey = mediaCache.keys().next().value;
+    if (!oldestKey) break;
+    const old = mediaCache.get(oldestKey)!;
+    mediaCacheBytes -= old.buf.length;
+    mediaCache.delete(oldestKey);
+  }
+  mediaCache.set(key, { buf, mime, at: Date.now() });
+  mediaCacheBytes += buf.length;
+}
+
+export interface ApiContext {
+  vault: EncryptedVault;
+  knownHosts: KnownHostsStore;
+  sessions: SessionManager;
+  transfers: TransferEngine;
+  port: number;
+  projectRoot: string;
+}
+
+const MAX_JSON_BODY = 10 * 1024 * 1024; // 10MB for inline edits/imports
+const MAX_RAW_UPLOAD = 250 * 1024 * 1024; // 250MB for browser drag-drop upload
+
+export function sendJson(res: ServerResponse, status: number, body: unknown): void {
+  const payload = JSON.stringify(body);
+  res.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+  });
+  res.end(payload);
+}
+
+async function readJsonBody<T = Record<string, unknown>>(
+  req: IncomingMessage
+): Promise<T> {
+  const chunks: Buffer[] = [];
+  let total = 0;
+  for await (const chunk of req) {
+    const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+    total += buf.length;
+    if (total > MAX_JSON_BODY) {
+      throw new HttpError(413, 'Request body too large');
+    }
+    chunks.push(buf);
+  }
+  if (total === 0) return {} as T;
+  try {
+    return JSON.parse(Buffer.concat(chunks).toString('utf8')) as T;
+  } catch {
+    throw new HttpError(400, 'Invalid JSON body');
+  }
+}
+
+class HttpError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+    readonly extra?: Record<string, unknown>
+  ) {
+    super(message);
+  }
+}
+
+function buildMcpConfig(ctx: ApiContext): Record<string, unknown> {
+  const unpackedMcp = path.join(
+    ctx.projectRoot.replace(/app\.asar$/, 'app.asar.unpacked'),
+    'dist',
+    'mcp',
+    'server.mjs'
+  );
+  const bundledMcp = path.join(ctx.projectRoot, 'dist', 'mcp', 'server.mjs');
+  const mcpPath = fs.existsSync(unpackedMcp)
+    ? unpackedMcp
+    : fs.existsSync(bundledMcp)
+      ? bundledMcp
+      : null;
+
+  if (mcpPath) {
+    return {
+      mcpServers: {
+        neoftp: {
+          command: 'node',
+          args: [mcpPath],
+          env: {
+            NEOFTP_URL: `http://127.0.0.1:${ctx.port}`,
+            NEOFTP_API_TOKEN: ctx.vault.getAiToken(),
+          },
+        },
+      },
+    };
+  }
+
+  const tsxCli = path.join(ctx.projectRoot, 'node_modules', 'tsx', 'dist', 'cli.mjs');
+  const mcpEntry = path.join(ctx.projectRoot, 'mcp', 'server.ts');
+  return {
+    mcpServers: {
+      neoftp: {
+        command: process.execPath,
+        args: [tsxCli, mcpEntry],
+        env: {
+          NEOFTP_URL: `http://127.0.0.1:${ctx.port}`,
+          NEOFTP_API_TOKEN: ctx.vault.getAiToken(),
+        },
+      },
+    },
+  };
+}
+
+export async function handleApiRequest(
+  req: IncomingMessage,
+  res: ServerResponse,
+  url: URL,
+  role: 'ui' | 'ai',
+  ctx: ApiContext
+): Promise<void> {
+  const method = (req.method || 'GET').toUpperCase();
+  const pathname = url.pathname;
+  const settings = ctx.vault.getSettings();
+
+  const enforceAiPolicy = (isWrite: boolean, actionDesc: string) => {
+    if (role !== 'ai') return;
+    if (settings.aiPolicy.mode === 'disabled') {
+      throw new HttpError(403, 'AI Bridge is disabled in NeoFTP settings.');
+    }
+    if (isWrite && settings.aiPolicy.mode !== 'readwrite') {
+      throw new HttpError(
+        403,
+        'AI Bridge is currently in Read-Only mode. Enable Read & Write mode in NeoFTP to allow modifications.'
+      );
+    }
+    ctx.sessions.log('ai', 'AI Bridge', actionDesc);
+  };
+
+  const requireAiAllowedSession = (sessionId: string) => {
+    const session = ctx.sessions.getSession(sessionId);
+    if (role === 'ai' && !session.site.aiAllowed) {
+      throw new HttpError(
+        403,
+        `Site "${session.site.name}" does not allow AI access. Enable "Allow AI Access" in Site Manager.`
+      );
+    }
+    return session;
+  };
+
+  try {
+    // Health & Bootstrap
+    if (method === 'GET' && pathname === '/api/health') {
+      return sendJson(res, 200, {
+        ok: true,
+        name: 'NeoFTP',
+        version: '0.1.0',
+        role,
+        aiMode: settings.aiPolicy.mode,
+      });
+    }
+
+    if (method === 'GET' && pathname === '/api/bootstrap') {
+      if (role !== 'ui') throw new HttpError(403, 'UI-only endpoint');
+      return sendJson(res, 200, {
+        sites: ctx.vault.listSites().map(toPublicSite),
+        sessions: ctx.sessions.listSessions(),
+        transfers: ctx.transfers.list(),
+        logs: ctx.sessions.getLogs(),
+        settings: toPublicSettings(settings),
+        knownHosts: ctx.knownHosts.list(),
+        localHome: getHomeDir(),
+        localRoots: await listRoots(),
+        security: {
+          keyProtection: ctx.vault.getKeyProtection(),
+          dataDir: ctx.vault.getDataDir(),
+          aiToken: ctx.vault.getAiToken(),
+          apiBaseUrl: `http://127.0.0.1:${ctx.port}`,
+          mcpConfig: buildMcpConfig(ctx),
+        },
+      });
+    }
+
+    // Settings & Security
+    if (method === 'PATCH' && pathname === '/api/settings') {
+      if (role !== 'ui') throw new HttpError(403, 'UI-only endpoint');
+      const body = await readJsonBody<Record<string, unknown>>(req);
+      const updated = ctx.vault.updateSettings(body as never);
+      ctx.transfers.setMaxConcurrent(updated.maxConcurrentTransfers);
+      return sendJson(res, 200, { settings: toPublicSettings(updated) });
+    }
+
+    if (method === 'POST' && pathname === '/api/security/rotate-ai-token') {
+      if (role !== 'ui') throw new HttpError(403, 'UI-only endpoint');
+      const token = ctx.vault.rotateAiToken();
+      ctx.sessions.log('warn', 'Security', 'Rotated AI Bridge API token.');
+      return sendJson(res, 200, {
+        aiToken: token,
+        mcpConfig: buildMcpConfig(ctx),
+      });
+    }
+
+    if (method === 'GET' && pathname === '/api/security/known-hosts') {
+      if (role !== 'ui') throw new HttpError(403, 'UI-only endpoint');
+      return sendJson(res, 200, { knownHosts: ctx.knownHosts.list() });
+    }
+
+    if (method === 'POST' && pathname === '/api/security/known-hosts/trust') {
+      if (role !== 'ui') throw new HttpError(403, 'UI-only endpoint');
+      const body = await readJsonBody<{ host: string; port: number; fingerprint: string }>(req);
+      if (!body.host || !body.fingerprint) {
+        throw new HttpError(400, 'host and fingerprint are required');
+      }
+      const record = ctx.knownHosts.trust(body.host, Number(body.port) || 22, body.fingerprint);
+      ctx.sessions.log('info', 'Security', `Trusted host key for ${record.hostKeyId}`);
+      return sendJson(res, 200, { record, knownHosts: ctx.knownHosts.list() });
+    }
+
+    const hostKeyMatch = pathname.match(/^\/api\/security\/known-hosts\/(.+)$/);
+    if (method === 'DELETE' && hostKeyMatch) {
+      if (role !== 'ui') throw new HttpError(403, 'UI-only endpoint');
+      const hostKeyId = decodeURIComponent(hostKeyMatch[1]);
+      ctx.knownHosts.remove(hostKeyId);
+      return sendJson(res, 200, { knownHosts: ctx.knownHosts.list() });
+    }
+
+    // Sites CRUD & Import/Export
+    if (method === 'GET' && pathname === '/api/sites') {
+      enforceAiPolicy(false, 'Listed sites');
+      const all = ctx.vault.listSites();
+      const filtered = role === 'ai' ? all.filter((s) => s.aiAllowed) : all;
+      return sendJson(res, 200, { sites: filtered.map(toPublicSite) });
+    }
+
+    if (method === 'POST' && pathname === '/api/sites') {
+      if (role !== 'ui') throw new HttpError(403, 'UI-only endpoint');
+      const body = await readJsonBody<Record<string, unknown>>(req);
+      if (!body.name || !body.host || !body.protocol) {
+        throw new HttpError(400, 'name, protocol, and host are required');
+      }
+      const saved = ctx.vault.upsertSite(body as never);
+      return sendJson(res, 201, { site: toPublicSite(saved) });
+    }
+
+    if (method === 'POST' && pathname === '/api/sites/import') {
+      if (role !== 'ui') throw new HttpError(403, 'UI-only endpoint');
+      const body = await readJsonBody<{ format: 'json' | 'winscp-ini'; content: string }>(req);
+      if (!body.content || !body.format) {
+        throw new HttpError(400, 'format and content are required');
+      }
+      const imported = ctx.vault.importSites(body);
+      ctx.sessions.log('success', 'Site Manager', `Imported ${imported.length} site(s).`);
+      return sendJson(res, 200, {
+        importedCount: imported.length,
+        sites: ctx.vault.listSites().map(toPublicSite),
+      });
+    }
+
+    if (method === 'GET' && pathname === '/api/sites/export') {
+      if (role !== 'ui') throw new HttpError(403, 'UI-only endpoint');
+      return sendJson(res, 200, {
+        exportedAt: new Date().toISOString(),
+        note: 'Secrets (passwords, private keys, passphrases) are omitted for safety.',
+        sites: ctx.vault.listSites().map(toPublicSite),
+      });
+    }
+
+    if (method === 'POST' && pathname === '/api/sites/test') {
+      if (role !== 'ui') throw new HttpError(403, 'UI-only endpoint');
+      const body = await readJsonBody<Record<string, unknown>>(req);
+      if (!body.host || !body.protocol) {
+        throw new HttpError(400, 'host and protocol are required');
+      }
+      const result = await ctx.sessions.testConnection(body as never);
+      return sendJson(res, 200, result);
+    }
+
+    const siteIdMatch = pathname.match(/^\/api\/sites\/([^/]+)$/);
+    if (siteIdMatch) {
+      if (role !== 'ui') throw new HttpError(403, 'UI-only endpoint');
+      const id = decodeURIComponent(siteIdMatch[1]);
+      if (method === 'PUT' || method === 'PATCH') {
+        const body = await readJsonBody<Record<string, unknown>>(req);
+        const existing = ctx.vault.getSite(id);
+        if (!existing) throw new HttpError(404, 'Site not found');
+        const saved = ctx.vault.upsertSite({
+          ...existing,
+          ...body,
+          id,
+        } as never);
+        return sendJson(res, 200, { site: toPublicSite(saved) });
+      }
+      if (method === 'DELETE') {
+        const ok = ctx.vault.deleteSite(id);
+        if (!ok) throw new HttpError(404, 'Site not found');
+        return sendJson(res, 200, { deleted: true });
+      }
+    }
+
+    // Sessions
+    if (method === 'GET' && pathname === '/api/sessions') {
+      enforceAiPolicy(false, 'Listed active sessions');
+      const all = ctx.sessions.listSessions();
+      const filtered = role === 'ai' ? all.filter((s) => s.aiAllowed) : all;
+      return sendJson(res, 200, { sessions: filtered });
+    }
+
+    if (method === 'POST' && pathname === '/api/sessions/connect') {
+      const body = await readJsonBody<{
+        siteId?: string;
+        acceptHostKey?: boolean;
+        protocol?: Protocol;
+        host?: string;
+        port?: number;
+        username?: string;
+        authType?: 'password' | 'key' | 'anonymous';
+        password?: string;
+        privateKeyPath?: string;
+        privateKeyContent?: string;
+        passphrase?: string;
+        defaultRemoteDir?: string;
+        verifyTls?: boolean;
+        passive?: boolean;
+        name?: string;
+      }>(req);
+
+      if (body.siteId) {
+        const site = ctx.vault.getSite(body.siteId);
+        if (!site) throw new HttpError(404, 'Site not found');
+        if (role === 'ai') {
+          enforceAiPolicy(false, `Connecting to site "${site.name}"`);
+          if (!site.aiAllowed) {
+            throw new HttpError(
+              403,
+              `Site "${site.name}" does not allow AI access.`
+            );
+          }
+        }
+        const session = await ctx.sessions.connectSite(body.siteId, {
+          acceptHostKey: role === 'ui' ? Boolean(body.acceptHostKey) : false,
+        });
+        return sendJson(res, 200, { session });
+      }
+
+      if (role !== 'ui') {
+        throw new HttpError(
+          403,
+          'AI agents can only connect to saved sites with "Allow AI Access" enabled.'
+        );
+      }
+      if (!body.host || !body.protocol) {
+        throw new HttpError(400, 'siteId or (protocol + host) is required');
+      }
+      const session = await ctx.sessions.quickConnect(
+        {
+          name: body.name,
+          protocol: body.protocol,
+          host: body.host,
+          port: body.port,
+          username: body.username,
+          authType: body.authType,
+          password: body.password,
+          privateKeyPath: body.privateKeyPath,
+          privateKeyContent: body.privateKeyContent,
+          passphrase: body.passphrase,
+          defaultRemoteDir: body.defaultRemoteDir,
+          verifyTls: body.verifyTls,
+          passive: body.passive,
+        },
+        { acceptHostKey: Boolean(body.acceptHostKey) }
+      );
+      return sendJson(res, 200, { session });
+    }
+
+    const sessionActionMatch = pathname.match(
+      /^\/api\/sessions\/([^/]+)(?:\/([a-z-]+))?$/
+    );
+    if (sessionActionMatch) {
+      const sessionId = decodeURIComponent(sessionActionMatch[1]);
+      const action = sessionActionMatch[2];
+
+      if (method === 'DELETE' && !action) {
+        if (role === 'ai') {
+          requireAiAllowedSession(sessionId);
+          enforceAiPolicy(false, `Disconnected session ${sessionId}`);
+        }
+        await ctx.sessions.disconnect(sessionId);
+        return sendJson(res, 200, { disconnected: true });
+      }
+
+      const session = requireAiAllowedSession(sessionId);
+
+      if (method === 'GET' && action === 'list') {
+        const targetPath = normalizeRemotePath(
+          url.searchParams.get('path') || session.cwd || '/'
+        );
+        enforceAiPolicy(false, `Listed remote dir ${session.site.name}:${targetPath}`);
+        const entries = await session.adapter.list(targetPath);
+        ctx.sessions.setCwd(sessionId, targetPath);
+        return sendJson(res, 200, { cwd: targetPath, entries });
+      }
+
+      if (method === 'GET' && action === 'read') {
+        const targetPath = url.searchParams.get('path');
+        if (!targetPath) throw new HttpError(400, 'path query param is required');
+        enforceAiPolicy(false, `Read remote file ${session.site.name}:${targetPath}`);
+        const maxBytes =
+          role === 'ai'
+            ? settings.aiPolicy.maxReadBytes
+            : Math.max(settings.aiPolicy.maxReadBytes, 5 * 1024 * 1024);
+        const file = await session.adapter.readFile(targetPath, maxBytes);
+        return sendJson(res, 200, {
+          path: normalizeRemotePath(targetPath),
+          ...file,
+        });
+      }
+
+      if (method === 'GET' && action === 'media') {
+        if (role !== 'ui') throw new HttpError(403, 'UI-only endpoint');
+        const targetPath = url.searchParams.get('path');
+        if (!targetPath) throw new HttpError(400, 'path query param is required');
+        const norm = normalizeRemotePath(targetPath);
+        const cacheKey = `${sessionId}:${norm}:${url.searchParams.get('v') || ''}`;
+        const cached = getCachedMedia(cacheKey);
+        if (cached) {
+          res.writeHead(200, {
+            'Content-Type': cached.mime,
+            'Content-Length': String(cached.buf.length),
+            'Cache-Control': 'private, max-age=120',
+            'X-Content-Type-Options': 'nosniff',
+          });
+          res.end(cached.buf);
+          return;
+        }
+        const maxBytes = (settings.maxPreviewMb || 15) * 1024 * 1024;
+        const buf = await session.adapter.readBinary(norm, maxBytes);
+        const mime = mediaMimeForPath(norm);
+        putCachedMedia(cacheKey, buf, mime);
+        res.writeHead(200, {
+          'Content-Type': mime,
+          'Content-Length': String(buf.length),
+          'Cache-Control': 'private, max-age=120',
+          'X-Content-Type-Options': 'nosniff',
+        });
+        res.end(buf);
+        return;
+      }
+
+      if (method === 'POST' && action === 'write') {
+        const body = await readJsonBody<{ path: string; content: string }>(req);
+        if (!body.path || typeof body.content !== 'string') {
+          throw new HttpError(400, 'path and content are required');
+        }
+        enforceAiPolicy(true, `Wrote remote file ${session.site.name}:${body.path}`);
+        const bytes = await session.adapter.writeFile(body.path, body.content);
+        ctx.sessions.log(
+          'success',
+          session.site.name,
+          `Saved ${normalizeRemotePath(body.path)} (${bytes} bytes)`
+        );
+        return sendJson(res, 200, {
+          path: normalizeRemotePath(body.path),
+          bytes,
+        });
+      }
+
+      if (method === 'POST' && action === 'mkdir') {
+        const body = await readJsonBody<{ path: string }>(req);
+        if (!body.path) throw new HttpError(400, 'path is required');
+        enforceAiPolicy(true, `Created remote dir ${session.site.name}:${body.path}`);
+        await session.adapter.mkdir(body.path);
+        ctx.sessions.log(
+          'info',
+          session.site.name,
+          `Created folder ${normalizeRemotePath(body.path)}`
+        );
+        return sendJson(res, 200, { ok: true });
+      }
+
+      if (method === 'POST' && action === 'rename') {
+        const body = await readJsonBody<{ oldPath: string; newPath: string }>(req);
+        if (!body.oldPath || !body.newPath) {
+          throw new HttpError(400, 'oldPath and newPath are required');
+        }
+        enforceAiPolicy(
+          true,
+          `Renamed ${session.site.name}:${body.oldPath} -> ${body.newPath}`
+        );
+        await session.adapter.rename(body.oldPath, body.newPath);
+        ctx.sessions.log(
+          'info',
+          session.site.name,
+          `Renamed ${body.oldPath} -> ${body.newPath}`
+        );
+        return sendJson(res, 200, { ok: true });
+      }
+
+      if (method === 'POST' && action === 'delete') {
+        const body = await readJsonBody<{ path: string; isDir?: boolean }>(req);
+        if (!body.path) throw new HttpError(400, 'path is required');
+        enforceAiPolicy(true, `Deleted remote ${session.site.name}:${body.path}`);
+        await session.adapter.delete(body.path, Boolean(body.isDir));
+        ctx.sessions.log(
+          'warn',
+          session.site.name,
+          `Deleted ${normalizeRemotePath(body.path)}`
+        );
+        return sendJson(res, 200, { ok: true });
+      }
+
+      if (method === 'POST' && action === 'chmod') {
+        const body = await readJsonBody<{ path: string; mode: number | string }>(req);
+        if (!body.path || body.mode === undefined) {
+          throw new HttpError(400, 'path and mode are required');
+        }
+        const parsedMode =
+          typeof body.mode === 'string'
+            ? parseInt(body.mode, 8)
+            : Number(body.mode);
+        if (Number.isNaN(parsedMode) || parsedMode < 0 || parsedMode > 0o7777) {
+          throw new HttpError(400, 'Invalid octal permission mode');
+        }
+        enforceAiPolicy(
+          true,
+          `Chmod ${parsedMode.toString(8)} on ${session.site.name}:${body.path}`
+        );
+        await session.adapter.chmod(body.path, parsedMode);
+        ctx.sessions.log(
+          'info',
+          session.site.name,
+          `Updated permissions to ${parsedMode.toString(8).padStart(3, '0')} on ${body.path}`
+        );
+        return sendJson(res, 200, { ok: true });
+      }
+
+      if (method === 'POST' && action === 'exec') {
+        const body = await readJsonBody<{ command: string }>(req);
+        if (!body.command || !body.command.trim()) {
+          throw new HttpError(400, 'command is required');
+        }
+        enforceAiPolicy(true, `Executed command on ${session.site.name}: ${body.command}`);
+        ctx.sessions.log('command', session.site.name, `$ ${body.command}`);
+        const result = await session.adapter.exec(body.command);
+        return sendJson(res, 200, result);
+      }
+
+      // Direct browser drag-and-drop file upload
+      if (method === 'POST' && action === 'upload-raw') {
+        if (role !== 'ui') throw new HttpError(403, 'UI-only endpoint');
+        const remoteDir = normalizeRemotePath(
+          url.searchParams.get('remoteDir') || session.cwd || '/'
+        );
+        const rawName = path.basename(url.searchParams.get('fileName') || 'upload.bin');
+        const tmpFile = path.join(
+          os.tmpdir(),
+          `neoftp-drop-${Date.now()}-${Math.random().toString(36).slice(2)}-${rawName}`
+        );
+        const ws = fs.createWriteStream(tmpFile);
+        let received = 0;
+        try {
+          for await (const chunk of req) {
+            const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+            received += buf.length;
+            if (received > MAX_RAW_UPLOAD) {
+              ws.destroy();
+              await fs.promises.unlink(tmpFile).catch(() => {});
+              throw new HttpError(413, 'Uploaded file exceeds 250MB limit');
+            }
+            ws.write(buf);
+          }
+          await new Promise<void>((resolve, reject) => {
+            ws.on('finish', resolve);
+            ws.on('error', reject);
+            ws.end();
+          });
+          const remoteFile = joinRemotePath(remoteDir, rawName);
+          await session.adapter.uploadFile(tmpFile, remoteFile);
+          ctx.sessions.log('success', session.site.name, `Uploaded ${rawName} (${received} bytes)`);
+          return sendJson(res, 200, { remotePath: remoteFile, bytes: received });
+        } finally {
+          await fs.promises.unlink(tmpFile).catch(() => {});
+        }
+      }
+
+      // Direct browser download
+      if (method === 'GET' && action === 'download-raw') {
+        if (role !== 'ui') throw new HttpError(403, 'UI-only endpoint');
+        const remotePath = url.searchParams.get('path');
+        if (!remotePath) throw new HttpError(400, 'path is required');
+        const fileName = path.posix.basename(remotePath).replace(/["\r\n]/g, '_');
+        const tmpFile = path.join(
+          os.tmpdir(),
+          `neoftp-dl-${Date.now()}-${Math.random().toString(36).slice(2)}`
+        );
+        try {
+          await session.adapter.downloadFile(remotePath, tmpFile);
+          const stat = await fs.promises.stat(tmpFile);
+          res.writeHead(200, {
+            'Content-Type': 'application/octet-stream',
+            'Content-Length': String(stat.size),
+            'Content-Disposition': `attachment; filename="${fileName}"`,
+            'Cache-Control': 'no-store',
+          });
+          const rs = fs.createReadStream(tmpFile);
+          rs.on('close', () => {
+            fs.promises.unlink(tmpFile).catch(() => {});
+          });
+          rs.pipe(res);
+          return;
+        } catch (err) {
+          await fs.promises.unlink(tmpFile).catch(() => {});
+          throw err;
+        }
+      }
+    }
+
+    // Local filesystem endpoints
+    if (method === 'GET' && pathname === '/api/local/roots') {
+      enforceAiPolicy(false, 'Listed local drives');
+      return sendJson(res, 200, {
+        home: getHomeDir(),
+        roots: await listRoots(),
+      });
+    }
+
+    if (method === 'GET' && pathname === '/api/local/list') {
+      const target = url.searchParams.get('path') || getHomeDir();
+      enforceAiPolicy(false, `Listed local dir ${target}`);
+      const listing = await listLocalDir(target);
+      return sendJson(res, 200, listing);
+    }
+
+    if (method === 'GET' && pathname === '/api/local/media') {
+      if (role !== 'ui') throw new HttpError(403, 'UI-only endpoint');
+      const target = url.searchParams.get('path');
+      if (!target) throw new HttpError(400, 'path is required');
+      const maxBytes = (settings.maxPreviewMb || 15) * 1024 * 1024;
+      const buf = await readLocalBinary(target, maxBytes);
+      const mime = mediaMimeForPath(target);
+      res.writeHead(200, {
+        'Content-Type': mime,
+        'Content-Length': String(buf.length),
+        'Cache-Control': 'private, max-age=60',
+        'X-Content-Type-Options': 'nosniff',
+      });
+      res.end(buf);
+      return;
+    }
+
+    if (method === 'GET' && pathname === '/api/local/read') {
+      const target = url.searchParams.get('path');
+      if (!target) throw new HttpError(400, 'path is required');
+      enforceAiPolicy(false, `Read local file ${target}`);
+      const maxBytes =
+        role === 'ai'
+          ? settings.aiPolicy.maxReadBytes
+          : Math.max(settings.aiPolicy.maxReadBytes, 5 * 1024 * 1024);
+      const file = await readLocalFile(target, maxBytes);
+      return sendJson(res, 200, { path: target, ...file });
+    }
+
+    if (method === 'POST' && pathname === '/api/local/write') {
+      const body = await readJsonBody<{ path: string; content: string }>(req);
+      if (!body.path || typeof body.content !== 'string') {
+        throw new HttpError(400, 'path and content are required');
+      }
+      enforceAiPolicy(true, `Wrote local file ${body.path}`);
+      const bytes = await writeLocalFile(body.path, body.content);
+      return sendJson(res, 200, { path: body.path, bytes });
+    }
+
+    if (method === 'POST' && pathname === '/api/local/mkdir') {
+      const body = await readJsonBody<{ path: string }>(req);
+      if (!body.path) throw new HttpError(400, 'path is required');
+      enforceAiPolicy(true, `Created local folder ${body.path}`);
+      await mkdirLocal(body.path);
+      return sendJson(res, 200, { ok: true });
+    }
+
+    if (method === 'POST' && pathname === '/api/local/rename') {
+      const body = await readJsonBody<{ oldPath: string; newPath: string }>(req);
+      if (!body.oldPath || !body.newPath) {
+        throw new HttpError(400, 'oldPath and newPath are required');
+      }
+      enforceAiPolicy(true, `Renamed local ${body.oldPath} -> ${body.newPath}`);
+      await renameLocal(body.oldPath, body.newPath);
+      return sendJson(res, 200, { ok: true });
+    }
+
+    if (method === 'POST' && pathname === '/api/local/delete') {
+      const body = await readJsonBody<{ path: string }>(req);
+      if (!body.path) throw new HttpError(400, 'path is required');
+      enforceAiPolicy(true, `Deleted local ${body.path}`);
+      await deleteLocal(body.path);
+      return sendJson(res, 200, { ok: true });
+    }
+
+    // Transfers
+    if (method === 'GET' && pathname === '/api/transfers') {
+      enforceAiPolicy(false, 'Checked transfer queue');
+      return sendJson(res, 200, {
+        transfers: ctx.transfers.list(),
+        maxConcurrent: ctx.transfers.getMaxConcurrent(),
+      });
+    }
+
+    if (method === 'POST' && pathname === '/api/transfers/upload') {
+      const body = await readJsonBody<{
+        sessionId: string;
+        localPaths?: string[];
+        localPath?: string;
+        remoteDir: string;
+      }>(req);
+      if (!body.sessionId || !body.remoteDir) {
+        throw new HttpError(400, 'sessionId and remoteDir are required');
+      }
+      requireAiAllowedSession(body.sessionId);
+      const paths = body.localPaths || (body.localPath ? [body.localPath] : []);
+      if (paths.length === 0) throw new HttpError(400, 'localPath(s) required');
+      enforceAiPolicy(true, `Queued ${paths.length} upload(s) to ${body.remoteDir}`);
+      const items = [];
+      for (const lp of paths) {
+        items.push(...(await ctx.transfers.enqueueUpload(body.sessionId, lp, body.remoteDir)));
+      }
+      return sendJson(res, 200, { transfers: items });
+    }
+
+    if (method === 'POST' && pathname === '/api/transfers/download') {
+      const body = await readJsonBody<{
+        sessionId: string;
+        remoteItems?: Array<{ path: string; isDir?: boolean }>;
+        remotePath?: string;
+        localDir: string;
+      }>(req);
+      if (!body.sessionId || !body.localDir) {
+        throw new HttpError(400, 'sessionId and localDir are required');
+      }
+      requireAiAllowedSession(body.sessionId);
+      const targets =
+        body.remoteItems ||
+        (body.remotePath ? [{ path: body.remotePath }] : []);
+      if (targets.length === 0) throw new HttpError(400, 'remotePath(s) required');
+      enforceAiPolicy(true, `Queued ${targets.length} download(s) to ${body.localDir}`);
+      const items = [];
+      for (const t of targets) {
+        items.push(
+          ...(await ctx.transfers.enqueueDownload(
+            body.sessionId,
+            t.path,
+            body.localDir,
+            t.isDir
+          ))
+        );
+      }
+      return sendJson(res, 200, { transfers: items });
+    }
+
+    if (method === 'POST' && pathname === '/api/transfers/pause-all') {
+      if (role !== 'ui') throw new HttpError(403, 'UI-only endpoint');
+      ctx.transfers.pauseAll();
+      return sendJson(res, 200, { ok: true });
+    }
+
+    if (method === 'POST' && pathname === '/api/transfers/resume-all') {
+      if (role !== 'ui') throw new HttpError(403, 'UI-only endpoint');
+      ctx.transfers.resumeAll();
+      return sendJson(res, 200, { ok: true });
+    }
+
+    if (method === 'POST' && pathname === '/api/transfers/clear') {
+      if (role !== 'ui') throw new HttpError(403, 'UI-only endpoint');
+      ctx.transfers.clearFinished();
+      return sendJson(res, 200, { ok: true });
+    }
+
+    const transferActionMatch = pathname.match(
+      /^\/api\/transfers\/([^/]+)\/(pause|resume|cancel)$/
+    );
+    if (method === 'POST' && transferActionMatch) {
+      if (role !== 'ui') throw new HttpError(403, 'UI-only endpoint');
+      const id = decodeURIComponent(transferActionMatch[1]);
+      const action = transferActionMatch[2];
+      const ok =
+        action === 'pause'
+          ? ctx.transfers.pause(id)
+          : action === 'resume'
+            ? ctx.transfers.resume(id)
+            : ctx.transfers.cancel(id);
+      return sendJson(res, 200, { ok });
+    }
+
+    // Directory Compare & Sync
+    if (method === 'POST' && pathname === '/api/sync/compare') {
+      const body = await readJsonBody<{
+        sessionId: string;
+        localDir: string;
+        remoteDir: string;
+      }>(req);
+      if (!body.sessionId || !body.localDir || !body.remoteDir) {
+        throw new HttpError(400, 'sessionId, localDir, and remoteDir are required');
+      }
+      requireAiAllowedSession(body.sessionId);
+      enforceAiPolicy(
+        false,
+        `Compared ${body.localDir} <-> ${body.remoteDir}`
+      );
+      const entries = await compareDirectories(
+        ctx.sessions,
+        body.sessionId,
+        body.localDir,
+        body.remoteDir
+      );
+      return sendJson(res, 200, { entries });
+    }
+
+    if (method === 'POST' && pathname === '/api/sync/apply') {
+      const body = await readJsonBody<{
+        sessionId: string;
+        localDir: string;
+        remoteDir: string;
+        direction: 'local-to-remote' | 'remote-to-local' | 'both';
+      }>(req);
+      if (!body.sessionId || !body.localDir || !body.remoteDir || !body.direction) {
+        throw new HttpError(400, 'sessionId, localDir, remoteDir, and direction are required');
+      }
+      requireAiAllowedSession(body.sessionId);
+      enforceAiPolicy(true, `Synced (${body.direction}) ${body.localDir} <-> ${body.remoteDir}`);
+      const entries = await compareDirectories(
+        ctx.sessions,
+        body.sessionId,
+        body.localDir,
+        body.remoteDir
+      );
+      const queued = enqueueSync(ctx.transfers, body.sessionId, entries, body.direction);
+      return sendJson(res, 200, { queued });
+    }
+
+    // Logs
+    if (method === 'POST' && pathname === '/api/logs/clear') {
+      if (role !== 'ui') throw new HttpError(403, 'UI-only endpoint');
+      ctx.sessions.clearLogs();
+      return sendJson(res, 200, { ok: true });
+    }
+
+    sendJson(res, 404, { error: `Unknown API route: ${method} ${pathname}` });
+  } catch (err) {
+    if (err instanceof HostKeyVerificationError) {
+      return sendJson(res, 409, {
+        error: err.message,
+        hostKey: err.payload,
+      });
+    }
+    if (err instanceof HttpError) {
+      return sendJson(res, err.status, {
+        error: err.message,
+        ...(err.extra || {}),
+      });
+    }
+    const msg = err instanceof Error ? err.message : String(err);
+    sendJson(res, 500, { error: msg });
+  }
+}

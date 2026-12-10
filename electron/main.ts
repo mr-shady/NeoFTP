@@ -1,0 +1,237 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { app, BrowserWindow, dialog, ipcMain, Menu, shell } from 'electron';
+import { createNeoFtpServer, NeoFtpServerInstance } from '../server/index.js';
+
+interface WindowState {
+  width: number;
+  height: number;
+  x?: number;
+  y?: number;
+  maximized?: boolean;
+}
+
+const DEFAULT_STATE: WindowState = { width: 1440, height: 900 };
+
+function loadWindowState(file: string): WindowState {
+  try {
+    const raw = JSON.parse(fs.readFileSync(file, 'utf8')) as Partial<WindowState>;
+    return {
+      width: Math.max(980, Number(raw.width) || DEFAULT_STATE.width),
+      height: Math.max(620, Number(raw.height) || DEFAULT_STATE.height),
+      x: typeof raw.x === 'number' ? raw.x : undefined,
+      y: typeof raw.y === 'number' ? raw.y : undefined,
+      maximized: Boolean(raw.maximized),
+    };
+  } catch {
+    return DEFAULT_STATE;
+  }
+}
+
+function saveWindowState(file: string, win: BrowserWindow): void {
+  try {
+    const maximized = win.isMaximized();
+    const bounds = maximized ? win.getNormalBounds() : win.getBounds();
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(
+      file,
+      JSON.stringify({ ...bounds, maximized }, null, 2),
+      'utf8'
+    );
+  } catch {
+    // ignore non-critical state persistence error
+  }
+}
+
+let mainWindow: BrowserWindow | null = null;
+let serverInstance: NeoFtpServerInstance | null = null;
+
+const gotLock = app.requestSingleInstanceLock();
+if (!gotLock) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (mainWindow) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.focus();
+    }
+  });
+}
+
+async function bootServer(): Promise<NeoFtpServerInstance> {
+  const userData = app.getPath('userData');
+  const dataDir = path.join(userData, 'data');
+  const appRoot = app.getAppPath();
+  const webDistDir = path.join(appRoot, 'dist', 'web');
+  const preferredPort = Number(process.env.NEOFTP_PORT || 4780);
+
+  try {
+    return await createNeoFtpServer({
+      port: preferredPort,
+      dataDir,
+      webDistDir,
+      projectRoot: appRoot,
+    });
+  } catch {
+    // Fallback cleanly to an OS-assigned loopback port if 4780 is busy
+    return await createNeoFtpServer({
+      port: 0,
+      dataDir,
+      webDistDir,
+      projectRoot: appRoot,
+    });
+  }
+}
+
+function createWindow(port: number): BrowserWindow {
+  const stateFile = path.join(app.getPath('userData'), 'window-state.json');
+  const state = loadWindowState(stateFile);
+  const iconPath = path.join(
+    app.getAppPath(),
+    'build',
+    process.platform === 'win32' ? 'icon.ico' : 'icon.png'
+  );
+
+  const win = new BrowserWindow({
+    width: state.width,
+    height: state.height,
+    x: state.x,
+    y: state.y,
+    minWidth: 960,
+    minHeight: 600,
+    title: 'NeoFTP',
+    backgroundColor: '#090b0f',
+    show: false,
+    autoHideMenuBar: process.platform !== 'darwin',
+    ...(fs.existsSync(iconPath) ? { icon: iconPath } : {}),
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.cjs'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+    },
+  });
+
+  if (state.maximized) win.maximize();
+
+  win.once('ready-to-show', () => {
+    win.show();
+  });
+
+  win.on('close', () => saveWindowState(stateFile, win));
+  win.on('closed', () => {
+    mainWindow = null;
+  });
+
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (url.startsWith('http://') || url.startsWith('https://')) {
+      void shell.openExternal(url);
+    }
+    return { action: 'deny' };
+  });
+
+  void win.loadURL(`http://127.0.0.1:${port}`);
+  return win;
+}
+
+function installMenu(): void {
+  const template: Electron.MenuItemConstructorOptions[] = [
+    ...(process.platform === 'darwin'
+      ? [
+          {
+            label: app.name,
+            submenu: [
+              { role: 'about' as const },
+              { type: 'separator' as const },
+              { role: 'hide' as const },
+              { role: 'hideOthers' as const },
+              { role: 'unhide' as const },
+              { type: 'separator' as const },
+              { role: 'quit' as const },
+            ],
+          },
+        ]
+      : []),
+    {
+      label: 'File',
+      submenu: [process.platform === 'darwin' ? { role: 'close' } : { role: 'quit' }],
+    },
+    {
+      label: 'Edit',
+      submenu: [
+        { role: 'undo' },
+        { role: 'redo' },
+        { type: 'separator' },
+        { role: 'cut' },
+        { role: 'copy' },
+        { role: 'paste' },
+        { role: 'selectAll' },
+      ],
+    },
+    {
+      label: 'View',
+      submenu: [
+        { role: 'reload' },
+        { role: 'toggleDevTools' },
+        { type: 'separator' },
+        { role: 'resetZoom' },
+        { role: 'zoomIn' },
+        { role: 'zoomOut' },
+        { type: 'separator' },
+        { role: 'togglefullscreen' },
+      ],
+    },
+    {
+      label: 'Help',
+      submenu: [
+        {
+          label: 'NeoFTP on GitHub',
+          click: () => void shell.openExternal('https://github.com/mr-shady/NeoFTP'),
+        },
+      ],
+    },
+  ];
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+}
+
+ipcMain.handle('neoftp:pickFolder', async () => {
+  if (!mainWindow) return null;
+  const res = await dialog.showOpenDialog(mainWindow, {
+    properties: ['openDirectory'],
+  });
+  return res.canceled || res.filePaths.length === 0 ? null : res.filePaths[0];
+});
+
+ipcMain.handle('neoftp:pickFile', async () => {
+  if (!mainWindow) return null;
+  const res = await dialog.showOpenDialog(mainWindow, {
+    properties: ['openFile'],
+  });
+  return res.canceled || res.filePaths.length === 0 ? null : res.filePaths[0];
+});
+
+app.whenReady().then(async () => {
+  installMenu();
+  serverInstance = await bootServer();
+  mainWindow = createWindow(serverInstance.port);
+
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0 && serverInstance) {
+      mainWindow = createWindow(serverInstance.port);
+    }
+  });
+});
+
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin') {
+    app.quit();
+  }
+});
+
+app.on('before-quit', async () => {
+  if (serverInstance) {
+    const inst = serverInstance;
+    serverInstance = null;
+    await inst.close().catch(() => {});
+  }
+});

@@ -1,0 +1,386 @@
+import type {
+  DiffEntry,
+  FileEntry,
+  HostKeyErrorPayload,
+  HostKeyRecord,
+  LogEntry,
+  Protocol,
+  PublicAppSettings,
+  PublicSite,
+  SessionSummary,
+  TransferItem,
+} from '../../server/types.js';
+
+declare global {
+  interface Window {
+    __NEOFTP_TOKEN__?: string;
+    neoftpDesktop?: {
+      isDesktop: boolean;
+      platform: string;
+      pickFolder: () => Promise<string | null>;
+      pickFile: () => Promise<string | null>;
+    };
+  }
+}
+
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+    readonly hostKey?: HostKeyErrorPayload
+  ) {
+    super(message);
+  }
+}
+
+let cachedToken: string | null = null;
+
+export function getCachedToken(): string | null {
+  return cachedToken || window.__NEOFTP_TOKEN__ || null;
+}
+
+export function getMediaUrl(
+  scope: 'local' | 'remote',
+  filePath: string,
+  sessionId?: string,
+  version?: number
+): string | null {
+  const token = getCachedToken();
+  if (!token) return null;
+  const v = version ? `&v=${version}` : '';
+  if (scope === 'local') {
+    return `/api/local/media?path=${encodeURIComponent(filePath)}&token=${encodeURIComponent(token)}${v}`;
+  }
+  if (!sessionId) return null;
+  return `/api/sessions/${encodeURIComponent(sessionId)}/media?path=${encodeURIComponent(filePath)}&token=${encodeURIComponent(token)}${v}`;
+}
+
+export async function ensureToken(): Promise<string> {
+  if (cachedToken) return cachedToken;
+  if (window.__NEOFTP_TOKEN__) {
+    cachedToken = window.__NEOFTP_TOKEN__;
+    return cachedToken;
+  }
+  // Dev mode fallback when running Vite proxy on port 5173
+  const resp = await fetch('/api/dev-token');
+  if (resp.ok) {
+    const data = (await resp.json()) as { token: string };
+    cachedToken = data.token;
+    return cachedToken;
+  }
+  throw new Error('Authentication token unavailable');
+}
+
+async function request<T>(
+  method: string,
+  url: string,
+  body?: unknown
+): Promise<T> {
+  const token = await ensureToken();
+  const resp = await fetch(url, {
+    method,
+    headers: {
+      'X-NeoFTP-Token': token,
+      ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+    },
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  });
+
+  const text = await resp.text();
+  let parsed: Record<string, unknown> = {};
+  try {
+    parsed = text ? JSON.parse(text) : {};
+  } catch {
+    parsed = { error: text };
+  }
+
+  if (!resp.ok) {
+    throw new ApiError(
+      resp.status,
+      typeof parsed.error === 'string'
+        ? parsed.error
+        : `Request failed (${resp.status})`,
+      parsed.hostKey as HostKeyErrorPayload | undefined
+    );
+  }
+  return parsed as T;
+}
+
+export interface BootstrapPayload {
+  sites: PublicSite[];
+  sessions: SessionSummary[];
+  transfers: TransferItem[];
+  logs: LogEntry[];
+  settings: PublicAppSettings;
+  knownHosts: HostKeyRecord[];
+  localHome: string;
+  localRoots: string[];
+  security: {
+    keyProtection: 'dpapi' | 'local-file';
+    dataDir: string;
+    aiToken: string;
+    apiBaseUrl: string;
+    mcpConfig: Record<string, unknown>;
+  };
+}
+
+export const api = {
+  bootstrap: () => request<BootstrapPayload>('GET', '/api/bootstrap'),
+
+  updateSettings: (patch: Record<string, unknown>) =>
+    request<{ settings: PublicAppSettings }>('PATCH', '/api/settings', patch),
+
+  rotateAiToken: () =>
+    request<{ aiToken: string; mcpConfig: Record<string, unknown> }>(
+      'POST',
+      '/api/security/rotate-ai-token'
+    ),
+
+  trustHostKey: (host: string, port: number, fingerprint: string) =>
+    request<{ knownHosts: HostKeyRecord[] }>(
+      'POST',
+      '/api/security/known-hosts/trust',
+      { host, port, fingerprint }
+    ),
+
+  removeHostKey: (hostKeyId: string) =>
+    request<{ knownHosts: HostKeyRecord[] }>(
+      'DELETE',
+      `/api/security/known-hosts/${encodeURIComponent(hostKeyId)}`
+    ),
+
+  // Sites
+  listSites: () => request<{ sites: PublicSite[] }>('GET', '/api/sites'),
+  createSite: (site: Record<string, unknown>) =>
+    request<{ site: PublicSite }>('POST', '/api/sites', site),
+  updateSite: (id: string, site: Record<string, unknown>) =>
+    request<{ site: PublicSite }>('PUT', `/api/sites/${encodeURIComponent(id)}`, site),
+  deleteSite: (id: string) =>
+    request<{ deleted: boolean }>('DELETE', `/api/sites/${encodeURIComponent(id)}`),
+  importSites: (format: 'json' | 'winscp-ini', content: string) =>
+    request<{ importedCount: number; sites: PublicSite[] }>(
+      'POST',
+      '/api/sites/import',
+      { format, content }
+    ),
+  exportSites: () => request<Record<string, unknown>>('GET', '/api/sites/export'),
+  testSite: (payload: Record<string, unknown>) =>
+    request<{
+      ok: boolean;
+      latencyMs: number;
+      cwd?: string;
+      banner?: string;
+      error?: string;
+      hostKey?: HostKeyErrorPayload;
+    }>('POST', '/api/sites/test', payload),
+
+  // Sessions
+  connectSite: (siteId: string, acceptHostKey = false) =>
+    request<{ session: SessionSummary }>('POST', '/api/sessions/connect', {
+      siteId,
+      acceptHostKey,
+    }),
+
+  quickConnect: (
+    payload: {
+      name?: string;
+      protocol: Protocol;
+      host: string;
+      port?: number;
+      username?: string;
+      authType?: 'password' | 'key' | 'anonymous';
+      password?: string;
+      privateKeyPath?: string;
+      verifyTls?: boolean;
+      passive?: boolean;
+    },
+    acceptHostKey = false
+  ) =>
+    request<{ session: SessionSummary }>('POST', '/api/sessions/connect', {
+      ...payload,
+      acceptHostKey,
+    }),
+
+  disconnectSession: (sessionId: string) =>
+    request<{ disconnected: boolean }>(
+      'DELETE',
+      `/api/sessions/${encodeURIComponent(sessionId)}`
+    ),
+
+  // Remote FS
+  listRemote: (sessionId: string, remotePath?: string) =>
+    request<{ cwd: string; entries: FileEntry[] }>(
+      'GET',
+      `/api/sessions/${encodeURIComponent(sessionId)}/list${
+        remotePath ? `?path=${encodeURIComponent(remotePath)}` : ''
+      }`
+    ),
+  readRemote: (sessionId: string, remotePath: string) =>
+    request<{ path: string; content: string; size: number; binary: boolean }>(
+      'GET',
+      `/api/sessions/${encodeURIComponent(sessionId)}/read?path=${encodeURIComponent(
+        remotePath
+      )}`
+    ),
+  writeRemote: (sessionId: string, remotePath: string, content: string) =>
+    request<{ path: string; bytes: number }>(
+      'POST',
+      `/api/sessions/${encodeURIComponent(sessionId)}/write`,
+      { path: remotePath, content }
+    ),
+  mkdirRemote: (sessionId: string, remotePath: string) =>
+    request<{ ok: boolean }>(
+      'POST',
+      `/api/sessions/${encodeURIComponent(sessionId)}/mkdir`,
+      { path: remotePath }
+    ),
+  renameRemote: (sessionId: string, oldPath: string, newPath: string) =>
+    request<{ ok: boolean }>(
+      'POST',
+      `/api/sessions/${encodeURIComponent(sessionId)}/rename`,
+      { oldPath, newPath }
+    ),
+  deleteRemote: (sessionId: string, remotePath: string, isDir: boolean) =>
+    request<{ ok: boolean }>(
+      'POST',
+      `/api/sessions/${encodeURIComponent(sessionId)}/delete`,
+      { path: remotePath, isDir }
+    ),
+  chmodRemote: (sessionId: string, remotePath: string, mode: string) =>
+    request<{ ok: boolean }>(
+      'POST',
+      `/api/sessions/${encodeURIComponent(sessionId)}/chmod`,
+      { path: remotePath, mode }
+    ),
+  execRemote: (sessionId: string, command: string) =>
+    request<{ stdout: string; stderr: string; exitCode: number }>(
+      'POST',
+      `/api/sessions/${encodeURIComponent(sessionId)}/exec`,
+      { command }
+    ),
+
+  uploadBrowserFile: async (
+    sessionId: string,
+    remoteDir: string,
+    file: File
+  ) => {
+    const token = await ensureToken();
+    const url = `/api/sessions/${encodeURIComponent(
+      sessionId
+    )}/upload-raw?remoteDir=${encodeURIComponent(
+      remoteDir
+    )}&fileName=${encodeURIComponent(file.name)}`;
+    const resp = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'X-NeoFTP-Token': token,
+        'Content-Type': 'application/octet-stream',
+      },
+      body: file,
+    });
+    if (!resp.ok) {
+      const data = await resp.json().catch(() => ({}));
+      throw new Error(data.error || `Upload failed (${resp.status})`);
+    }
+    return resp.json() as Promise<{ remotePath: string; bytes: number }>;
+  },
+
+  downloadBrowserUrl: async (sessionId: string, remotePath: string) => {
+    const token = await ensureToken();
+    return `/api/sessions/${encodeURIComponent(
+      sessionId
+    )}/download-raw?path=${encodeURIComponent(
+      remotePath
+    )}&token=${encodeURIComponent(token)}`;
+  },
+
+  // Local FS
+  listLocal: (dirPath?: string) =>
+    request<{ cwd: string; entries: FileEntry[] }>(
+      'GET',
+      `/api/local/list${dirPath ? `?path=${encodeURIComponent(dirPath)}` : ''}`
+    ),
+  readLocal: (filePath: string) =>
+    request<{ path: string; content: string; size: number; binary: boolean }>(
+      'GET',
+      `/api/local/read?path=${encodeURIComponent(filePath)}`
+    ),
+  writeLocal: (filePath: string, content: string) =>
+    request<{ path: string; bytes: number }>('POST', '/api/local/write', {
+      path: filePath,
+      content,
+    }),
+  mkdirLocal: (dirPath: string) =>
+    request<{ ok: boolean }>('POST', '/api/local/mkdir', { path: dirPath }),
+  renameLocal: (oldPath: string, newPath: string) =>
+    request<{ ok: boolean }>('POST', '/api/local/rename', { oldPath, newPath }),
+  deleteLocal: (targetPath: string) =>
+    request<{ ok: boolean }>('POST', '/api/local/delete', { path: targetPath }),
+
+  // Transfers
+  enqueueUploads: (sessionId: string, localPaths: string[], remoteDir: string) =>
+    request<{ transfers: TransferItem[] }>('POST', '/api/transfers/upload', {
+      sessionId,
+      localPaths,
+      remoteDir,
+    }),
+  enqueueDownloads: (
+    sessionId: string,
+    remoteItems: Array<{ path: string; isDir: boolean }>,
+    localDir: string
+  ) =>
+    request<{ transfers: TransferItem[] }>('POST', '/api/transfers/download', {
+      sessionId,
+      remoteItems,
+      localDir,
+    }),
+  transferAction: (id: string, action: 'pause' | 'resume' | 'cancel') =>
+    request<{ ok: boolean }>(
+      'POST',
+      `/api/transfers/${encodeURIComponent(id)}/${action}`
+    ),
+  pauseAllTransfers: () => request<{ ok: boolean }>('POST', '/api/transfers/pause-all'),
+  resumeAllTransfers: () => request<{ ok: boolean }>('POST', '/api/transfers/resume-all'),
+  clearTransfers: () => request<{ ok: boolean }>('POST', '/api/transfers/clear'),
+
+  // Sync
+  compareDirs: (sessionId: string, localDir: string, remoteDir: string) =>
+    request<{ entries: DiffEntry[] }>('POST', '/api/sync/compare', {
+      sessionId,
+      localDir,
+      remoteDir,
+    }),
+  applySync: (
+    sessionId: string,
+    localDir: string,
+    remoteDir: string,
+    direction: 'local-to-remote' | 'remote-to-local' | 'both'
+  ) =>
+    request<{ queued: number }>('POST', '/api/sync/apply', {
+      sessionId,
+      localDir,
+      remoteDir,
+      direction,
+    }),
+
+  clearLogs: () => request<{ ok: boolean }>('POST', '/api/logs/clear'),
+};
+
+export async function connectWebSocket(
+  onEvent: (event: string, data: unknown) => void
+): Promise<WebSocket> {
+  const token = await ensureToken();
+  const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+  const ws = new WebSocket(
+    `${proto}//${window.location.host}/ws?token=${encodeURIComponent(token)}`
+  );
+  ws.onmessage = (ev) => {
+    try {
+      const msg = JSON.parse(ev.data) as { event: string; data: unknown };
+      onEvent(msg.event, msg.data);
+    } catch {
+      // ignore malformed frames
+    }
+  };
+  return ws;
+}

@@ -1,0 +1,245 @@
+export type Protocol = 'sftp' | 'ftp' | 'ftps-explicit' | 'ftps-implicit';
+export type AuthType = 'password' | 'key' | 'anonymous';
+export type SiteColor = 'neutral' | 'blue' | 'emerald' | 'amber' | 'rose' | 'cyan';
+export type AiMode = 'disabled' | 'readonly' | 'readwrite';
+export type ProxyType = 'none' | 'global' | 'socks5' | 'socks4' | 'http';
+export type ViewMode =
+  | 'details'
+  | 'list-thumbs'
+  | 'small-icons'
+  | 'medium-thumbs'
+  | 'large-thumbs';
+export type TransferMode = 'auto' | 'binary' | 'ascii';
+export type ConflictPolicy = 'overwrite' | 'skip' | 'overwrite-if-newer';
+
+export interface ProxyConfig {
+  type: ProxyType;
+  host?: string;
+  port?: number;
+  username?: string;
+  password?: string;
+}
+
+export type PublicProxyConfig = Omit<ProxyConfig, 'password'> & {
+  hasPassword: boolean;
+};
+
+export interface Bookmark {
+  id: string;
+  label: string;
+  remotePath?: string;
+  localPath?: string;
+}
+
+export interface SiteRecord {
+  id: string;
+  name: string;
+  group: string;
+  protocol: Protocol;
+  host: string;
+  port: number;
+  username: string;
+  authType: AuthType;
+  password?: string;
+  privateKeyPath?: string;
+  privateKeyContent?: string;
+  passphrase?: string;
+  defaultLocalDir?: string;
+  defaultRemoteDir?: string;
+  defaultViewMode?: ViewMode;
+  color: SiteColor;
+  passive?: boolean;
+  verifyTls?: boolean;
+  timeoutMs?: number;
+  keepaliveSec?: number;
+  transferMode?: TransferMode;
+  encoding?: 'utf8' | 'latin1';
+  maxRetries?: number;
+  speedLimitKbps?: number;
+  proxy?: ProxyConfig;
+  aiAllowed: boolean;
+  notes?: string;
+  bookmarks: Bookmark[];
+  createdAt: string;
+  updatedAt: string;
+  lastConnectedAt?: string;
+}
+
+export type PublicSite = Omit<
+  SiteRecord,
+  'password' | 'privateKeyContent' | 'passphrase' | 'proxy'
+> & {
+  hasPassword: boolean;
+  hasPrivateKey: boolean;
+  hasPassphrase: boolean;
+  proxy?: PublicProxyConfig;
+};
+
+export interface FileEntry {
+  name: string;
+  path: string;
+  type: 'file' | 'dir' | 'symlink';
+  size: number;
+  modifiedAt: number;
+  permissions?: string;
+  mode?: number;
+  owner?: string;
+  group?: string;
+  target?: string;
+}
+
+export interface TransferItem {
+  id: string;
+  sessionId: string;
+  siteName: string;
+  direction: 'upload' | 'download';
+  localPath: string;
+  remotePath: string;
+  fileName: string;
+  isDirectory: boolean;
+  status: 'queued' | 'running' | 'paused' | 'completed' | 'failed' | 'cancelled';
+  bytesTransferred: number;
+  totalBytes: number;
+  speedBps: number;
+  etaSeconds: number | null;
+  error?: string;
+  createdAt: number;
+  startedAt?: number;
+  completedAt?: number;
+}
+
+export interface SessionSummary {
+  id: string;
+  siteId?: string;
+  name: string;
+  protocol: Protocol;
+  host: string;
+  port: number;
+  username: string;
+  color: SiteColor;
+  cwd: string;
+  connectedAt: number;
+  status: 'connected' | 'reconnecting' | 'disconnected';
+  serverBanner?: string;
+  aiAllowed: boolean;
+  defaultLocalDir?: string;
+  defaultViewMode?: ViewMode;
+  supportsExec: boolean;
+  proxyType?: ProxyType;
+}
+
+export interface HostKeyRecord {
+  hostKeyId: string;
+  host: string;
+  port: number;
+  fingerprint: string;
+  addedAt: string;
+}
+
+export interface HostKeyErrorPayload {
+  code: 'HOST_KEY_UNTRUSTED' | 'HOST_KEY_MISMATCH';
+  hostKeyId: string;
+  host: string;
+  port: number;
+  fingerprint: string;
+  previousFingerprint?: string;
+}
+
+export interface LogEntry {
+  id: string;
+  timestamp: number;
+  level: 'info' | 'success' | 'warn' | 'error' | 'command' | 'ai';
+  source: string;
+  message: string;
+}
+
+export interface DiffEntry {
+  relativePath: string;
+  name: string;
+  status:
+    | 'only-local'
+    | 'only-remote'
+    | 'local-newer'
+    | 'remote-newer'
+    | 'size-diff'
+    | 'same';
+  localPath: string;
+  remotePath: string;
+  localSize?: number;
+  remoteSize?: number;
+  localMtime?: number;
+  remoteMtime?: number;
+}
+
+export interface AiPolicy {
+  mode: AiMode;
+  maxReadBytes: number;
+}
+
+export interface AppSettings {
+  maxConcurrentTransfers: number;
+  globalSpeedLimitKbps: number;
+  conflictPolicy: ConflictPolicy;
+  preserveTimestamps: boolean;
+  defaultViewMode: ViewMode;
+  showHiddenByDefault: boolean;
+  confirmDelete: boolean;
+  doubleClickAction: 'open' | 'transfer';
+  editorFontSize: number;
+  editorWordWrap: boolean;
+  editorTabSize: number;
+  thumbnailsEnabled: boolean;
+  maxPreviewMb: number;
+  defaultTimeoutMs: number;
+  defaultKeepaliveSec: number;
+  defaultProxy: ProxyConfig;
+  aiPolicy: AiPolicy;
+}
+
+export type PublicAppSettings = Omit<AppSettings, 'defaultProxy'> & {
+  defaultProxy: PublicProxyConfig;
+};
+
+export function toPublicProxy(proxy?: ProxyConfig): PublicProxyConfig {
+  if (!proxy) return { type: 'none', hasPassword: false };
+  const { password, ...rest } = proxy;
+  return {
+    ...rest,
+    hasPassword: Boolean(password && password.length > 0),
+  };
+}
+
+export function toPublicSettings(settings: AppSettings): PublicAppSettings {
+  const { defaultProxy, ...rest } = settings;
+  return {
+    ...rest,
+    defaultProxy: toPublicProxy(defaultProxy),
+  };
+}
+
+export function toPublicSite(site: SiteRecord): PublicSite {
+  const { password, privateKeyContent, passphrase, proxy, ...rest } = site;
+  return {
+    ...rest,
+    hasPassword: Boolean(password && password.length > 0),
+    hasPrivateKey: Boolean(
+      (privateKeyContent && privateKeyContent.length > 0) ||
+        (site.privateKeyPath && site.privateKeyPath.length > 0)
+    ),
+    hasPassphrase: Boolean(passphrase && passphrase.length > 0),
+    proxy: proxy ? toPublicProxy(proxy) : { type: 'global', hasPassword: false },
+  };
+}
+
+export function defaultPortForProtocol(protocol: Protocol): number {
+  switch (protocol) {
+    case 'sftp':
+      return 22;
+    case 'ftps-implicit':
+      return 990;
+    case 'ftp':
+    case 'ftps-explicit':
+    default:
+      return 21;
+  }
+}
