@@ -76,6 +76,9 @@ export function TransferQueuePane({ showHeader = true }: { showHeader?: boolean 
     { id: 'failed', label: tr(lang, 'failed'), count: failedItems.length },
   ];
 
+  const displayed = visible.slice(0, 120);
+  const hiddenCount = Math.max(0, visible.length - displayed.length);
+
   return (
     <div
       className="flex h-full min-w-0 flex-1 flex-col overflow-hidden"
@@ -268,7 +271,7 @@ export function TransferQueuePane({ showHeader = true }: { showHeader?: boolean 
           </div>
         ) : (
           <div>
-            {visible.map((t) => {
+            {displayed.map((t) => {
               const pct =
                 t.totalBytes > 0
                   ? Math.min(100, Math.round((t.bytesTransferred / t.totalBytes) * 100))
@@ -496,6 +499,16 @@ export function TransferQueuePane({ showHeader = true }: { showHeader?: boolean 
                 </div>
               );
             })}
+            {hiddenCount > 0 && (
+              <div
+                className="px-3 py-2 text-center font-mono text-[11px]"
+                style={{ color: 'var(--text-muted)' }}
+              >
+                {lang === 'fa'
+                  ? `+ ${hiddenCount} مورد دیگر در صف (برای حفظ سرعت نمایش محدود شده)`
+                  : `+ ${hiddenCount} more items in queue`}
+              </div>
+            )}
           </div>
         )}
       </div>
