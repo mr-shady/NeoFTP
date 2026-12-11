@@ -10,6 +10,8 @@ import { joinRemotePath, normalizeRemotePath } from '../protocols/adapter.js';
 interface TransferJob {
   item: TransferItem;
   controller?: AbortController;
+  shouldResume?: boolean;
+  external?: boolean;
 }
 
 export class TransferEngine extends EventEmitter {
@@ -266,16 +268,46 @@ export class TransferEngine extends EventEmitter {
     return { ...item };
   }
 
+  private async cleanupPartialFile(job: TransferJob): Promise<void> {
+    const item = job.item;
+    if (item.direction === 'upload') {
+      try {
+        const session = this.sessions.getSession(item.sessionId);
+        try {
+          await session.adapter.delete(item.remotePath, false);
+        } catch {
+          // Some FTP daemons (e.g. Pure-FTPd) release the aborted upload handle after ~250ms
+          await new Promise((r) => setTimeout(r, 350));
+          await session.adapter.delete(item.remotePath, false);
+        }
+      } catch {
+        // ignore if partial file was never created or already removed
+      }
+    } else if (
+      item.direction === 'download' &&
+      item.localPath &&
+      !item.localPath.startsWith('Edit (') &&
+      !item.localPath.startsWith('Built-in Editor')
+    ) {
+      await fs.promises.unlink(item.localPath).catch(() => {});
+    }
+  }
+
   pause(id: string): boolean {
     const job = this.jobs.get(id);
     if (!job) return false;
     if (job.item.status === 'queued') {
       job.item.status = 'paused';
+      job.item.speedBps = 0;
+      job.item.etaSeconds = null;
       this.emitUpdate(job.item);
       return true;
     }
     if (job.item.status === 'running') {
+      job.shouldResume = true;
       job.item.status = 'paused';
+      job.item.speedBps = 0;
+      job.item.etaSeconds = null;
       job.controller?.abort();
       this.emitUpdate(job.item);
       return true;
@@ -286,7 +318,18 @@ export class TransferEngine extends EventEmitter {
   resume(id: string): boolean {
     const job = this.jobs.get(id);
     if (!job) return false;
+    if (job.external) {
+      // External browser stream transfers cannot be re-queued once aborted
+      return false;
+    }
     if (job.item.status === 'paused' || job.item.status === 'failed' || job.item.status === 'cancelled') {
+      const wasPaused = job.item.status === 'paused';
+      const wasFailedWithProgress =
+        job.item.status === 'failed' && job.item.bytesTransferred > 0;
+      job.shouldResume = wasPaused || wasFailedWithProgress;
+      if (!job.shouldResume) {
+        job.item.bytesTransferred = 0;
+      }
       job.item.status = 'queued';
       job.item.error = undefined;
       job.item.speedBps = 0;
@@ -301,15 +344,23 @@ export class TransferEngine extends EventEmitter {
   cancel(id: string): boolean {
     const job = this.jobs.get(id);
     if (!job) return false;
-    if (job.item.status === 'running') {
+    const wasRunning = job.item.status === 'running';
+    const hadPartial =
+      job.item.status === 'paused' && (job.item.bytesTransferred > 0 || job.shouldResume);
+    job.shouldResume = false;
+    if (wasRunning) {
       job.item.status = 'cancelled';
       job.controller?.abort();
     } else if (job.item.status === 'queued' || job.item.status === 'paused') {
       job.item.status = 'cancelled';
     }
+    job.item.bytesTransferred = 0;
     job.item.speedBps = 0;
     job.item.etaSeconds = null;
     this.emitUpdate(job.item);
+    if (!wasRunning && hadPartial) {
+      void this.cleanupPartialFile(job);
+    }
     return true;
   }
 
@@ -356,6 +407,7 @@ export class TransferEngine extends EventEmitter {
     remotePath: string;
     totalBytes: number;
   }) {
+    const controller = new AbortController();
     const item: TransferItem = {
       id: crypto.randomUUID(),
       sessionId: params.sessionId,
@@ -373,40 +425,60 @@ export class TransferEngine extends EventEmitter {
       createdAt: Date.now(),
       startedAt: Date.now(),
     };
-    this.jobs.set(item.id, { item });
+    const job: TransferJob = { item, controller, external: true };
+    this.jobs.set(item.id, job);
     this.emitUpdate(item);
     let lastTime = Date.now();
     let lastBytes = 0;
     let lastEmit = 0;
 
     return {
+      id: item.id,
+      signal: controller.signal,
+      getStatus: () => item.status,
       progress: (transferred: number, total?: number) => {
+        if (controller.signal.aborted || item.status !== 'running') return;
         const now = Date.now();
-        item.bytesTransferred = transferred;
         if (total && total > 0) item.totalBytes = total;
+        const clamped =
+          item.totalBytes > 0 ? Math.min(item.totalBytes, transferred) : transferred;
+        if (clamped < item.bytesTransferred) return;
+        item.bytesTransferred = clamped;
         const dt = (now - lastTime) / 1000;
-        if (dt >= 0.15) {
-          item.speedBps = Math.round(Math.max(0, transferred - lastBytes) / dt);
-          const rem = Math.max(0, item.totalBytes - transferred);
+        if (dt >= 0.2) {
+          const instant = Math.max(0, clamped - lastBytes) / dt;
+          item.speedBps =
+            item.speedBps > 0
+              ? Math.round(item.speedBps * 0.6 + instant * 0.4)
+              : Math.round(instant);
+          const rem = Math.max(0, item.totalBytes - clamped);
           item.etaSeconds = item.speedBps > 0 ? Math.ceil(rem / item.speedBps) : null;
           lastTime = now;
-          lastBytes = transferred;
+          lastBytes = clamped;
         }
-        if (now - lastEmit >= 100 || transferred >= item.totalBytes) {
+        if (now - lastEmit >= 150 || (item.totalBytes > 0 && clamped >= item.totalBytes)) {
           lastEmit = now;
           this.emitUpdate(item);
         }
       },
       complete: (finalBytes: number) => {
+        if (controller.signal.aborted || item.status !== 'running') return;
         item.status = 'completed';
         item.bytesTransferred = finalBytes;
         item.totalBytes = Math.max(item.totalBytes, finalBytes);
+        item.speedBps = 0;
         item.etaSeconds = 0;
         item.completedAt = Date.now();
         this.emitUpdate(item);
         this.emit('transfer:completed', { ...item });
       },
       fail: (errMsg: string) => {
+        if (item.status === 'cancelled' || item.status === 'paused') {
+          if (item.status === 'cancelled') {
+            void this.cleanupPartialFile(job);
+          }
+          return;
+        }
         item.status = 'failed';
         item.error = errMsg;
         item.speedBps = 0;
@@ -442,36 +514,46 @@ export class TransferEngine extends EventEmitter {
     const item = job.item;
     const controller = new AbortController();
     job.controller = controller;
+    const resumeMode = Boolean(job.shouldResume);
     item.status = 'running';
     item.startedAt = Date.now();
     item.error = undefined;
+    item.speedBps = 0;
+    item.etaSeconds = null;
     this.emitUpdate(item);
 
     let lastSampleTime = Date.now();
-    let lastSampleBytes = 0;
+    let lastSampleBytes = resumeMode ? item.bytesTransferred : 0;
     let lastEmitTime = 0;
 
     try {
       const session = this.sessions.getSession(item.sessionId);
       const onProgress = (transferred: number, total: number) => {
+        if (controller.signal.aborted || item.status !== 'running') return;
         const now = Date.now();
-        item.bytesTransferred = transferred;
         if (total > 0) item.totalBytes = total;
+        const clamped =
+          item.totalBytes > 0 ? Math.min(item.totalBytes, transferred) : transferred;
+        // Prevent backwards flicker if a fallback restarts or socket poll reports stale 0
+        if (clamped < item.bytesTransferred && !(clamped === 0 && !resumeMode)) {
+          return;
+        }
+        item.bytesTransferred = clamped;
 
         const dt = (now - lastSampleTime) / 1000;
-        if (dt >= 0.15) {
-          const delta = Math.max(0, transferred - lastSampleBytes);
+        if (dt >= 0.2) {
+          const delta = Math.max(0, clamped - lastSampleBytes);
           const instant = delta / dt;
           item.speedBps =
-            item.speedBps > 0 ? Math.round(item.speedBps * 0.6 + instant * 0.4) : Math.round(instant);
-          const remaining = Math.max(0, item.totalBytes - transferred);
+            item.speedBps > 0 ? Math.round(item.speedBps * 0.65 + instant * 0.35) : Math.round(instant);
+          const remaining = Math.max(0, item.totalBytes - clamped);
           item.etaSeconds =
             item.speedBps > 0 ? Math.ceil(remaining / item.speedBps) : null;
           lastSampleTime = now;
-          lastSampleBytes = transferred;
+          lastSampleBytes = clamped;
         }
 
-        if (now - lastEmitTime >= 100 || transferred >= total) {
+        if (now - lastEmitTime >= 150 || (item.totalBytes > 0 && clamped >= item.totalBytes)) {
           lastEmitTime = now;
           this.emitUpdate(item);
         }
@@ -482,21 +564,25 @@ export class TransferEngine extends EventEmitter {
           item.localPath,
           item.remotePath,
           onProgress,
-          controller.signal
+          controller.signal,
+          { resume: resumeMode }
         );
       } else {
         await session.adapter.downloadFile(
           item.remotePath,
           item.localPath,
           onProgress,
-          controller.signal
+          controller.signal,
+          { resume: resumeMode }
         );
       }
 
-      if ((item.status as TransferItem['status']) === 'running') {
+      if ((item.status as TransferItem['status']) === 'running' && !controller.signal.aborted) {
+        job.shouldResume = false;
         item.status = 'completed';
         item.bytesTransferred = Math.max(item.bytesTransferred, item.totalBytes);
         item.completedAt = Date.now();
+        item.speedBps = 0;
         item.etaSeconds = 0;
         this.sessions.log(
           'success',
@@ -524,6 +610,9 @@ export class TransferEngine extends EventEmitter {
       }
     } finally {
       job.controller = undefined;
+      if ((item.status as TransferItem['status']) === 'cancelled') {
+        await this.cleanupPartialFile(job);
+      }
       this.activeCount--;
       this.pump();
     }

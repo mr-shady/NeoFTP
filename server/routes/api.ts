@@ -35,7 +35,7 @@ import {
 } from '../protocols/adapter.js';
 import { Protocol, isSshProtocol, toPublicSettings, toPublicSite } from '../types.js';
 
-export const APP_VERSION = '0.8.1';
+export const APP_VERSION = '0.9.0';
 
 function isPrivateOrBlockedHost(hostname: string): boolean {
   const h = hostname.toLowerCase().replace(/^\[|\]$/g, '');
@@ -1227,9 +1227,17 @@ export async function handleApiRequest(
           `neoftp-drop-${Date.now()}-${Math.random().toString(36).slice(2)}-${rawName}`
         );
         const ws = fs.createWriteStream(tmpFile);
+        const onReqAbort = () => {
+          ws.destroy();
+          req.destroy();
+        };
+        tracker.signal.addEventListener('abort', onReqAbort, { once: true });
         let received = 0;
         try {
           for await (const chunk of req) {
+            if (tracker.signal.aborted) {
+              throw new Error('Transfer aborted');
+            }
             const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
             received += buf.length;
             if (received > MAX_RAW_UPLOAD) {
@@ -1241,22 +1249,40 @@ export async function handleApiRequest(
             // First 40% tracks incoming stream, remaining 60% tracks remote SFTP/FTP transfer
             tracker.progress(Math.round(received * 0.4), Math.max(declaredLen, received));
           }
+          if (tracker.signal.aborted) {
+            throw new Error('Transfer aborted');
+          }
           await new Promise<void>((resolve, reject) => {
             ws.on('finish', resolve);
             ws.on('error', reject);
             ws.end();
           });
-          await session.adapter.uploadFile(tmpFile, remoteFile, (sent, total) => {
-            const t = total || received;
-            tracker.progress(Math.round(t * 0.4 + sent * 0.6), t);
-          });
+          if (tracker.signal.aborted) {
+            throw new Error('Transfer aborted');
+          }
+          await session.adapter.uploadFile(
+            tmpFile,
+            remoteFile,
+            (sent, total) => {
+              const t = total || received;
+              tracker.progress(Math.round(t * 0.4 + sent * 0.6), t);
+            },
+            tracker.signal
+          );
+          if (tracker.signal.aborted) {
+            throw new Error('Transfer aborted');
+          }
           tracker.complete(received);
           ctx.sessions.log('success', session.site.name, `Uploaded ${rawName} (${received} bytes)`);
           return sendJson(res, 200, { remotePath: remoteFile, bytes: received });
         } catch (err) {
           tracker.fail(err instanceof Error ? err.message : String(err));
+          if (tracker.getStatus() === 'cancelled' || tracker.getStatus() === 'paused') {
+            return sendJson(res, 200, { aborted: true, status: tracker.getStatus() });
+          }
           throw err;
         } finally {
+          tracker.signal.removeEventListener('abort', onReqAbort);
           await fs.promises.unlink(tmpFile).catch(() => {});
         }
       }

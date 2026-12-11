@@ -8,6 +8,7 @@ import { openProxiedSocket } from './proxySocket.js';
 import {
   ProgressCallback,
   RemoteAdapter,
+  TransferOptions,
   formatUnixMode,
   joinRemotePath,
   looksBinary,
@@ -386,7 +387,8 @@ export class FtpAdapter implements RemoteAdapter {
     localPath: string,
     remotePath: string,
     onProgress?: ProgressCallback,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    opts?: TransferOptions
   ): Promise<number> {
     const target = normalizeRemotePath(remotePath);
     const localStat = await fs.promises.stat(localPath);
@@ -395,24 +397,130 @@ export class FtpAdapter implements RemoteAdapter {
 
     // Dedicated FTP data connection enables true parallel transfers without blocking browsing.
     const worker = await this.createConnectedClient();
-    const onAbort = () => {
+    if (signal?.aborted) {
       try {
         worker.close();
       } catch {
         // ignore
       }
+      throw new Error('Transfer aborted');
+    }
+
+    let activeStream: fs.ReadStream | null = null;
+    let rejectAbort: ((err: Error) => void) | null = null;
+    const abortPromise = new Promise<never>((_resolve, reject) => {
+      rejectAbort = reject;
+    });
+    // Prevent unhandled rejection if transfer finishes cleanly without abort
+    abortPromise.catch(() => {});
+
+    const onAbort = () => {
+      try {
+        activeStream?.destroy(new Error('Transfer aborted'));
+      } catch {
+        // ignore
+      }
+      try {
+        worker.ftp.dataSocket?.destroy();
+      } catch {
+        // ignore
+      }
+      try {
+        worker.close();
+      } catch {
+        // ignore
+      }
+      rejectAbort?.(new Error('Transfer aborted'));
     };
     signal?.addEventListener('abort', onAbort, { once: true });
+
     try {
-      worker.trackProgress((info) => {
-        onProgress?.(info.bytes, total);
-      });
-      await worker.uploadFrom(localPath, target);
+      // Smoother, lower-latency socket progress polling (default in basic-ftp is 500ms)
+      const tracker = (worker as unknown as { _progressTracker?: { intervalMs: number } })._progressTracker;
+      if (tracker) tracker.intervalMs = 150;
+
+      let startAt = 0;
+      if (opts?.resume && total > 0) {
+        try {
+          const remoteSize = await worker.size(target);
+          if (remoteSize >= total) {
+            onProgress?.(total, total);
+            return total;
+          }
+          if (remoteSize > 0 && remoteSize < total) {
+            startAt = remoteSize;
+          }
+        } catch {
+          startAt = 0;
+        }
+      }
+      if (signal?.aborted) throw new Error('Transfer aborted');
+
+      let lastReported = startAt;
+      if (startAt > 0) {
+        onProgress?.(startAt, total);
+      }
+
+      const runUpload = async (offset: number): Promise<void> => {
+        const rs = fs.createReadStream(localPath, {
+          start: offset,
+          highWaterMark: 32 * 1024,
+        });
+        activeStream = rs;
+        worker.trackProgress((info) => {
+          if (signal?.aborted) return;
+          const bytes = Math.min(total, offset + info.bytes);
+          if (bytes >= lastReported) {
+            lastReported = bytes;
+            onProgress?.(bytes, total);
+          }
+        });
+        try {
+          const transferTask =
+            offset > 0
+              ? worker.appendFrom(rs, target)
+              : worker.uploadFrom(rs, target);
+          await Promise.race([transferTask, abortPromise]);
+        } finally {
+          if (!rs.destroyed) rs.destroy();
+          activeStream = null;
+        }
+      };
+
+      if (startAt > 0) {
+        try {
+          await runUpload(startAt);
+        } catch (err) {
+          if (signal?.aborted) throw new Error('Transfer aborted');
+          // Some FTP servers disable APPE — cleanly fall back to full upload from byte 0
+          this.onLog?.(
+            'warn',
+            `FTP server rejected resume (APPE) for ${target}; restarting from 0 (${err instanceof Error ? err.message : String(err)})`
+          );
+          lastReported = 0;
+          await runUpload(0);
+        }
+      } else {
+        await runUpload(0);
+      }
+
+      if (signal?.aborted) throw new Error('Transfer aborted');
       onProgress?.(total, total);
       return total;
     } finally {
       signal?.removeEventListener('abort', onAbort);
+      const leftover = activeStream as fs.ReadStream | null;
+      try {
+        leftover?.destroy();
+      } catch {
+        // ignore
+      }
       worker.trackProgress();
+      try {
+        worker.ftp.dataSocket?.destroy();
+      } catch {
+        // ignore
+      }
       worker.close();
     }
   }
@@ -421,38 +529,148 @@ export class FtpAdapter implements RemoteAdapter {
     remotePath: string,
     localPath: string,
     onProgress?: ProgressCallback,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    opts?: TransferOptions
   ): Promise<number> {
     const target = normalizeRemotePath(remotePath);
     await fs.promises.mkdir(path.dirname(localPath), { recursive: true });
     if (signal?.aborted) throw new Error('Transfer aborted');
 
     const worker = await this.createConnectedClient();
-    const onAbort = () => {
+    if (signal?.aborted) {
       try {
         worker.close();
       } catch {
         // ignore
       }
+      throw new Error('Transfer aborted');
+    }
+
+    let activeWriteStream: fs.WriteStream | null = null;
+    let rejectAbort: ((err: Error) => void) | null = null;
+    const abortPromise = new Promise<never>((_resolve, reject) => {
+      rejectAbort = reject;
+    });
+    abortPromise.catch(() => {});
+
+    const onAbort = () => {
+      try {
+        worker.ftp.dataSocket?.destroy();
+      } catch {
+        // ignore
+      }
+      try {
+        // Flush already-received bytes cleanly so Pause -> Resume continues from exact EOF
+        activeWriteStream?.end();
+      } catch {
+        // ignore
+      }
+      try {
+        worker.close();
+      } catch {
+        // ignore
+      }
+      rejectAbort?.(new Error('Transfer aborted'));
     };
     signal?.addEventListener('abort', onAbort, { once: true });
+
     try {
+      const tracker = (worker as unknown as { _progressTracker?: { intervalMs: number } })._progressTracker;
+      if (tracker) tracker.intervalMs = 150;
+
       let total = 0;
       try {
         total = await worker.size(target);
       } catch {
         total = 0;
       }
-      worker.trackProgress((info) => {
-        onProgress?.(info.bytes, total || info.bytes);
-      });
-      await worker.downloadTo(localPath, target);
+      if (signal?.aborted) throw new Error('Transfer aborted');
+
+      let startAt = 0;
+      if (opts?.resume) {
+        try {
+          const existing = await fs.promises.stat(localPath);
+          if (total > 0 && existing.size >= total) {
+            onProgress?.(total, total);
+            return total;
+          }
+          if (existing.size > 0 && (total === 0 || existing.size < total)) {
+            startAt = existing.size;
+          }
+        } catch {
+          startAt = 0;
+        }
+      }
+
+      let lastReported = startAt;
+      if (startAt > 0) {
+        onProgress?.(startAt, total || startAt);
+      }
+
+      const runDownload = async (offset: number): Promise<void> => {
+        const ws = fs.createWriteStream(localPath, { flags: offset > 0 ? 'a' : 'w' });
+        activeWriteStream = ws;
+        worker.trackProgress((info) => {
+          if (signal?.aborted) return;
+          const bytes = offset + info.bytes;
+          const capped = total > 0 ? Math.min(total, bytes) : bytes;
+          if (capped >= lastReported) {
+            lastReported = capped;
+            onProgress?.(capped, total || capped);
+          }
+        });
+        try {
+          await Promise.race([worker.downloadTo(ws, target, offset), abortPromise]);
+          if (!ws.writableFinished && !ws.destroyed) {
+            await new Promise<void>((resolve) => {
+              ws.once('close', () => resolve());
+              ws.end();
+            });
+          }
+        } finally {
+          if (!ws.destroyed) {
+            ws.end();
+          }
+          activeWriteStream = null;
+        }
+      };
+
+      if (startAt > 0) {
+        try {
+          await runDownload(startAt);
+        } catch (err) {
+          if (signal?.aborted) throw new Error('Transfer aborted');
+          this.onLog?.(
+            'warn',
+            `FTP server rejected resume (REST ${startAt}) for ${target}; restarting from 0 (${err instanceof Error ? err.message : String(err)})`
+          );
+          lastReported = 0;
+          await runDownload(0);
+        }
+      } else {
+        await runDownload(0);
+      }
+
+      if (signal?.aborted) throw new Error('Transfer aborted');
       const finalStat = await fs.promises.stat(localPath);
-      onProgress?.(finalStat.size, finalStat.size);
+      onProgress?.(finalStat.size, Math.max(total, finalStat.size));
       return finalStat.size;
     } finally {
       signal?.removeEventListener('abort', onAbort);
+      const leftoverWs = activeWriteStream as fs.WriteStream | null;
+      if (leftoverWs && !leftoverWs.destroyed) {
+        await new Promise<void>((resolve) => {
+          leftoverWs.once('close', () => resolve());
+          leftoverWs.end();
+          setTimeout(resolve, 250);
+        });
+      }
       worker.trackProgress();
+      try {
+        worker.ftp.dataSocket?.destroy();
+      } catch {
+        // ignore
+      }
       worker.close();
     }
   }

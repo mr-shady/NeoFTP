@@ -125,6 +125,13 @@ export type DialogRequest =
       resolve: (value: string | null) => void;
     };
 
+export interface FileOpProgress {
+  kind: 'copy' | 'move' | 'delete';
+  currentName: string;
+  completed: number;
+  total: number;
+}
+
 export interface FileClipboard {
   op: 'copy' | 'cut';
   scope: 'local' | 'remote';
@@ -389,6 +396,7 @@ const DEFAULT_SETTINGS: PublicAppSettings = {
   defaultViewMode: 'details',
   showHiddenByDefault: true,
   showHiddenFoldersByDefault: true,
+  showSiteProtocol: true,
   confirmDelete: true,
   doubleClickAction: 'open',
   defaultEditor: 'auto',
@@ -585,6 +593,9 @@ interface AppStore {
   hostKeyPrompt: PendingHostKeyRetry | null;
   connectionError: ConnectionErrorInfo | null;
   dialog: DialogRequest | null;
+  transferPopupOpen: boolean;
+  transferBatchStartedAt: number;
+  fileOpProgress: FileOpProgress | null;
   batchRenameTarget: {
     scope: 'local' | 'remote';
     cwd: string;
@@ -609,6 +620,10 @@ interface AppStore {
   setAboutModalOpen: (open: boolean) => void;
   togglePane: (pane: PaneId) => void;
   setPaneVisible: (pane: PaneId, visible: boolean) => void;
+  requestHidePane: (pane: PaneId) => Promise<void>;
+  setTransferPopupOpen: (open: boolean) => void;
+  openTransferPopup: () => void;
+  setFileOpProgress: (op: FileOpProgress | null) => void;
   movePane: (from: ColumnPaneId, to: ColumnPaneId) => void;
   resetPaneOrder: () => void;
   toggleRemoteTree: () => void;
@@ -745,7 +760,7 @@ export function subscribeWsEvents(
 
 export const useAppStore = create<AppStore>((set, get) => ({
   ready: false,
-  appVersion: '0.8.1',
+  appVersion: '0.9.0',
   themeId: initialThemeId,
   theme: (THEMES.find((t) => t.id === initialThemeId)?.isDark ?? true) ? 'dark' : 'light',
   lang: initialLang,
@@ -815,6 +830,9 @@ export const useAppStore = create<AppStore>((set, get) => ({
   hostKeyPrompt: null,
   connectionError: null,
   dialog: null,
+  transferPopupOpen: false,
+  transferBatchStartedAt: 0,
+  fileOpProgress: null,
   batchRenameTarget: null,
   toasts: [],
 
@@ -1006,6 +1024,40 @@ export const useAppStore = create<AppStore>((set, get) => ({
     set({ panes: next });
     syncUiPrefs({ panes: next }, true);
   },
+
+  requestHidePane: async (pane) => {
+    const lang = get().lang;
+    const labels: Record<PaneId, [string, string]> = {
+      sites: ['Sites', 'سایت‌ها'],
+      bookmarks: ['Bookmarks', 'بوکمارک‌ها'],
+      local: ['Local', 'فایل‌های سیستم'],
+      remote: ['Remote', 'سرور'],
+      editor: ['Editor', 'ویرایشگر'],
+      transfers: ['Transfer queue', 'صف انتقال'],
+      console: ['Console & Log', 'کنسول و لاگ'],
+    };
+    const [enName, faName] = labels[pane];
+    const ok = await get().confirmDialog({
+      title: lang === 'fa' ? `مخفی کردن پنل «${faName}»؟` : `Hide ${enName} pane?`,
+      message:
+        lang === 'fa'
+          ? `آیا می‌خواهید پنل «${faName}» را از فضای کار مخفی کنید؟`
+          : `Hide the ${enName} pane from your workspace?`,
+      detail:
+        lang === 'fa'
+          ? 'هر زمان از منوی سه‌نقطه (⋮) ← پنل‌های محیط کار می‌توانید آن را دوباره نمایش دهید.'
+          : 'You can restore it anytime from Menu (⋮) → Workspace panes.',
+      confirmLabel: lang === 'fa' ? 'مخفی کردن' : 'Hide pane',
+    });
+    if (ok) {
+      get().setPaneVisible(pane, false);
+    }
+  },
+
+  setTransferPopupOpen: (transferPopupOpen) => set({ transferPopupOpen }),
+  openTransferPopup: () =>
+    set({ transferPopupOpen: true, transferBatchStartedAt: Date.now() }),
+  setFileOpProgress: (fileOpProgress) => set({ fileOpProgress }),
 
   toggleRemoteTree: () => {
     const next = !get().remoteTreeOpen;
@@ -1351,7 +1403,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
 
       set({
         ready: true,
-        appVersion: boot.version || '0.8.1',
+        appVersion: boot.version || '0.9.0',
         sites: boot.sites,
         sessions: boot.sessions,
         activeSessionId: firstSession?.id || null,

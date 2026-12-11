@@ -57,6 +57,9 @@ export function SettingsModal() {
   const [showHiddenFoldersByDefault, setShowHiddenFoldersByDefault] = useState(
     settings.showHiddenFoldersByDefault !== false
   );
+  const [showSiteProtocol, setShowSiteProtocol] = useState(
+    settings.showSiteProtocol !== false
+  );
   const [confirmDelete, setConfirmDelete] = useState(settings.confirmDelete);
   const [doubleClickAction, setDoubleClickAction] = useState<'open' | 'transfer'>(
     settings.doubleClickAction
@@ -112,6 +115,7 @@ export function SettingsModal() {
     setDefaultViewMode(settings.defaultViewMode);
     setShowHiddenByDefault(settings.showHiddenByDefault);
     setShowHiddenFoldersByDefault(settings.showHiddenFoldersByDefault !== false);
+    setShowSiteProtocol(settings.showSiteProtocol !== false);
     setConfirmDelete(settings.confirmDelete);
     setDoubleClickAction(settings.doubleClickAction);
     setMaxConcurrentTransfers(settings.maxConcurrentTransfers);
@@ -173,6 +177,7 @@ export function SettingsModal() {
         defaultViewMode,
         showHiddenByDefault,
         showHiddenFoldersByDefault,
+        showSiteProtocol,
         confirmDelete,
         doubleClickAction,
         defaultEditor,
@@ -382,6 +387,34 @@ export function SettingsModal() {
                     })}
                   </div>
                 </div>
+
+                <label
+                  className="flex items-center justify-between gap-3 rounded-xl border px-3.5 py-3 cursor-pointer"
+                  style={{
+                    backgroundColor: 'var(--bg-chrome)',
+                    borderColor: 'var(--border-subtle)',
+                  }}
+                >
+                  <div>
+                    <div className="font-semibold">
+                      {lang === 'fa'
+                        ? 'نمایش نوع اتصال در لیست سایت‌ها (FTP / SFTP / SSH)'
+                        : 'Show connection protocol in Sites list'}
+                    </div>
+                    <div className="text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
+                      {lang === 'fa'
+                        ? 'برچسب نوع پروتکل کنار نام هر سایت نمایش داده شود یا مخفی بماند تا فضای بیشتری برای نام سایت باشد.'
+                        : 'Display or hide the compact FTP / FTPS / SFTP / SSH tag next to each saved site.'}
+                    </div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    data-testid="toggle-show-site-protocol"
+                    checked={showSiteProtocol}
+                    onChange={(e) => setShowSiteProtocol(e.target.checked)}
+                    className="h-4 w-4 shrink-0 accent-blue-500 cursor-pointer"
+                  />
+                </label>
               </>
             )}
 

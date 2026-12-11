@@ -15,6 +15,7 @@ import { ActionDialogModal } from './components/ActionDialogModal.js';
 import { SessionRestoreModal } from './components/SessionRestoreModal.js';
 import { AboutModal } from './components/AboutModal.js';
 import { ConnectionErrorModal } from './components/ConnectionErrorModal.js';
+import { TransferProgressModal } from './components/TransferProgressModal.js';
 
 export function App() {
   const { init, lang, toasts, dismissToast, clearToasts } = useAppStore();
@@ -41,6 +42,7 @@ export function App() {
       <SessionRestoreModal />
       <AboutModal />
       <ConnectionErrorModal />
+      <TransferProgressModal />
 
       {/* Uniformly Aligned Toast Stack */}
       {toasts.length > 0 && (

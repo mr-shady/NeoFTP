@@ -3,6 +3,7 @@ import {
   BookmarkSimple,
   DotsSixVertical,
   DownloadSimple,
+  EyeSlash,
   Plus,
   UploadSimple,
   X,
@@ -32,7 +33,7 @@ export function SiteSidebar({
     reorderBookmarks,
     loadRemote,
     loadLocal,
-    setPaneVisible,
+    requestHidePane,
     promptDialog,
     toast,
   } = useAppStore();
@@ -147,10 +148,10 @@ export function SiteSidebar({
           <button
             type="button"
             title={tr(lang, 'hidePane')}
-            onClick={() => setPaneVisible('sites', false)}
-            className="neo-transition rounded-md p-1.5 opacity-60 hover:opacity-100 hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+            onClick={() => void requestHidePane('sites')}
+            className="neo-transition rounded-md border border-transparent p-1.5 opacity-65 hover:border-[var(--border-subtle)] hover:opacity-100 hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
           >
-            <X size={13} />
+            <EyeSlash size={13} />
           </button>
         </div>
       </div>
@@ -187,10 +188,10 @@ export function SiteSidebar({
               <button
                 type="button"
                 title={tr(lang, 'hidePane')}
-                onClick={() => setPaneVisible('bookmarks', false)}
-                className="neo-transition rounded p-0.5 opacity-55 hover:opacity-100 hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer"
+                onClick={() => void requestHidePane('bookmarks')}
+                className="neo-transition rounded border border-transparent p-0.5 opacity-60 hover:border-[var(--border-subtle)] hover:opacity-100 hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer"
               >
-                <X size={12} />
+                <EyeSlash size={12} />
               </button>
             </div>
           </div>

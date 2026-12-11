@@ -991,19 +991,21 @@ export function SitesListView({
                                 </span>
                               )}
 
-                              {/* Subtle Protocol Pill */}
-                              <span
-                                className="shrink-0 rounded px-1 py-0.5 font-mono text-[9px] font-medium uppercase opacity-75 group-hover:opacity-100"
-                                style={{
-                                  backgroundColor:
-                                    isConnected || isDisconnected
-                                      ? 'var(--bg-chrome)'
-                                      : 'transparent',
-                                  color: 'var(--text-muted)',
-                                }}
-                              >
-                                {protocolShortLabel(site.protocol)}
-                              </span>
+                              {/* Optional Subtle Protocol Pill (toggleable in Settings) */}
+                              {settings.showSiteProtocol !== false && (
+                                <span
+                                  className="shrink-0 rounded px-1 py-0.5 font-mono text-[9px] font-medium uppercase opacity-75 group-hover:opacity-100"
+                                  style={{
+                                    backgroundColor:
+                                      isConnected || isDisconnected
+                                        ? 'var(--bg-chrome)'
+                                        : 'transparent',
+                                    color: 'var(--text-muted)',
+                                  }}
+                                >
+                                  {protocolShortLabel(site.protocol)}
+                                </span>
+                              )}
 
                               {/* Play / Pause / Reconnect / Spinner */}
                               <button

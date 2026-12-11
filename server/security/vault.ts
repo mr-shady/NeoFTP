@@ -33,6 +33,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   defaultViewMode: 'details',
   showHiddenByDefault: true,
   showHiddenFoldersByDefault: true,
+  showSiteProtocol: true,
   confirmDelete: true,
   doubleClickAction: 'open',
   defaultEditor: 'auto',
@@ -584,6 +585,9 @@ export class EncryptedVault {
     if (typeof patch.showHiddenByDefault === 'boolean') s.showHiddenByDefault = patch.showHiddenByDefault;
     if (typeof patch.showHiddenFoldersByDefault === 'boolean') {
       s.showHiddenFoldersByDefault = patch.showHiddenFoldersByDefault;
+    }
+    if (typeof patch.showSiteProtocol === 'boolean') {
+      s.showSiteProtocol = patch.showSiteProtocol;
     }
     if (typeof patch.confirmDelete === 'boolean') s.confirmDelete = patch.confirmDelete;
     if (patch.doubleClickAction === 'open' || patch.doubleClickAction === 'transfer') {

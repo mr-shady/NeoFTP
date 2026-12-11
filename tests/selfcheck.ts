@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
@@ -223,6 +224,207 @@ function startTestSftpServer(rootDir: string, user: string, pass: string) {
     server.listen(0, '127.0.0.1', () => {
       const addr = server.address();
       resolve({ server, port: typeof addr === 'object' && addr ? addr.port : 0 });
+    });
+  });
+}
+
+// Minimal throttled RFC-959 FTP server supporting PASV, SIZE, STOR, APPE, REST, RETR, DELE for real pause/resume/cancel verification
+function startTestFtpServer(rootDir: string, user: string, pass: string) {
+  const seenCommands: string[] = [];
+  const resolveSafe = (p: string) => {
+    const clean = path.posix.normalize(p.startsWith('/') ? p : `/${p}`);
+    const full = path.join(rootDir, ...clean.split('/').filter(Boolean));
+    if (!full.startsWith(rootDir)) throw new Error('Path traversal blocked');
+    return full;
+  };
+
+  const server = net.createServer((ctrl) => {
+    ctrl.on('error', () => {});
+    let authed = false;
+    let restOffset = 0;
+    let pasvServer: net.Server | null = null;
+    let dataSocket: net.Socket | null = null;
+    let waitDataResolvers: Array<(s: net.Socket) => void> = [];
+    let buf = '';
+
+    const write = (line: string) => {
+      if (!ctrl.destroyed) ctrl.write(`${line}\r\n`);
+    };
+
+    const getDataSocket = (): Promise<net.Socket> => {
+      if (dataSocket && !dataSocket.destroyed) return Promise.resolve(dataSocket);
+      return new Promise((resolve) => waitDataResolvers.push(resolve));
+    };
+
+    write('220 NeoFTP Test Pure-FTPd ready');
+
+    ctrl.on('data', (chunk) => {
+      buf += chunk.toString('utf8');
+      let nl: number;
+      while ((nl = buf.indexOf('\n')) >= 0) {
+        const line = buf.slice(0, nl).replace(/\r$/, '').trim();
+        buf = buf.slice(nl + 1);
+        if (!line) continue;
+        const sp = line.indexOf(' ');
+        const cmd = (sp >= 0 ? line.slice(0, sp) : line).toUpperCase();
+        const arg = sp >= 0 ? line.slice(sp + 1).trim() : '';
+        seenCommands.push(arg ? `${cmd} ${arg}` : cmd);
+
+        if (cmd === 'USER') {
+          write('331 Password required');
+        } else if (cmd === 'PASS') {
+          if (arg === pass) {
+            authed = true;
+            write('230 Logged in');
+          } else {
+            write('530 Login incorrect');
+          }
+        } else if (cmd === 'QUIT') {
+          write('221 Bye');
+          ctrl.end();
+        } else if (!authed && cmd !== 'OPTS') {
+          write('530 Not logged in');
+        } else if (cmd === 'SYST') {
+          write('215 UNIX Type: L8');
+        } else if (cmd === 'FEAT') {
+          write('211-Extensions supported:\r\n REST STREAM\r\n SIZE\r\n UTF8\r\n211 End.');
+        } else if (cmd === 'TYPE' || cmd === 'STRU' || cmd === 'OPTS' || cmd === 'NOOP') {
+          write('200 OK');
+        } else if (cmd === 'PWD') {
+          write('257 "/" is current directory');
+        } else if (cmd === 'LIST' || cmd === 'MLSD') {
+          const dir = resolveSafe(arg && !arg.startsWith('-') ? arg : '/');
+          void getDataSocket().then((ds) => {
+            write('150 Opening ASCII mode data connection for file list');
+            const names = fs.existsSync(dir) ? fs.readdirSync(dir) : [];
+            const lines = names.map((name) => {
+              const st = fs.statSync(path.join(dir, name));
+              return `${st.isDirectory() ? 'drwxr-xr-x' : '-rw-r--r--'} 1 user group ${st.size} Jan 01 00:00 ${name}`;
+            });
+            ds.end(lines.join('\r\n') + (lines.length ? '\r\n' : ''));
+            pasvServer?.close();
+            write('226 Transfer complete');
+          });
+        } else if (cmd === 'SIZE') {
+          const full = resolveSafe(arg);
+          if (fs.existsSync(full) && fs.statSync(full).isFile()) {
+            write(`213 ${fs.statSync(full).size}`);
+          } else {
+            write('550 File not found');
+          }
+        } else if (cmd === 'DELE') {
+          const full = resolveSafe(arg);
+          if (fs.existsSync(full)) {
+            fs.unlinkSync(full);
+            write('250 Deleted');
+          } else {
+            write('550 Not found');
+          }
+        } else if (cmd === 'REST') {
+          restOffset = Math.max(0, parseInt(arg, 10) || 0);
+          write(`350 Restarting at ${restOffset}`);
+        } else if (cmd === 'PASV') {
+          pasvServer?.close();
+          dataSocket?.destroy();
+          dataSocket = null;
+          pasvServer = net.createServer((ds) => {
+            ds.on('error', () => {});
+            dataSocket = ds;
+            const cbs = waitDataResolvers;
+            waitDataResolvers = [];
+            for (const cb of cbs) cb(ds);
+          });
+          pasvServer.listen(0, '127.0.0.1', () => {
+            const port = (pasvServer!.address() as net.AddressInfo).port;
+            const p1 = Math.floor(port / 256);
+            const p2 = port % 256;
+            write(`227 Entering Passive Mode (127,0,0,1,${p1},${p2})`);
+          });
+        } else if (cmd === 'STOR' || cmd === 'APPE') {
+          const full = resolveSafe(arg);
+          fs.mkdirSync(path.dirname(full), { recursive: true });
+          const fd = fs.openSync(full, cmd === 'APPE' ? 'a' : 'w');
+          void getDataSocket().then((ds) => {
+            write('150 Accepted data connection');
+            // Throttle incoming reads slowly so tests can deterministically pause/cancel mid-upload
+            const drain = () => {
+              if (ds.destroyed) {
+                try {
+                  fs.closeSync(fd);
+                } catch {}
+                return;
+              }
+              const piece = ds.read(16 * 1024) as Buffer | null;
+              if (piece) {
+                fs.writeSync(fd, piece);
+                setTimeout(drain, 25);
+              }
+            };
+            ds.on('readable', drain);
+            ds.on('end', () => {
+              try {
+                fs.closeSync(fd);
+              } catch {}
+              pasvServer?.close();
+              write('226 Transfer complete');
+            });
+            ds.on('error', () => {
+              try {
+                fs.closeSync(fd);
+              } catch {}
+            });
+            ds.on('close', () => {
+              try {
+                fs.closeSync(fd);
+              } catch {}
+            });
+          });
+        } else if (cmd === 'RETR') {
+          const full = resolveSafe(arg);
+          const offset = restOffset;
+          restOffset = 0;
+          if (!fs.existsSync(full)) {
+            write('550 Not found');
+            continue;
+          }
+          const fileBuf = fs.readFileSync(full);
+          void getDataSocket().then((ds) => {
+            write('150 Opening binary data connection');
+            let pos = offset;
+            const sendChunk = () => {
+              if (ds.destroyed) return;
+              if (pos >= fileBuf.length) {
+                ds.end();
+                pasvServer?.close();
+                write('226 Transfer complete');
+                return;
+              }
+              const next = fileBuf.subarray(pos, Math.min(fileBuf.length, pos + 16 * 1024));
+              pos += next.length;
+              ds.write(next);
+              setTimeout(sendChunk, 25);
+            };
+            sendChunk();
+          });
+        } else {
+          write('502 Not implemented');
+        }
+      }
+    });
+
+    ctrl.on('close', () => {
+      pasvServer?.close();
+      dataSocket?.destroy();
+    });
+  });
+
+  return new Promise<{ server: net.Server; port: number; seenCommands: string[] }>((resolve) => {
+    server.listen(0, '127.0.0.1', () => {
+      resolve({
+        server,
+        port: (server.address() as net.AddressInfo).port,
+        seenCommands,
+      });
     });
   });
 }
@@ -737,9 +939,141 @@ async function run() {
     assert.ok(mcpResponses[2].result.content[0].text.includes('Local SFTP Lab'));
     assert.ok(mcpResponses[3].result.content[0].text.includes('Written by AI Bridge'));
 
+    // 9. Real FTP Transfer Engine verification: Pause/Resume (APPE + REST) & Cancel cleanup + showSiteProtocol setting
+    const protoPrefRes = await uiFetch('PATCH', '/api/settings', { showSiteProtocol: false });
+    assert.equal(protoPrefRes.status, 200);
+    assert.equal(new EncryptedVault(dataDir).getSettings().showSiteProtocol, false);
+
+    const ftpRoot = path.join(tmpRoot, 'ftp-remote');
+    fs.mkdirSync(ftpRoot, { recursive: true });
+    const ftpSrv = await startTestFtpServer(ftpRoot, 'ftpuser', 'ftppass');
+    try {
+      const ftpSiteRes = await uiFetch('POST', '/api/sites', {
+        name: 'Local FTP Lab',
+        protocol: 'ftp',
+        host: '127.0.0.1',
+        port: ftpSrv.port,
+        username: 'ftpuser',
+        authType: 'password',
+        password: 'ftppass',
+      });
+      assert.equal(ftpSiteRes.status, 201);
+      const ftpConn = await uiFetch('POST', '/api/sessions/connect', {
+        siteId: ftpSiteRes.json.site.id,
+      });
+      assert.equal(ftpConn.status, 200);
+      const ftpSessionId = ftpConn.json.session.id as string;
+
+      // 9a. Upload Cancel: must abort mid-upload, stay 'cancelled', and DELETE the partial file on FTP server!
+      const cancelSrc = path.join(localRoot, 'cancel-me.bin');
+      const cancelData = crypto.randomBytes(240 * 1024);
+      fs.writeFileSync(cancelSrc, cancelData);
+      const upCancel = await uiFetch('POST', '/api/transfers/upload', {
+        sessionId: ftpSessionId,
+        localPath: cancelSrc,
+        remoteDir: '/',
+      });
+      const cancelJobId = upCancel.json.transfers[0].id as string;
+      // Wait until partial bytes land on the FTP server, then immediately Cancel
+      const remoteCancelFile = path.join(ftpRoot, 'cancel-me.bin');
+      for (let i = 0; i < 60; i++) {
+        if (fs.existsSync(remoteCancelFile) && fs.statSync(remoteCancelFile).size >= 32 * 1024) break;
+        await new Promise((r) => setTimeout(r, 30));
+      }
+      await uiFetch('POST', `/api/transfers/${cancelJobId}/cancel`);
+      await new Promise((r) => setTimeout(r, 500));
+      const transfersAfterCancel = (await uiFetch('GET', '/api/transfers')).json.transfers as any[];
+      const cancelledItem = transfersAfterCancel.find((t) => t.id === cancelJobId);
+      assert.equal(cancelledItem?.status, 'cancelled', 'Cancelled FTP upload must stay cancelled');
+      assert.equal(
+        fs.existsSync(remoteCancelFile),
+        false,
+        'Cancelled FTP upload must delete partial file from remote server'
+      );
+
+      // 9b. Upload Pause + Resume (APPE): must stop mid-stream, keep partial, resume via APPE, and match SHA-256!
+      const resumeUpSrc = path.join(localRoot, 'resume-upload.bin');
+      const resumeUpData = crypto.randomBytes(240 * 1024);
+      fs.writeFileSync(resumeUpSrc, resumeUpData);
+      const upRes = await uiFetch('POST', '/api/transfers/upload', {
+        sessionId: ftpSessionId,
+        localPath: resumeUpSrc,
+        remoteDir: '/',
+      });
+      const upJobId = upRes.json.transfers[0].id as string;
+      const remoteResumeFile = path.join(ftpRoot, 'resume-upload.bin');
+      for (let i = 0; i < 60; i++) {
+        if (fs.existsSync(remoteResumeFile) && fs.statSync(remoteResumeFile).size >= 32 * 1024) break;
+        await new Promise((r) => setTimeout(r, 30));
+      }
+      await uiFetch('POST', `/api/transfers/${upJobId}/pause`);
+      await new Promise((r) => setTimeout(r, 250));
+      const pausedRemoteSize = fs.statSync(remoteResumeFile).size;
+      assert.ok(
+        pausedRemoteSize > 0 && pausedRemoteSize < resumeUpData.length,
+        `Paused FTP upload must stop partially (got ${pausedRemoteSize}/${resumeUpData.length})`
+      );
+      await uiFetch('POST', `/api/transfers/${upJobId}/resume`);
+      for (let i = 0; i < 120; i++) {
+        const list = (await uiFetch('GET', '/api/transfers')).json.transfers as any[];
+        if (list.find((t) => t.id === upJobId)?.status === 'completed') break;
+        await new Promise((r) => setTimeout(r, 50));
+      }
+      assert.ok(
+        ftpSrv.seenCommands.some((c) => c.startsWith('APPE ')),
+        'Resumed FTP upload must use APPE instead of restarting from 0'
+      );
+      assert.equal(
+        crypto.createHash('sha256').update(fs.readFileSync(remoteResumeFile)).digest('hex'),
+        crypto.createHash('sha256').update(resumeUpData).digest('hex'),
+        'Resumed FTP upload must match original file byte-for-byte'
+      );
+
+      // 9c. Download Pause + Resume (REST): must stop mid-stream, keep partial local file, resume via REST, and match SHA-256!
+      const dlTargetDir = path.join(localRoot, 'dl-check');
+      fs.mkdirSync(dlTargetDir, { recursive: true });
+      const dlRes = await uiFetch('POST', '/api/transfers/download', {
+        sessionId: ftpSessionId,
+        remoteItems: [{ path: '/resume-upload.bin', isDir: false }],
+        localDir: dlTargetDir,
+      });
+      assert.equal(dlRes.status, 200, `Download enqueue failed: ${JSON.stringify(dlRes.json)}`);
+      const dlJobId = dlRes.json.transfers[0].id as string;
+      const localDlFile = path.join(dlTargetDir, 'resume-upload.bin');
+      for (let i = 0; i < 60; i++) {
+        if (fs.existsSync(localDlFile) && fs.statSync(localDlFile).size >= 32 * 1024) break;
+        await new Promise((r) => setTimeout(r, 30));
+      }
+      await uiFetch('POST', `/api/transfers/${dlJobId}/pause`);
+      await new Promise((r) => setTimeout(r, 250));
+      const pausedLocalSize = fs.statSync(localDlFile).size;
+      assert.ok(
+        pausedLocalSize > 0 && pausedLocalSize < resumeUpData.length,
+        `Paused FTP download must stop partially (got ${pausedLocalSize}/${resumeUpData.length})`
+      );
+      await uiFetch('POST', `/api/transfers/${dlJobId}/resume`);
+      for (let i = 0; i < 120; i++) {
+        const list = (await uiFetch('GET', '/api/transfers')).json.transfers as any[];
+        if (list.find((t) => t.id === dlJobId)?.status === 'completed') break;
+        await new Promise((r) => setTimeout(r, 50));
+      }
+      assert.ok(
+        ftpSrv.seenCommands.some((c) => c.startsWith(`REST ${pausedLocalSize}`)),
+        `Resumed FTP download must send REST ${pausedLocalSize}`
+      );
+      assert.equal(
+        crypto.createHash('sha256').update(fs.readFileSync(localDlFile)).digest('hex'),
+        crypto.createHash('sha256').update(resumeUpData).digest('hex'),
+        'Resumed FTP download must match remote file byte-for-byte'
+      );
+    } finally {
+      ftpSrv.server.close();
+    }
+
     console.log('ALL NEOFTP SELF-CHECKS PASSED:');
     console.log('  - AES-256-GCM encrypted vault + WinSCP .ini import');
-    console.log('  - Real SFTP TOFU host-key verification + fastPut upload + inline edit + SSH exec');
+    console.log('  - Real SFTP TOFU host-key verification + resumable stream upload + inline edit + SSH exec');
+    console.log('  - Real FTP pause/resume (APPE + REST) + cancel cleanup (remote partial deleted)');
     console.log('  - Local <-> Remote directory comparison');
     console.log('  - AI Bridge policy isolation (401/403 read-only vs read-write + per-site allowlist)');
     console.log('  - MCP stdio JSON-RPC server tools/list & live tools/call');

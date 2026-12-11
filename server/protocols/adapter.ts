@@ -3,6 +3,10 @@ import { FileEntry, HostKeyErrorPayload } from '../types.js';
 
 export type ProgressCallback = (bytesTransferred: number, totalBytes: number) => void;
 
+export interface TransferOptions {
+  resume?: boolean;
+}
+
 export class HostKeyVerificationError extends Error {
   readonly payload: HostKeyErrorPayload;
 
@@ -56,13 +60,15 @@ export interface RemoteAdapter {
     localPath: string,
     remotePath: string,
     onProgress?: ProgressCallback,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    opts?: TransferOptions
   ): Promise<number>;
   downloadFile(
     remotePath: string,
     localPath: string,
     onProgress?: ProgressCallback,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    opts?: TransferOptions
   ): Promise<number>;
   mkdir(remotePath: string): Promise<void>;
   rename(oldPath: string, newPath: string): Promise<void>;

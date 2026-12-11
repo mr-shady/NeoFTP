@@ -10,6 +10,7 @@ import {
   InteractiveShell,
   ProgressCallback,
   RemoteAdapter,
+  TransferOptions,
   formatUnixMode,
   joinRemotePath,
   looksBinary,
@@ -638,7 +639,8 @@ export class SftpAdapter implements RemoteAdapter {
     localPath: string,
     remotePath: string,
     onProgress?: ProgressCallback,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    opts?: TransferOptions
   ): Promise<number> {
     const target = normalizeRemotePath(remotePath);
     const localStat = await fs.promises.stat(localPath);
@@ -662,6 +664,7 @@ export class SftpAdapter implements RemoteAdapter {
           };
           signal?.addEventListener('abort', onAbort, { once: true });
           rs.on('data', (chunk: Buffer | string) => {
+            if (signal?.aborted) return;
             sent += Buffer.isBuffer(chunk) ? chunk.length : Buffer.byteLength(chunk);
             onProgress?.(sent, total);
           });
@@ -669,6 +672,7 @@ export class SftpAdapter implements RemoteAdapter {
           stream.on('error', reject);
           stream.on('close', (code: number | null) => {
             signal?.removeEventListener('abort', onAbort);
+            if (signal?.aborted) return;
             if (code && code !== 0) reject(new Error(`SCP/SSH upload exited with code ${code}`));
             else {
               onProgress?.(total, total);
@@ -681,38 +685,65 @@ export class SftpAdapter implements RemoteAdapter {
     }
 
     const sftp = this.requireSftp();
+    let startAt = 0;
+    if (opts?.resume && total > 0) {
+      try {
+        const remoteStat = await this.stat(target);
+        if (remoteStat.size >= total) {
+          onProgress?.(total, total);
+          return total;
+        }
+        if (remoteStat.size > 0 && remoteStat.size < total) {
+          startAt = remoteStat.size;
+        }
+      } catch {
+        startAt = 0;
+      }
+    }
+    if (signal?.aborted) throw new Error('Transfer aborted');
+    if (startAt > 0) onProgress?.(startAt, total);
 
-    // Use fastPut with parallel pipelining for maximum throughput on large files.
+    // Abortable, resumable SFTP stream (fastPut cannot be aborted mid-flight)
     return new Promise((resolve, reject) => {
-      let aborted = false;
-      const onAbort = () => {
-        aborted = true;
-        reject(new Error('Transfer aborted'));
+      let settled = false;
+      let sent = startAt;
+      const rs = fs.createReadStream(localPath, {
+        start: startAt,
+        highWaterMark: 64 * 1024,
+      });
+      const ws = sftp.createWriteStream(target, {
+        flags: startAt > 0 ? 'a' : 'w',
+        highWaterMark: 64 * 1024,
+      });
+
+      const finishErr = (err: Error) => {
+        if (settled) return;
+        settled = true;
+        signal?.removeEventListener('abort', onAbort);
+        rs.unpipe(ws);
+        if (!rs.destroyed) rs.destroy();
+        if (!ws.destroyed) ws.destroy();
+        reject(err);
       };
+
+      const onAbort = () => finishErr(new Error('Transfer aborted'));
       signal?.addEventListener('abort', onAbort, { once: true });
 
-      sftp.fastPut(
-        localPath,
-        target,
-        {
-          concurrency: 64,
-          chunkSize: 32768,
-          step: (totalTransferred, _chunk, totalSize) => {
-            if (!aborted) {
-              onProgress?.(totalTransferred, totalSize || total);
-            }
-          },
-        },
-        (err) => {
-          signal?.removeEventListener('abort', onAbort);
-          if (aborted) return;
-          if (err) reject(err);
-          else {
-            onProgress?.(total, total);
-            resolve(total);
-          }
-        }
-      );
+      rs.on('data', (chunk: Buffer | string) => {
+        if (settled || signal?.aborted) return;
+        sent += Buffer.isBuffer(chunk) ? chunk.length : Buffer.byteLength(chunk);
+        onProgress?.(Math.min(total, sent), total);
+      });
+      rs.on('error', finishErr);
+      ws.on('error', finishErr);
+      ws.on('close', () => {
+        if (settled) return;
+        settled = true;
+        signal?.removeEventListener('abort', onAbort);
+        onProgress?.(total, total);
+        resolve(total);
+      });
+      rs.pipe(ws);
     });
   }
 
@@ -720,7 +751,8 @@ export class SftpAdapter implements RemoteAdapter {
     remotePath: string,
     localPath: string,
     onProgress?: ProgressCallback,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    opts?: TransferOptions
   ): Promise<number> {
     const target = normalizeRemotePath(remotePath);
     await fs.promises.mkdir(path.dirname(localPath), { recursive: true });
@@ -740,11 +772,12 @@ export class SftpAdapter implements RemoteAdapter {
           let received = 0;
           const onAbort = () => {
             stream.destroy();
-            ws.destroy();
+            ws.end();
             reject(new Error('Transfer aborted'));
           };
           signal?.addEventListener('abort', onAbort, { once: true });
           stream.on('data', (chunk: Buffer) => {
+            if (signal?.aborted) return;
             received += chunk.length;
             onProgress?.(received, total || received);
           });
@@ -752,6 +785,7 @@ export class SftpAdapter implements RemoteAdapter {
           ws.on('error', reject);
           ws.on('finish', () => {
             signal?.removeEventListener('abort', onAbort);
+            if (signal?.aborted) return;
             onProgress?.(received, Math.max(total, received));
             resolve(received);
           });
@@ -761,37 +795,70 @@ export class SftpAdapter implements RemoteAdapter {
     }
 
     const sftp = this.requireSftp();
+    let startAt = 0;
+    if (opts?.resume && total > 0) {
+      try {
+        const existing = await fs.promises.stat(localPath);
+        if (existing.size >= total) {
+          onProgress?.(total, total);
+          return total;
+        }
+        if (existing.size > 0 && existing.size < total) {
+          startAt = existing.size;
+        }
+      } catch {
+        startAt = 0;
+      }
+    }
+    if (signal?.aborted) throw new Error('Transfer aborted');
+    if (startAt > 0) onProgress?.(startAt, total);
 
+    // Abortable, resumable SFTP download stream
     return new Promise((resolve, reject) => {
-      let aborted = false;
-      const onAbort = () => {
-        aborted = true;
-        reject(new Error('Transfer aborted'));
+      let settled = false;
+      let received = startAt;
+      const rs = sftp.createReadStream(target, {
+        start: startAt,
+        highWaterMark: 64 * 1024,
+      });
+      const ws = fs.createWriteStream(localPath, {
+        flags: startAt > 0 ? 'a' : 'w',
+      });
+
+      const finishErr = (err: Error, flushLocal = false) => {
+        if (settled) return;
+        settled = true;
+        signal?.removeEventListener('abort', onAbort);
+        rs.unpipe(ws);
+        if (!rs.destroyed) rs.destroy();
+        if (flushLocal && !ws.destroyed) {
+          ws.once('close', () => reject(err));
+          ws.end();
+          setTimeout(() => reject(err), 250);
+        } else {
+          if (!ws.destroyed) ws.destroy();
+          reject(err);
+        }
       };
+
+      const onAbort = () => finishErr(new Error('Transfer aborted'), true);
       signal?.addEventListener('abort', onAbort, { once: true });
 
-      sftp.fastGet(
-        target,
-        localPath,
-        {
-          concurrency: 64,
-          chunkSize: 32768,
-          step: (totalTransferred, _chunk, totalSize) => {
-            if (!aborted) {
-              onProgress?.(totalTransferred, totalSize || total);
-            }
-          },
-        },
-        (err) => {
-          signal?.removeEventListener('abort', onAbort);
-          if (aborted) return;
-          if (err) reject(err);
-          else {
-            onProgress?.(total, total);
-            resolve(total);
-          }
-        }
-      );
+      rs.on('data', (chunk: Buffer) => {
+        if (settled || signal?.aborted) return;
+        received += chunk.length;
+        onProgress?.(Math.min(total || received, received), total || received);
+      });
+      rs.on('error', (err: Error) => finishErr(err, false));
+      ws.on('error', (err: Error) => finishErr(err, false));
+      ws.on('finish', () => {
+        if (settled) return;
+        settled = true;
+        signal?.removeEventListener('abort', onAbort);
+        onProgress?.(total || received, Math.max(total, received));
+        resolve(received);
+      });
+      rs.pipe(ws);
     });
   }
 

@@ -322,14 +322,14 @@ function bindTaskbarProgress(win: BrowserWindow, inst: NeoFtpServerInstance): vo
     }
   };
 
-  inst.transfers.on('update', syncTaskbar);
-  inst.transfers.on('completed', syncTaskbar);
-  inst.transfers.on('reset', syncTaskbar);
+  inst.transfers.on('transfer', syncTaskbar);
+  inst.transfers.on('transfer:completed', syncTaskbar);
+  inst.transfers.on('transfers:reset', syncTaskbar);
   win.on('closed', () => {
     if (clearTimer) clearTimeout(clearTimer);
-    inst.transfers.off('update', syncTaskbar);
-    inst.transfers.off('completed', syncTaskbar);
-    inst.transfers.off('reset', syncTaskbar);
+    inst.transfers.off('transfer', syncTaskbar);
+    inst.transfers.off('transfer:completed', syncTaskbar);
+    inst.transfers.off('transfers:reset', syncTaskbar);
   });
 }
 

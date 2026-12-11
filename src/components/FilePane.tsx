@@ -204,6 +204,9 @@ export function FilePane({ scope }: FilePaneProps) {
     setChmodTarget,
     setBatchRenameTarget,
     setPaneVisible,
+    requestHidePane,
+    openTransferPopup,
+    setFileOpProgress,
     setSitesPopupOpen,
     connectToSite,
     reconnectSession,
@@ -380,13 +383,14 @@ export function FilePane({ scope }: FilePaneProps) {
       .filter(Boolean);
     if (nativePaths.length === list.length) {
       try {
+        openTransferPopup();
         await api.enqueueUploads(activeSession.id, nativePaths, remoteCwd);
-        toast('info', `Uploading ${nativePaths.length} file(s)...`);
       } catch (err) {
         toast('error', err instanceof Error ? err.message : 'Upload failed');
       }
       return;
     }
+    openTransferPopup();
     for (const f of list) {
       try {
         await api.uploadBrowserFile(activeSession.id, remoteCwd, f);
@@ -457,6 +461,7 @@ export function FilePane({ scope }: FilePaneProps) {
     const list = overrideEntries || selectedEntries;
     if (!activeSession || list.length === 0) return;
     setPaneVisible('transfers', true);
+    openTransferPopup();
     try {
       if (isLocal) {
         await api.enqueueUploads(
@@ -464,14 +469,12 @@ export function FilePane({ scope }: FilePaneProps) {
           list.map((e) => e.path),
           remoteCwd
         );
-        toast('info', `Uploading ${list.length} item(s)...`);
       } else {
         await api.enqueueDownloads(
           activeSession.id,
           list.map((e) => ({ path: e.path, isDir: e.type === 'dir' })),
           localCwd
         );
-        toast('info', `Downloading ${list.length} item(s)...`);
       }
     } catch (err) {
       toast('error', err instanceof Error ? err.message : 'Transfer failed');
@@ -569,40 +572,50 @@ export function FilePane({ scope }: FilePaneProps) {
           return;
         }
         setPaneVisible('transfers', true);
+        openTransferPopup();
         if (srcScope === 'local' && scope === 'remote') {
           await api.enqueueUploads(
             sid,
             items.map((x) => x.path),
             cwd
           );
-          toast('info', `Uploading ${items.length} pasted item(s)...`);
         } else if (srcScope === 'remote' && scope === 'local') {
           await api.enqueueDownloads(
             sid,
             items.map((x) => ({ path: x.path, isDir: x.type === 'dir' })),
             cwd
           );
-          toast('info', `Downloading ${items.length} pasted item(s)...`);
         }
         if (op === 'cut') clearClipboard();
         return;
       }
 
-      // Same-pane Local -> Local
+      // Same-pane Local -> Local (with live progress card)
       if (isLocal) {
-        for (const item of items) {
-          let dest = joinPath(cwd, item.name, isWindowsPath);
-          if (dest === item.path) {
-            if (op === 'cut') continue;
-            const dot = item.name.lastIndexOf('.');
-            const copyName =
-              item.type === 'file' && dot > 0
-                ? `${item.name.slice(0, dot)} (copy)${item.name.slice(dot)}`
-                : `${item.name} (copy)`;
-            dest = joinPath(cwd, copyName, isWindowsPath);
+        try {
+          for (let i = 0; i < items.length; i++) {
+            const item = items[i];
+            setFileOpProgress({
+              kind: op === 'cut' ? 'move' : 'copy',
+              currentName: item.name,
+              completed: i,
+              total: items.length,
+            });
+            let dest = joinPath(cwd, item.name, isWindowsPath);
+            if (dest === item.path) {
+              if (op === 'cut') continue;
+              const dot = item.name.lastIndexOf('.');
+              const copyName =
+                item.type === 'file' && dot > 0
+                  ? `${item.name.slice(0, dot)} (copy)${item.name.slice(dot)}`
+                  : `${item.name} (copy)`;
+              dest = joinPath(cwd, copyName, isWindowsPath);
+            }
+            if (op === 'cut') await api.renameLocal(item.path, dest);
+            else await api.copyLocal(item.path, dest);
           }
-          if (op === 'cut') await api.renameLocal(item.path, dest);
-          else await api.copyLocal(item.path, dest);
+        } finally {
+          setFileOpProgress(null);
         }
         if (op === 'cut') clearClipboard();
         toast('success', `${op === 'cut' ? 'Moved' : 'Copied'} ${items.length} item(s)`);
@@ -610,24 +623,35 @@ export function FilePane({ scope }: FilePaneProps) {
         return;
       }
 
-      // Same-pane Remote -> Remote
+      // Same-pane Remote -> Remote (with live progress card)
       if (!activeSession || (srcSid && srcSid !== activeSession.id)) {
         toast('error', 'Switch back to the same remote session to paste remote files.');
         return;
       }
-      for (const item of items) {
-        let dest = joinPath(cwd, item.name, false);
-        if (dest === item.path) {
-          if (op === 'cut') continue;
-          const dot = item.name.lastIndexOf('.');
-          const copyName =
-            item.type === 'file' && dot > 0
-              ? `${item.name.slice(0, dot)}-copy${item.name.slice(dot)}`
-              : `${item.name}-copy`;
-          dest = joinPath(cwd, copyName, false);
+      try {
+        for (let i = 0; i < items.length; i++) {
+          const item = items[i];
+          setFileOpProgress({
+            kind: op === 'cut' ? 'move' : 'copy',
+            currentName: item.name,
+            completed: i,
+            total: items.length,
+          });
+          let dest = joinPath(cwd, item.name, false);
+          if (dest === item.path) {
+            if (op === 'cut') continue;
+            const dot = item.name.lastIndexOf('.');
+            const copyName =
+              item.type === 'file' && dot > 0
+                ? `${item.name.slice(0, dot)}-copy${item.name.slice(dot)}`
+                : `${item.name}-copy`;
+            dest = joinPath(cwd, copyName, false);
+          }
+          if (op === 'cut') await api.renameRemote(activeSession.id, item.path, dest);
+          else await api.copyRemote(activeSession.id, item.path, dest, item.type === 'dir');
         }
-        if (op === 'cut') await api.renameRemote(activeSession.id, item.path, dest);
-        else await api.copyRemote(activeSession.id, item.path, dest, item.type === 'dir');
+      } finally {
+        setFileOpProgress(null);
       }
       if (op === 'cut') clearClipboard();
       toast('success', `${op === 'cut' ? 'Moved' : 'Copied'} ${items.length} item(s)`);
@@ -653,7 +677,14 @@ export function FilePane({ scope }: FilePaneProps) {
       if (!ok) return;
     }
     try {
-      for (const t of targets) {
+      for (let i = 0; i < targets.length; i++) {
+        const t = targets[i];
+        setFileOpProgress({
+          kind: 'delete',
+          currentName: t.name,
+          completed: i,
+          total: targets.length,
+        });
         if (isLocal) await api.deleteLocal(t.path);
         else if (activeSession) {
           await api.deleteRemote(activeSession.id, t.path, t.type === 'dir');
@@ -664,6 +695,8 @@ export function FilePane({ scope }: FilePaneProps) {
       toast('info', `Deleted ${targets.length} item(s)`);
     } catch (err) {
       toast('error', err instanceof Error ? err.message : 'Delete failed');
+    } finally {
+      setFileOpProgress(null);
     }
   };
 
@@ -732,16 +765,15 @@ export function FilePane({ scope }: FilePaneProps) {
         };
         if (parsed.source === scope) return;
         setPaneVisible('transfers', true);
+        openTransferPopup();
         if (parsed.source === 'local' && scope === 'remote') {
           await api.enqueueUploads(
             activeSession.id,
             parsed.items.map((x) => x.path),
             remoteCwd
           );
-          toast('info', `Queued ${parsed.items.length} upload(s)`);
         } else if (parsed.source === 'remote' && scope === 'local') {
           await api.enqueueDownloads(activeSession.id, parsed.items, localCwd);
-          toast('info', `Queued ${parsed.items.length} download(s)`);
         }
       } catch (err) {
         toast('error', err instanceof Error ? err.message : 'Drop transfer failed');
@@ -760,8 +792,8 @@ export function FilePane({ scope }: FilePaneProps) {
       if (nativePaths.length === files.length) {
         // Native Electron path -> real high-speed TransferEngine with full progress, speed & pause/resume!
         try {
+          openTransferPopup();
           await api.enqueueUploads(activeSession.id, nativePaths, remoteCwd);
-          toast('info', `Uploading ${nativePaths.length} item(s)...`);
         } catch (err) {
           toast('error', err instanceof Error ? err.message : 'Upload failed');
         }
@@ -769,6 +801,7 @@ export function FilePane({ scope }: FilePaneProps) {
       }
 
       // Browser fallback -> backend registers live progress directly into TransferEngine!
+      openTransferPopup();
       for (const f of files) {
         try {
           await api.uploadBrowserFile(activeSession.id, remoteCwd, f);
@@ -875,10 +908,10 @@ export function FilePane({ scope }: FilePaneProps) {
           <button
             type="button"
             title="Hide Remote pane"
-            onClick={() => setPaneVisible('remote', false)}
-            className="neo-transition rounded-md p-1 opacity-60 hover:opacity-100 hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+            onClick={() => void requestHidePane('remote')}
+            className="neo-transition inline-flex items-center gap-1 rounded-md border border-transparent px-1.5 py-1 text-[11px] opacity-65 hover:border-[var(--border-subtle)] hover:opacity-100 hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
           >
-            <X size={13} />
+            <EyeSlash size={13} />
           </button>
         </div>
 
@@ -1147,7 +1180,11 @@ export function FilePane({ scope }: FilePaneProps) {
         e.preventDefault();
         setDropActive(true);
       }}
-      onDragLeave={() => setDropActive(false)}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+          setDropActive(false);
+        }
+      }}
       onDrop={(e) => {
         if (e.dataTransfer.types.includes('application/x-neoftp-pane')) return;
         void handleDrop(e);
@@ -1405,10 +1442,10 @@ export function FilePane({ scope }: FilePaneProps) {
         <button
           type="button"
           title={`Hide ${isLocal ? 'Local' : 'Remote'} pane`}
-          onClick={() => setPaneVisible(scope, false)}
-          className="neo-transition shrink-0 rounded-md p-1 opacity-60 hover:opacity-100 hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+          onClick={() => void requestHidePane(scope)}
+          className="neo-transition shrink-0 rounded-md border border-transparent p-1 opacity-65 hover:border-[var(--border-subtle)] hover:opacity-100 hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
         >
-          <X size={13} />
+          <EyeSlash size={13} />
         </button>
       </div>
 

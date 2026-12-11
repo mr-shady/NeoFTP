@@ -3,12 +3,12 @@ import {
   ArrowClockwise,
   Broom,
   Columns,
+  EyeSlash,
   FolderSimple,
   PaperPlaneRight,
   Queue,
   SpinnerGap,
   TerminalWindow,
-  X,
 } from '@phosphor-icons/react';
 import { isSshProtocol } from '../../server/types.js';
 import {
@@ -46,7 +46,7 @@ export function ConsolePane({ showHeader = true }: { showHeader?: boolean }) {
     consoleTab,
     setConsoleTab,
     terminalRequest,
-    setPaneVisible,
+    requestHidePane,
     toast,
   } = useAppStore();
 
@@ -266,10 +266,10 @@ export function ConsolePane({ showHeader = true }: { showHeader?: boolean }) {
             <button
               type="button"
               title="Hide Console pane"
-              onClick={() => setPaneVisible('console', false)}
-              className="neo-transition rounded p-1 opacity-60 hover:opacity-100 hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+              onClick={() => void requestHidePane('console')}
+              className="neo-transition rounded border border-transparent p-1 opacity-65 hover:border-[var(--border-subtle)] hover:opacity-100 hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
             >
-              <X size={13} />
+              <EyeSlash size={13} />
             </button>
           </div>
         </div>

@@ -3,15 +3,16 @@ import {
   ArrowClockwise,
   ArrowDown,
   ArrowUp,
+  ArrowsOutSimple,
   Broom,
   CheckCircle,
   Columns,
+  EyeSlash,
   Pause,
   Play,
   Queue,
   TerminalWindow,
   WarningCircle,
-  X,
   XCircle,
 } from '@phosphor-icons/react';
 import { useAppStore } from '../store/useAppStore.js';
@@ -30,7 +31,9 @@ export function TransferQueuePane({ showHeader = true }: { showHeader?: boolean 
     bottomView,
     setBottomView,
     setActiveBottomTab,
-    setPaneVisible,
+    requestHidePane,
+    transferPopupOpen,
+    openTransferPopup,
     updateSecurityMeta,
     toast,
   } = useAppStore();
@@ -218,6 +221,17 @@ export function TransferQueuePane({ showHeader = true }: { showHeader?: boolean 
             >
               <Broom size={13} />
             </button>
+            {activeItems.length > 0 && !transferPopupOpen && (
+              <button
+                type="button"
+                title={lang === 'fa' ? 'نمایش پنجره پیشرفت انتقال' : 'Show progress popup'}
+                onClick={openTransferPopup}
+                className="neo-transition rounded p-1 hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+                style={{ color: 'var(--accent)' }}
+              >
+                <ArrowsOutSimple size={13} />
+              </button>
+            )}
             {isTabbed && (
               <button
                 type="button"
@@ -233,10 +247,10 @@ export function TransferQueuePane({ showHeader = true }: { showHeader?: boolean 
             <button
               type="button"
               title={tr(lang, 'hidePane')}
-              onClick={() => setPaneVisible('transfers', false)}
-              className="neo-transition rounded p-1 opacity-60 hover:opacity-100 hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+              onClick={() => void requestHidePane('transfers')}
+              className="neo-transition rounded border border-transparent p-1 opacity-65 hover:border-[var(--border-subtle)] hover:opacity-100 hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
             >
-              <X size={13} />
+              <EyeSlash size={13} />
             </button>
           </div>
         </div>
@@ -282,10 +296,10 @@ export function TransferQueuePane({ showHeader = true }: { showHeader?: boolean 
                         ? 'rgba(239, 68, 68, 0.10)'
                         : 'transparent',
                   }}
-                  className={`neo-transition grid items-center gap-2.5 border-b border-s-2 px-3 py-1.5 text-[12px] hover:brightness-105 ${
+                  className={`grid items-center gap-2.5 border-b border-s-2 px-3 py-1.5 text-[12px] hover:brightness-105 ${
                     isFinished
                       ? 'grid-cols-[28px_1fr_auto_auto_36px]'
-                      : 'grid-cols-[28px_1fr_144px_112px_94px_64px]'
+                      : 'grid-cols-[28px_1fr_144px_112px_104px_64px]'
                   }`}
                 >
                   {/* Direction / Result Badge */}
@@ -362,7 +376,7 @@ export function TransferQueuePane({ showHeader = true }: { showHeader?: boolean 
                         style={{ backgroundColor: 'var(--bg-canvas)' }}
                       >
                         <div
-                          className="h-full rounded-full transition-[width] duration-150"
+                          className="h-full rounded-full"
                           style={{
                             width: `${pct}%`,
                             backgroundColor:

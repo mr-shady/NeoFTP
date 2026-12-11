@@ -257,6 +257,7 @@ export interface AppSettings {
   defaultViewMode: ViewMode;
   showHiddenByDefault: boolean;
   showHiddenFoldersByDefault: boolean;
+  showSiteProtocol?: boolean;
   confirmDelete: boolean;
   doubleClickAction: 'open' | 'transfer';
   defaultEditor: string;
