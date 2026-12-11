@@ -628,6 +628,15 @@ async function run() {
     assert.equal(iconBad.status, 200);
     assert.equal(iconBad.json.site.iconUrl, tinyPngDataUrl, 'Invalid iconUrl scheme must be rejected');
 
+    // Persist workspace uiPrefs in encrypted vault across reload
+    const uiPrefsRes = await uiFetch('PATCH', '/api/settings', {
+      uiPrefs: { bottomView: 'split', collapsedGroups: { Testing: true } },
+    });
+    assert.equal(uiPrefsRes.status, 200);
+    const reloadedPrefs = new EncryptedVault(dataDir).getSettings().uiPrefs as Record<string, any>;
+    assert.equal(reloadedPrefs?.bottomView, 'split', 'uiPrefs.bottomView must survive vault reload');
+    assert.equal(reloadedPrefs?.collapsedGroups?.Testing, true, 'uiPrefs.collapsedGroups must survive vault reload');
+
     // SSRF protection on fetch-favicon (private/loopback hosts blocked with 400)
     const ssrfLoopback = await uiFetch('POST', '/api/sites/fetch-favicon', { url: 'http://127.0.0.1/favicon.ico' });
     assert.equal(ssrfLoopback.status, 400, 'Loopback host must be blocked for favicon fetch');

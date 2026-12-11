@@ -188,6 +188,8 @@ export function FilePane({ scope }: FilePaneProps) {
     remoteHistoryIdx,
     remoteViewMode,
     remoteSort,
+    hiddenPrefs,
+    setHiddenPref,
     setViewMode,
     setSort,
     openTerminalAt,
@@ -238,10 +240,10 @@ export function FilePane({ scope }: FilePaneProps) {
     : cwd === '/' || cwd === '';
 
   const [filter, setFilter] = useState('');
-  const [showHiddenFiles, setShowHiddenFiles] = useState(settings.showHiddenByDefault);
-  const [showHiddenFolders, setShowHiddenFolders] = useState(
-    settings.showHiddenFoldersByDefault !== false
-  );
+  const showHiddenFiles = isLocal ? hiddenPrefs.localFiles : hiddenPrefs.remoteFiles;
+  const showHiddenFolders = isLocal ? hiddenPrefs.localFolders : hiddenPrefs.remoteFolders;
+  const toggleShowHiddenFiles = () => setHiddenPref(scope, 'files', !showHiddenFiles);
+  const toggleShowHiddenFolders = () => setHiddenPref(scope, 'folders', !showHiddenFolders);
   const [editingPath, setEditingPath] = useState(false);
   const [pathDraft, setPathDraft] = useState('');
   const [viewMenuOpen, setViewMenuOpen] = useState(false);
@@ -291,14 +293,6 @@ export function FilePane({ scope }: FilePaneProps) {
   useEffect(() => {
     setDeepSearchResults(null);
   }, [cwd, activeSessionId]);
-
-  useEffect(() => {
-    setShowHiddenFiles(settings.showHiddenByDefault);
-  }, [settings.showHiddenByDefault]);
-
-  useEffect(() => {
-    setShowHiddenFolders(settings.showHiddenFoldersByDefault !== false);
-  }, [settings.showHiddenFoldersByDefault]);
 
   useEffect(() => {
     if (!ctxMenu) return;
@@ -1537,7 +1531,7 @@ export function FilePane({ scope }: FilePaneProps) {
           <button
             type="button"
             title={showHiddenFiles ? tr(lang, 'hideHiddenFiles') : tr(lang, 'showHiddenFiles')}
-            onClick={() => setShowHiddenFiles((h) => !h)}
+            onClick={toggleShowHiddenFiles}
             className="neo-transition rounded-md p-1.5 hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
             style={{ color: showHiddenFiles ? 'var(--text-primary)' : 'var(--text-muted)' }}
           >
@@ -1547,7 +1541,7 @@ export function FilePane({ scope }: FilePaneProps) {
           <button
             type="button"
             title={showHiddenFolders ? tr(lang, 'hideHiddenFolders') : tr(lang, 'showHiddenFolders')}
-            onClick={() => setShowHiddenFolders((h) => !h)}
+            onClick={toggleShowHiddenFolders}
             className="neo-transition rounded-md p-1.5 hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
             style={{ color: showHiddenFolders ? 'var(--text-primary)' : 'var(--text-muted)' }}
           >
@@ -2652,7 +2646,7 @@ export function FilePane({ scope }: FilePaneProps) {
               <button
                 type="button"
                 onClick={() => {
-                  setShowHiddenFiles((h) => !h);
+                  toggleShowHiddenFiles();
                   setCtxMenu(null);
                 }}
                 className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
@@ -2666,7 +2660,7 @@ export function FilePane({ scope }: FilePaneProps) {
               <button
                 type="button"
                 onClick={() => {
-                  setShowHiddenFolders((h) => !h);
+                  toggleShowHiddenFolders();
                   setCtxMenu(null);
                 }}
                 className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"

@@ -35,7 +35,7 @@ import {
 } from '../protocols/adapter.js';
 import { Protocol, isSshProtocol, toPublicSettings, toPublicSite } from '../types.js';
 
-export const APP_VERSION = '0.8.0';
+export const APP_VERSION = '0.8.1';
 
 function isPrivateOrBlockedHost(hostname: string): boolean {
   const h = hostname.toLowerCase().replace(/^\[|\]$/g, '');

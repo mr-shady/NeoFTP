@@ -163,6 +163,8 @@ export function SitesListView({
     lang,
     connectingSiteId,
     iconPack,
+    collapsedGroups,
+    toggleGroupCollapsed,
     connectToSite,
     selectSession,
     reconnectSession,
@@ -178,7 +180,6 @@ export function SitesListView({
   } = useAppStore();
 
   const [query, setQuery] = useState('');
-  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [internalImportOpen, setInternalImportOpen] = useState(false);
   const [importFormat, setImportFormat] = useState<ImportFormat>('winscp-ini');
   const [importText, setImportText] = useState('');
@@ -648,9 +649,9 @@ export function SitesListView({
             </button>
           </div>
         ) : (
-          <div className="space-y-1.5">
+          <div className="space-y-2.5">
             {grouped.map(([groupName, groupSites]) => {
-              const isCollapsed = collapsed[groupName];
+              const isCollapsed = Boolean(collapsedGroups[groupName]) && !query.trim();
               const connectedInGroup = groupSites.filter((s) =>
                 sessions.some((sess) => sess.siteId === s.id && sess.status === 'connected')
               ).length;
@@ -714,9 +715,7 @@ export function SitesListView({
                         void commitGroupDrop(d.groupName, groupName, edge);
                       }
                     }}
-                    onClick={() =>
-                      setCollapsed((c) => ({ ...c, [groupName]: !c[groupName] }))
-                    }
+                    onClick={() => toggleGroupCollapsed(groupName)}
                     onContextMenu={(e) => {
                       e.preventDefault();
                       e.stopPropagation();
@@ -724,19 +723,19 @@ export function SitesListView({
                       setGroupCtx({ x: e.clientX, y: e.clientY, groupName });
                     }}
                     title="Click to expand/collapse · Right-click to rename or pick icon · Drag to reorder"
-                    className="neo-transition flex w-full items-center gap-1.5 rounded-lg border px-2 py-1 text-start cursor-pointer hover:bg-black/5 dark:hover:bg-white/6"
+                    className="neo-transition flex w-full items-center gap-2 rounded-lg border px-2.5 py-1.5 text-start shadow-2xs cursor-pointer hover:brightness-105"
                     style={{
-                      backgroundColor: isGroupDropInto ? 'var(--accent-soft)' : 'var(--bg-hover)',
-                      borderColor: isGroupDropInto ? 'var(--accent)' : 'transparent',
+                      backgroundColor: isGroupDropInto ? 'var(--accent-soft)' : 'var(--bg-surface)',
+                      borderColor: isGroupDropInto ? 'var(--accent)' : 'var(--border-strong)',
                       borderStyle: isGroupDropInto ? 'dashed' : 'solid',
                       opacity:
                         dragging?.kind === 'group' && dragging.groupName === groupName ? 0.4 : 1,
                     }}
                   >
                     {isCollapsed ? (
-                      <CaretRight size={12} weight="bold" style={{ color: 'var(--text-secondary)' }} />
+                      <CaretRight size={12} weight="bold" style={{ color: 'var(--text-primary)' }} />
                     ) : (
-                      <CaretDown size={12} weight="bold" style={{ color: 'var(--text-secondary)' }} />
+                      <CaretDown size={12} weight="bold" style={{ color: 'var(--text-primary)' }} />
                     )}
                     {(() => {
                       const customIconId = settings.siteGroupIcons?.[groupName];
@@ -747,16 +746,19 @@ export function SitesListView({
                         const CustomIcon = meta.icon;
                         return (
                           <CustomIcon
-                            size={15}
+                            size={16}
                             weight="duotone"
                             style={{ color: meta.color }}
                             className="shrink-0"
                           />
                         );
                       }
-                      return <FolderSvg name={groupName} pack={iconPack} size={15} open={!isCollapsed} />;
+                      return <FolderSvg name={groupName} pack={iconPack} size={16} open={!isCollapsed} />;
                     })()}
-                    <span className="min-w-0 flex-1 truncate text-[12px] font-semibold">
+                    <span
+                      className="min-w-0 flex-1 truncate text-[12.5px] font-bold tracking-[-0.01em]"
+                      style={{ color: 'var(--text-primary)' }}
+                    >
                       {groupName}
                     </span>
                     {isGroupDropInto && dragging?.kind === 'site' && (
@@ -772,7 +774,7 @@ export function SitesListView({
                     )}
                     {connectedInGroup > 0 && (
                       <span
-                        className="rounded-full px-1.5 py-0.5 font-mono text-[9.5px] font-semibold tabular-nums"
+                        className="rounded-full px-1.5 py-0.5 font-mono text-[9.5px] font-bold tabular-nums"
                         style={{
                           backgroundColor: 'var(--success-soft)',
                           color: 'var(--success)',
@@ -782,9 +784,9 @@ export function SitesListView({
                       </span>
                     )}
                     <span
-                      className="rounded px-1.5 py-0.5 font-mono text-[10px] font-medium tabular-nums"
+                      className="rounded-md px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums"
                       style={{
-                        backgroundColor: 'var(--bg-surface)',
+                        backgroundColor: 'var(--bg-chrome)',
                         color: 'var(--text-secondary)',
                       }}
                     >
@@ -792,9 +794,12 @@ export function SitesListView({
                     </span>
                   </button>
 
-                  {/* Ultra-Compact Single-Line Draggable Site Rows with Initial Avatars */}
+                  {/* Visually Nested, Subtler Server Rows Connected to Their Parent Folder */}
                   {!isCollapsed && (
-                    <div className="mt-1 space-y-1 pl-1">
+                    <div
+                      className="mt-1 mb-1 ms-3 space-y-0.5 border-s-2 ps-2"
+                      style={{ borderColor: 'var(--border-subtle)' }}
+                    >
                       {groupSites.map((site) => {
                         const siteSessions = sessions.filter((sess) => sess.siteId === site.id);
                         const primarySession =
@@ -896,7 +901,7 @@ export function SitesListView({
                                 setCtx({ x: e.clientX, y: e.clientY, site });
                               }}
                               title={tooltip}
-                              className="neo-transition group relative flex items-center gap-2 rounded-lg border px-2 py-1 cursor-pointer"
+                              className="neo-transition group relative flex items-center gap-2 rounded-md border px-2 py-1 cursor-pointer hover:bg-black/[0.04] dark:hover:bg-white/[0.05]"
                               style={{
                                 backgroundColor: isDisconnected
                                   ? 'var(--danger-soft)'
@@ -904,16 +909,16 @@ export function SitesListView({
                                     ? 'var(--success-soft)'
                                     : isConnecting
                                       ? 'var(--accent-soft)'
-                                      : 'var(--bg-surface)',
+                                      : 'transparent',
                                 borderColor: isDisconnected
                                   ? 'var(--danger)'
                                   : isConnected
                                     ? isActiveTab
                                       ? 'var(--success)'
-                                      : 'rgba(16, 185, 129, 0.45)'
+                                      : 'rgba(16, 185, 129, 0.42)'
                                     : isConnecting
                                       ? 'var(--accent)'
-                                      : 'var(--border-subtle)',
+                                      : 'transparent',
                                 opacity:
                                   dragging?.kind === 'site' && dragging.siteId === site.id ? 0.35 : 1,
                               }}
@@ -921,7 +926,7 @@ export function SitesListView({
                               {/* Custom Site Favicon/Icon or Colored Initial-Letter Avatar with Live Badge */}
                               <div className="relative shrink-0">
                                 <div
-                                  className="flex h-[22px] w-[22px] items-center justify-center overflow-hidden rounded-md text-[11px] font-bold text-white shadow-xs"
+                                  className="flex h-[20px] w-[20px] items-center justify-center overflow-hidden rounded-[5px] text-[10.5px] font-bold text-white"
                                   style={{
                                     backgroundColor: site.iconUrl
                                       ? 'var(--bg-elevated)'
@@ -929,7 +934,7 @@ export function SitesListView({
                                     border: site.iconUrl
                                       ? '1px solid var(--border-subtle)'
                                       : isDarkAvatar
-                                        ? '1px solid rgba(255,255,255,0.24)'
+                                        ? '1px solid rgba(255,255,255,0.22)'
                                         : undefined,
                                     boxShadow: isDisconnected
                                       ? '0 0 0 2px var(--danger)'
@@ -942,7 +947,7 @@ export function SitesListView({
                                     <img
                                       src={site.iconUrl}
                                       alt=""
-                                      className="h-[18px] w-[18px] rounded-[3px] object-contain"
+                                      className="h-[16px] w-[16px] rounded-[2px] object-contain"
                                       draggable={false}
                                     />
                                   ) : (
@@ -963,20 +968,21 @@ export function SitesListView({
 
                               {/* Single-line Site Name */}
                               <span
-                                className="min-w-0 flex-1 truncate text-[12.5px] font-medium"
+                                className="min-w-0 flex-1 truncate text-[12px] font-normal group-hover:text-[var(--text-primary)]"
                                 style={{
+                                  fontWeight: isConnected || isDisconnected ? 600 : 450,
                                   color: isDisconnected
                                     ? 'var(--danger)'
                                     : isConnected
                                       ? 'var(--success)'
-                                      : 'var(--text-primary)',
+                                      : 'var(--text-secondary)',
                                 }}
                               >
                                 {site.name}
                               </span>
 
                               {site.aiAllowed && (
-                                <span title="AI Bridge allowed" className="shrink-0">
+                                <span title="AI Bridge allowed" className="shrink-0 opacity-80">
                                   <Robot
                                     size={11}
                                     weight="duotone"
@@ -985,12 +991,15 @@ export function SitesListView({
                                 </span>
                               )}
 
-                              {/* Compact Protocol Pill */}
+                              {/* Subtle Protocol Pill */}
                               <span
-                                className="shrink-0 rounded px-1 py-0.5 font-mono text-[9.5px] font-semibold uppercase"
+                                className="shrink-0 rounded px-1 py-0.5 font-mono text-[9px] font-medium uppercase opacity-75 group-hover:opacity-100"
                                 style={{
-                                  backgroundColor: 'var(--bg-chrome)',
-                                  color: 'var(--text-secondary)',
+                                  backgroundColor:
+                                    isConnected || isDisconnected
+                                      ? 'var(--bg-chrome)'
+                                      : 'transparent',
+                                  color: 'var(--text-muted)',
                                 }}
                               >
                                 {protocolShortLabel(site.protocol)}
@@ -1019,7 +1028,11 @@ export function SitesListView({
                                     void connectToSite(site.id);
                                   }
                                 }}
-                                className="neo-transition flex h-6 w-6 shrink-0 items-center justify-center rounded-md cursor-pointer active:scale-95"
+                                className={`neo-transition flex h-5.5 w-5.5 shrink-0 items-center justify-center rounded-md cursor-pointer active:scale-95 ${
+                                  isConnected || isDisconnected || isConnecting
+                                    ? 'opacity-100'
+                                    : 'opacity-70 group-hover:opacity-100'
+                                }`}
                                 style={{
                                   backgroundColor: isConnecting
                                     ? 'var(--accent)'

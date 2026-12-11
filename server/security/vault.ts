@@ -660,6 +660,12 @@ export class EncryptedVault {
       }
       s.siteGroupIcons = cleaned;
     }
+    if (patch.uiPrefs && typeof patch.uiPrefs === 'object' && !Array.isArray(patch.uiPrefs)) {
+      const merged = { ...(s.uiPrefs || {}), ...patch.uiPrefs };
+      if (JSON.stringify(merged).length <= 32_768) {
+        s.uiPrefs = merged;
+      }
+    }
     if (patch.aiPolicy) {
       if (
         patch.aiPolicy.mode === 'disabled' ||

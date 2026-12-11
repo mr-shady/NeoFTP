@@ -274,6 +274,7 @@ export interface AppSettings {
   defaultProxy: ProxyConfig;
   siteGroupOrder?: string[];
   siteGroupIcons?: Record<string, string>;
+  uiPrefs?: Record<string, unknown>;
   aiPolicy: AiPolicy;
 }
 

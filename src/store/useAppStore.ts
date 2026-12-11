@@ -280,7 +280,65 @@ const STORAGE_REMOTE_VIEW = 'neoftp.view.remote';
 const STORAGE_LOCAL_SORT = 'neoftp.sort.local';
 const STORAGE_REMOTE_SORT = 'neoftp.sort.remote';
 const STORAGE_REMOTE_TREE = 'neoftp.remoteTree';
+const STORAGE_BOTTOM_VIEW = 'neoftp.bottomView';
+const STORAGE_ACTIVE_BOTTOM_TAB = 'neoftp.activeBottomTab';
+const STORAGE_CONSOLE_TAB = 'neoftp.consoleTab';
+const STORAGE_COLLAPSED_GROUPS = 'neoftp.collapsedGroups';
+const STORAGE_HIDDEN_PREFS = 'neoftp.hiddenPrefs';
+const STORAGE_LOCAL_CWD = 'neoftp.localCwd';
 const STORAGE_LAST_SESSIONS = 'neoftp.lastSessions';
+
+export interface HiddenPrefs {
+  localFiles: boolean;
+  localFolders: boolean;
+  remoteFiles: boolean;
+  remoteFolders: boolean;
+}
+
+const DEFAULT_HIDDEN_PREFS: HiddenPrefs = {
+  localFiles: true,
+  localFolders: true,
+  remoteFiles: true,
+  remoteFolders: true,
+};
+
+let pendingUiPrefs: Record<string, unknown> = {};
+let uiPrefsTimer: ReturnType<typeof setTimeout> | null = null;
+
+function flushUiPrefs(): void {
+  if (uiPrefsTimer) {
+    clearTimeout(uiPrefsTimer);
+    uiPrefsTimer = null;
+  }
+  const batch = pendingUiPrefs;
+  pendingUiPrefs = {};
+  if (Object.keys(batch).length === 0) return;
+  void api.updateSettings({ uiPrefs: batch }).catch(() => {});
+}
+
+function syncUiPrefs(patch: Record<string, unknown>, immediate = false): void {
+  Object.assign(pendingUiPrefs, patch);
+  if (immediate) {
+    flushUiPrefs();
+    return;
+  }
+  if (uiPrefsTimer) clearTimeout(uiPrefsTimer);
+  uiPrefsTimer = setTimeout(flushUiPrefs, 250);
+}
+
+function loadBottomView(): 'split' | 'tabs' {
+  return localStorage.getItem(STORAGE_BOTTOM_VIEW) === 'split' ? 'split' : 'tabs';
+}
+
+function loadActiveBottomTab(): 'transfers' | 'console' {
+  return localStorage.getItem(STORAGE_ACTIVE_BOTTOM_TAB) === 'console' ? 'console' : 'transfers';
+}
+
+function loadConsoleTab(): ConsoleTab {
+  const raw = localStorage.getItem(STORAGE_CONSOLE_TAB);
+  if (raw === 'terminal' || raw === 'command' || raw === 'logs') return raw;
+  return 'logs';
+}
 
 const DEFAULT_SORT: SortState = { key: 'name', asc: true, folderOrder: 'first' };
 
@@ -465,6 +523,8 @@ interface AppStore {
   remoteViewMode: ViewMode;
   localSort: SortState;
   remoteSort: SortState;
+  collapsedGroups: Record<string, boolean>;
+  hiddenPrefs: HiddenPrefs;
 
   // Data
   sites: PublicSite[];
@@ -561,6 +621,8 @@ interface AppStore {
   setActivePane: (pane: 'local' | 'remote') => void;
   setViewMode: (scope: 'local' | 'remote', mode: ViewMode) => void;
   setSort: (scope: 'local' | 'remote', patch: Partial<SortState>) => void;
+  toggleGroupCollapsed: (groupName: string) => void;
+  setHiddenPref: (scope: 'local' | 'remote', kind: 'files' | 'folders', visible: boolean) => void;
   reorderSites: (payload: {
     groupOrder?: string[];
     sites?: Array<{ id: string; group?: string; sortOrder: number }>;
@@ -683,7 +745,7 @@ export function subscribeWsEvents(
 
 export const useAppStore = create<AppStore>((set, get) => ({
   ready: false,
-  appVersion: '0.8.0',
+  appVersion: '0.8.1',
   themeId: initialThemeId,
   theme: (THEMES.find((t) => t.id === initialThemeId)?.isDark ?? true) ? 'dark' : 'light',
   lang: initialLang,
@@ -691,9 +753,9 @@ export const useAppStore = create<AppStore>((set, get) => ({
   panes: loadJson(STORAGE_PANES, DEFAULT_PANES),
   paneOrder: loadPaneOrder(),
   sizes: loadJson(STORAGE_SIZES, DEFAULT_SIZES),
-  bottomView: 'tabs',
-  activeBottomTab: 'transfers',
-  consoleTab: 'logs',
+  bottomView: loadBottomView(),
+  activeBottomTab: loadActiveBottomTab(),
+  consoleTab: loadConsoleTab(),
   terminalRequest: null,
   activePane: 'local',
   remoteTreeOpen: localStorage.getItem(STORAGE_REMOTE_TREE) === '1',
@@ -702,6 +764,8 @@ export const useAppStore = create<AppStore>((set, get) => ({
   remoteViewMode: loadViewMode(STORAGE_REMOTE_VIEW, 'details'),
   localSort: loadJson(STORAGE_LOCAL_SORT, DEFAULT_SORT),
   remoteSort: loadJson(STORAGE_REMOTE_SORT, DEFAULT_SORT),
+  collapsedGroups: loadJson<Record<string, boolean>>(STORAGE_COLLAPSED_GROUPS, {}),
+  hiddenPrefs: loadJson<HiddenPrefs>(STORAGE_HIDDEN_PREFS, DEFAULT_HIDDEN_PREFS),
 
   sites: [],
   sessions: [],
@@ -816,6 +880,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
     localStorage.setItem(STORAGE_THEME, themeId);
     const isDark = THEMES.find((t) => t.id === themeId)?.isDark ?? true;
     set({ themeId, theme: isDark ? 'dark' : 'light' });
+    void api.updateSettings({ themeId }).catch(() => {});
   },
 
   setLang: (lang) => {
@@ -833,6 +898,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
   setIconPack: (iconPack) => {
     localStorage.setItem(STORAGE_ICON_PACK, iconPack);
     set({ iconPack });
+    void api.updateSettings({ iconPack }).catch(() => {});
   },
 
   setClipboard: (clipboard) => set({ clipboard }),
@@ -931,18 +997,21 @@ export const useAppStore = create<AppStore>((set, get) => ({
     if (!Object.values(next).some(Boolean)) next.remote = true;
     localStorage.setItem(STORAGE_PANES, JSON.stringify(next));
     set({ panes: next });
+    syncUiPrefs({ panes: next }, true);
   },
 
   setPaneVisible: (pane, visible) => {
     const next = { ...get().panes, [pane]: visible };
     localStorage.setItem(STORAGE_PANES, JSON.stringify(next));
     set({ panes: next });
+    syncUiPrefs({ panes: next }, true);
   },
 
   toggleRemoteTree: () => {
     const next = !get().remoteTreeOpen;
     localStorage.setItem(STORAGE_REMOTE_TREE, next ? '1' : '0');
     set({ remoteTreeOpen: next });
+    syncUiPrefs({ remoteTreeOpen: next }, true);
   },
 
   movePane: (from, to) => {
@@ -955,11 +1024,13 @@ export const useAppStore = create<AppStore>((set, get) => ({
     current.splice(toIdx, 0, moved);
     localStorage.setItem(STORAGE_PANE_ORDER, JSON.stringify(current));
     set({ paneOrder: current });
+    syncUiPrefs({ paneOrder: current }, true);
   },
 
   resetPaneOrder: () => {
     localStorage.setItem(STORAGE_PANE_ORDER, JSON.stringify(DEFAULT_PANE_ORDER));
     set({ paneOrder: DEFAULT_PANE_ORDER });
+    syncUiPrefs({ paneOrder: DEFAULT_PANE_ORDER }, true);
   },
 
   applyPreset: (preset) => {
@@ -1005,24 +1076,41 @@ export const useAppStore = create<AppStore>((set, get) => ({
     const next = presets[preset];
     localStorage.setItem(STORAGE_PANES, JSON.stringify(next));
     set({ panes: next });
+    syncUiPrefs({ panes: next }, true);
   },
 
   setSize: (key, value) => {
     const next = { ...get().sizes, [key]: value };
     localStorage.setItem(STORAGE_SIZES, JSON.stringify(next));
     set({ sizes: next });
+    syncUiPrefs({ sizes: next }, false);
   },
 
-  setBottomView: (bottomView) => set({ bottomView }),
-  setActiveBottomTab: (activeBottomTab) => set({ activeBottomTab }),
-  setConsoleTab: (consoleTab) => set({ consoleTab }),
+  setBottomView: (bottomView) => {
+    localStorage.setItem(STORAGE_BOTTOM_VIEW, bottomView);
+    set({ bottomView });
+    syncUiPrefs({ bottomView }, true);
+  },
+  setActiveBottomTab: (activeBottomTab) => {
+    localStorage.setItem(STORAGE_ACTIVE_BOTTOM_TAB, activeBottomTab);
+    set({ activeBottomTab });
+    syncUiPrefs({ activeBottomTab }, true);
+  },
+  setConsoleTab: (consoleTab) => {
+    localStorage.setItem(STORAGE_CONSOLE_TAB, consoleTab);
+    set({ consoleTab });
+    syncUiPrefs({ consoleTab }, true);
+  },
   openTerminalAt: (sessionId, dir) => {
     if (!get().panes.console) get().setPaneVisible('console', true);
+    localStorage.setItem(STORAGE_ACTIVE_BOTTOM_TAB, 'console');
+    localStorage.setItem(STORAGE_CONSOLE_TAB, 'terminal');
     set({
       activeBottomTab: 'console',
       consoleTab: 'terminal',
       terminalRequest: { sessionId, dir, ts: Date.now() },
     });
+    syncUiPrefs({ activeBottomTab: 'console', consoleTab: 'terminal' }, true);
   },
   setActivePane: (activePane) => set({ activePane }),
 
@@ -1030,9 +1118,11 @@ export const useAppStore = create<AppStore>((set, get) => ({
     if (scope === 'local') {
       localStorage.setItem(STORAGE_LOCAL_VIEW, mode);
       set({ localViewMode: mode });
+      syncUiPrefs({ localViewMode: mode }, true);
     } else {
       localStorage.setItem(STORAGE_REMOTE_VIEW, mode);
       set({ remoteViewMode: mode });
+      syncUiPrefs({ remoteViewMode: mode }, true);
     }
   },
 
@@ -1041,11 +1131,35 @@ export const useAppStore = create<AppStore>((set, get) => ({
       const next = { ...get().localSort, ...patch };
       localStorage.setItem(STORAGE_LOCAL_SORT, JSON.stringify(next));
       set({ localSort: next });
+      syncUiPrefs({ localSort: next }, true);
     } else {
       const next = { ...get().remoteSort, ...patch };
       localStorage.setItem(STORAGE_REMOTE_SORT, JSON.stringify(next));
       set({ remoteSort: next });
+      syncUiPrefs({ remoteSort: next }, true);
     }
+  },
+
+  toggleGroupCollapsed: (groupName) => {
+    const next = { ...get().collapsedGroups, [groupName]: !get().collapsedGroups[groupName] };
+    localStorage.setItem(STORAGE_COLLAPSED_GROUPS, JSON.stringify(next));
+    set({ collapsedGroups: next });
+    syncUiPrefs({ collapsedGroups: next }, true);
+  },
+
+  setHiddenPref: (scope, kind, visible) => {
+    const key: keyof HiddenPrefs =
+      scope === 'local'
+        ? kind === 'files'
+          ? 'localFiles'
+          : 'localFolders'
+        : kind === 'files'
+          ? 'remoteFiles'
+          : 'remoteFolders';
+    const next = { ...get().hiddenPrefs, [key]: visible };
+    localStorage.setItem(STORAGE_HIDDEN_PREFS, JSON.stringify(next));
+    set({ hiddenPrefs: next });
+    syncUiPrefs({ hiddenPrefs: next }, true);
   },
 
   reorderSites: async (payload) => {
@@ -1119,12 +1233,110 @@ export const useAppStore = create<AppStore>((set, get) => ({
     try {
       const boot = await api.bootstrap();
       const firstSession = boot.sessions[0] || null;
+      const uiPrefs = (boot.settings.uiPrefs || {}) as Record<string, unknown>;
+      const hydrated: Partial<AppStore> = {};
+
       if (!localStorage.getItem(STORAGE_THEME) && boot.settings.themeId) {
         applyThemeDom(boot.settings.themeId);
+        localStorage.setItem(STORAGE_THEME, boot.settings.themeId);
+        hydrated.themeId = boot.settings.themeId;
+        hydrated.theme = (THEMES.find((t) => t.id === boot.settings.themeId)?.isDark ?? true) ? 'dark' : 'light';
       }
       if (!localStorage.getItem(STORAGE_LANG) && boot.settings.language) {
         applyLangDom(boot.settings.language);
+        localStorage.setItem(STORAGE_LANG, boot.settings.language);
+        hydrated.lang = boot.settings.language;
       }
+      if (!localStorage.getItem(STORAGE_ICON_PACK) && boot.settings.iconPack) {
+        localStorage.setItem(STORAGE_ICON_PACK, boot.settings.iconPack);
+        hydrated.iconPack = boot.settings.iconPack;
+      }
+      if (!localStorage.getItem(STORAGE_PANES) && uiPrefs.panes && typeof uiPrefs.panes === 'object') {
+        const mergedPanes = { ...DEFAULT_PANES, ...(uiPrefs.panes as Partial<PanesState>) };
+        localStorage.setItem(STORAGE_PANES, JSON.stringify(mergedPanes));
+        hydrated.panes = mergedPanes;
+      }
+      if (
+        !localStorage.getItem(STORAGE_PANE_ORDER) &&
+        Array.isArray(uiPrefs.paneOrder) &&
+        uiPrefs.paneOrder.length === DEFAULT_PANE_ORDER.length &&
+        DEFAULT_PANE_ORDER.every((id) => (uiPrefs.paneOrder as unknown[]).includes(id))
+      ) {
+        const order = uiPrefs.paneOrder as ColumnPaneId[];
+        localStorage.setItem(STORAGE_PANE_ORDER, JSON.stringify(order));
+        hydrated.paneOrder = order;
+      }
+      if (!localStorage.getItem(STORAGE_SIZES) && uiPrefs.sizes && typeof uiPrefs.sizes === 'object') {
+        const mergedSizes = { ...DEFAULT_SIZES, ...(uiPrefs.sizes as Partial<PaneSizes>) };
+        localStorage.setItem(STORAGE_SIZES, JSON.stringify(mergedSizes));
+        hydrated.sizes = mergedSizes;
+      }
+      if (!localStorage.getItem(STORAGE_BOTTOM_VIEW) && (uiPrefs.bottomView === 'split' || uiPrefs.bottomView === 'tabs')) {
+        localStorage.setItem(STORAGE_BOTTOM_VIEW, uiPrefs.bottomView);
+        hydrated.bottomView = uiPrefs.bottomView;
+      }
+      if (
+        !localStorage.getItem(STORAGE_ACTIVE_BOTTOM_TAB) &&
+        (uiPrefs.activeBottomTab === 'transfers' || uiPrefs.activeBottomTab === 'console')
+      ) {
+        localStorage.setItem(STORAGE_ACTIVE_BOTTOM_TAB, uiPrefs.activeBottomTab);
+        hydrated.activeBottomTab = uiPrefs.activeBottomTab;
+      }
+      if (
+        !localStorage.getItem(STORAGE_CONSOLE_TAB) &&
+        (uiPrefs.consoleTab === 'logs' || uiPrefs.consoleTab === 'terminal' || uiPrefs.consoleTab === 'command')
+      ) {
+        localStorage.setItem(STORAGE_CONSOLE_TAB, uiPrefs.consoleTab);
+        hydrated.consoleTab = uiPrefs.consoleTab;
+      }
+      if (!localStorage.getItem(STORAGE_REMOTE_TREE) && typeof uiPrefs.remoteTreeOpen === 'boolean') {
+        localStorage.setItem(STORAGE_REMOTE_TREE, uiPrefs.remoteTreeOpen ? '1' : '0');
+        hydrated.remoteTreeOpen = uiPrefs.remoteTreeOpen;
+      }
+      if (
+        !localStorage.getItem(STORAGE_COLLAPSED_GROUPS) &&
+        uiPrefs.collapsedGroups &&
+        typeof uiPrefs.collapsedGroups === 'object'
+      ) {
+        const cg = uiPrefs.collapsedGroups as Record<string, boolean>;
+        localStorage.setItem(STORAGE_COLLAPSED_GROUPS, JSON.stringify(cg));
+        hydrated.collapsedGroups = cg;
+      }
+      if (!localStorage.getItem(STORAGE_HIDDEN_PREFS)) {
+        const fromVault =
+          uiPrefs.hiddenPrefs && typeof uiPrefs.hiddenPrefs === 'object'
+            ? (uiPrefs.hiddenPrefs as Partial<HiddenPrefs>)
+            : null;
+        const hp: HiddenPrefs = fromVault
+          ? { ...DEFAULT_HIDDEN_PREFS, ...fromVault }
+          : {
+              localFiles: boot.settings.showHiddenByDefault,
+              remoteFiles: boot.settings.showHiddenByDefault,
+              localFolders: boot.settings.showHiddenFoldersByDefault !== false,
+              remoteFolders: boot.settings.showHiddenFoldersByDefault !== false,
+            };
+        localStorage.setItem(STORAGE_HIDDEN_PREFS, JSON.stringify(hp));
+        hydrated.hiddenPrefs = hp;
+      }
+      if (!localStorage.getItem(STORAGE_LOCAL_VIEW)) {
+        const vm = (uiPrefs.localViewMode as ViewMode | undefined) || boot.settings.defaultViewMode;
+        if (vm) hydrated.localViewMode = vm;
+      }
+      if (!localStorage.getItem(STORAGE_REMOTE_VIEW)) {
+        const vm = (uiPrefs.remoteViewMode as ViewMode | undefined) || boot.settings.defaultViewMode;
+        if (vm) hydrated.remoteViewMode = vm;
+      }
+      if (!localStorage.getItem(STORAGE_LOCAL_SORT) && uiPrefs.localSort && typeof uiPrefs.localSort === 'object') {
+        const st = { ...DEFAULT_SORT, ...(uiPrefs.localSort as Partial<SortState>) };
+        localStorage.setItem(STORAGE_LOCAL_SORT, JSON.stringify(st));
+        hydrated.localSort = st;
+      }
+      if (!localStorage.getItem(STORAGE_REMOTE_SORT) && uiPrefs.remoteSort && typeof uiPrefs.remoteSort === 'object') {
+        const st = { ...DEFAULT_SORT, ...(uiPrefs.remoteSort as Partial<SortState>) };
+        localStorage.setItem(STORAGE_REMOTE_SORT, JSON.stringify(st));
+        hydrated.remoteSort = st;
+      }
+
       // Offer sleek Session Restore modal if user had active saved-site connections before closing
       const prevSaved =
         boot.sessions.length === 0
@@ -1132,9 +1344,14 @@ export const useAppStore = create<AppStore>((set, get) => ({
               boot.sites.some((s) => s.id === snap.siteId)
             )
           : [];
+      const savedLocalCwd =
+        localStorage.getItem(STORAGE_LOCAL_CWD) ||
+        (typeof uiPrefs.localCwd === 'string' && uiPrefs.localCwd.trim() ? uiPrefs.localCwd : '');
+      const initialLocalDir = savedLocalCwd || boot.localHome;
+
       set({
         ready: true,
-        appVersion: boot.version || '0.5.0',
+        appVersion: boot.version || '0.8.1',
         sites: boot.sites,
         sessions: boot.sessions,
         activeSessionId: firstSession?.id || null,
@@ -1145,20 +1362,9 @@ export const useAppStore = create<AppStore>((set, get) => ({
         editors: boot.editors || [],
         knownHosts: boot.knownHosts,
         localRoots: boot.localRoots,
-        localCwd: boot.localHome,
+        localCwd: initialLocalDir,
         security: boot.security,
-        ...(!localStorage.getItem(STORAGE_LANG) && boot.settings.language
-          ? { lang: boot.settings.language }
-          : {}),
-        ...(!localStorage.getItem(STORAGE_ICON_PACK) && boot.settings.iconPack
-          ? { iconPack: boot.settings.iconPack }
-          : {}),
-        ...(!localStorage.getItem(STORAGE_LOCAL_VIEW)
-          ? { localViewMode: boot.settings.defaultViewMode }
-          : {}),
-        ...(!localStorage.getItem(STORAGE_REMOTE_VIEW)
-          ? { remoteViewMode: boot.settings.defaultViewMode }
-          : {}),
+        ...hydrated,
       });
 
       // Silently check GitHub Releases for updates in background shortly after boot
@@ -1166,9 +1372,25 @@ export const useAppStore = create<AppStore>((set, get) => ({
         void get().checkForUpdates(true);
       }, 3000);
 
-      // Load Local & Remote in parallel for maximum startup speed
+      // Load Local (falling back to OS home if saved dir no longer exists) & Remote in parallel
+      const bootLocal = async () => {
+        try {
+          const res = await api.listLocal(initialLocalDir);
+          set({
+            localCwd: res.cwd,
+            localEntries: res.entries,
+            localSelected: [],
+            localLoading: false,
+            localLoadingTarget: null,
+            localHistory: [res.cwd],
+            localHistoryIdx: 0,
+          });
+        } catch {
+          await get().loadLocal(boot.localHome);
+        }
+      };
       await Promise.all([
-        get().loadLocal(boot.localHome),
+        bootLocal(),
         firstSession ? get().loadRemote(firstSession.cwd, firstSession.id) : Promise.resolve(),
       ]);
 
@@ -1578,6 +1800,8 @@ export const useAppStore = create<AppStore>((set, get) => ({
     set({ localLoading: true, localLoadingTarget: target });
     try {
       const res = await api.listLocal(target);
+      localStorage.setItem(STORAGE_LOCAL_CWD, res.cwd);
+      syncUiPrefs({ localCwd: res.cwd }, false);
       set((s) => {
         let history = s.localHistory;
         let idx = s.localHistoryIdx;
@@ -1859,15 +2083,45 @@ export const useAppStore = create<AppStore>((set, get) => ({
   setBatchRenameTarget: (batchRenameTarget) => set({ batchRenameTarget }),
 
   updateSecurityMeta: (patch) =>
-    set((s) => ({
-      knownHosts: patch.knownHosts ?? s.knownHosts,
-      settings: patch.settings ?? s.settings,
-      security: s.security
-        ? {
-            ...s.security,
-            aiToken: patch.aiToken ?? s.security.aiToken,
-            mcpConfig: patch.mcpConfig ?? s.security.mcpConfig,
-          }
-        : s.security,
-    })),
+    set((s) => {
+      let nextHidden = s.hiddenPrefs;
+      if (patch.settings) {
+        const filesChanged =
+          patch.settings.showHiddenByDefault !== s.settings.showHiddenByDefault;
+        const foldersChanged =
+          (patch.settings.showHiddenFoldersByDefault !== false) !==
+          (s.settings.showHiddenFoldersByDefault !== false);
+        if (filesChanged || foldersChanged) {
+          nextHidden = {
+            ...s.hiddenPrefs,
+            ...(filesChanged
+              ? {
+                  localFiles: patch.settings.showHiddenByDefault,
+                  remoteFiles: patch.settings.showHiddenByDefault,
+                }
+              : {}),
+            ...(foldersChanged
+              ? {
+                  localFolders: patch.settings.showHiddenFoldersByDefault !== false,
+                  remoteFolders: patch.settings.showHiddenFoldersByDefault !== false,
+                }
+              : {}),
+          };
+          localStorage.setItem(STORAGE_HIDDEN_PREFS, JSON.stringify(nextHidden));
+          syncUiPrefs({ hiddenPrefs: nextHidden }, true);
+        }
+      }
+      return {
+        knownHosts: patch.knownHosts ?? s.knownHosts,
+        settings: patch.settings ?? s.settings,
+        hiddenPrefs: nextHidden,
+        security: s.security
+          ? {
+              ...s.security,
+              aiToken: patch.aiToken ?? s.security.aiToken,
+              mcpConfig: patch.mcpConfig ?? s.security.mcpConfig,
+            }
+          : s.security,
+      };
+    }),
 }));
