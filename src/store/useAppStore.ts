@@ -564,6 +564,7 @@ interface AppStore {
 
   toast: (level: ToastMessage['level'], message: string) => void;
   dismissToast: (id: string) => void;
+  clearToasts: () => void;
 
   // Sleek in-app replacement for window.confirm & window.prompt (works in Electron!)
   confirmDialog: (opts: {
@@ -676,7 +677,7 @@ export function subscribeWsEvents(
 
 export const useAppStore = create<AppStore>((set, get) => ({
   ready: false,
-  appVersion: '0.6.1',
+  appVersion: '0.6.2',
   themeId: initialThemeId,
   theme: (THEMES.find((t) => t.id === initialThemeId)?.isDark ?? true) ? 'dark' : 'light',
   lang: initialLang,
@@ -749,7 +750,12 @@ export const useAppStore = create<AppStore>((set, get) => ({
 
   toast: (level, message) => {
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-    set((s) => ({ toasts: [...s.toasts.slice(-4), { id, level, message }] }));
+    set((s) => ({
+      toasts: [
+        ...s.toasts.filter((t) => t.message !== message).slice(-4),
+        { id, level, message },
+      ],
+    }));
     // Important error notifications stay visible until explicitly dismissed
     if (level !== 'error') {
       setTimeout(() => {
@@ -760,6 +766,8 @@ export const useAppStore = create<AppStore>((set, get) => ({
 
   dismissToast: (id) =>
     set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })),
+
+  clearToasts: () => set({ toasts: [] }),
 
   confirmDialog: (opts) =>
     new Promise<boolean>((resolve) => {
@@ -1376,6 +1384,10 @@ export const useAppStore = create<AppStore>((set, get) => ({
       const { session } = await api.reconnectSession(sessionId, Boolean(opts?.acceptHostKey));
       set((s) => ({
         sessions: s.sessions.map((x) => (x.id === sessionId ? session : x)),
+        // Clear any stale disconnect notification for this server now that it is back online
+        toasts: s.toasts.filter(
+          (t) => !(t.level === 'error' && t.message.includes(session.name))
+        ),
       }));
       const targetDir = opts?.reloadPath ?? (get().activeSessionId === sessionId ? get().remoteCwd : session.cwd);
       await get().loadRemote(targetDir || session.cwd, sessionId, { recordHistory: false });
