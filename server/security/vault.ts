@@ -311,6 +311,7 @@ export class EncryptedVault {
       verifyTls: input.verifyTls ?? existing?.verifyTls ?? true,
       timeoutMs: input.timeoutMs ?? existing?.timeoutMs ?? 15000,
       keepaliveSec: input.keepaliveSec ?? existing?.keepaliveSec ?? 20,
+      autoReconnect: input.autoReconnect ?? existing?.autoReconnect ?? false,
       transferMode: input.transferMode ?? existing?.transferMode ?? 'auto',
       encoding: input.encoding ?? existing?.encoding ?? 'utf8',
       maxRetries: input.maxRetries ?? existing?.maxRetries ?? 2,
@@ -419,6 +420,58 @@ export class EncryptedVault {
     return {
       sites: this.listSites(),
       siteGroupOrder: this.state.settings.siteGroupOrder || [],
+    };
+  }
+
+  renameSiteGroup(
+    oldName: string,
+    newName: string,
+    icon?: string
+  ): { sites: SiteRecord[]; settings: AppSettings } {
+    const src = oldName.trim() || 'General';
+    const dst = newName.trim() || src;
+
+    // Update group field on every site belonging to the source folder
+    for (const site of this.state.sites) {
+      const effectiveGroup = site.group?.trim() || 'General';
+      if (effectiveGroup === src) {
+        site.group = dst === 'General' ? '' : dst;
+        site.updatedAt = new Date().toISOString();
+      }
+    }
+
+    // Preserve folder position inside siteGroupOrder when renamed
+    if (Array.isArray(this.state.settings.siteGroupOrder)) {
+      const seen = new Set<string>();
+      const nextOrder: string[] = [];
+      for (const g of this.state.settings.siteGroupOrder) {
+        const mapped = g === src ? dst : g;
+        if (!seen.has(mapped)) {
+          seen.add(mapped);
+          nextOrder.push(mapped);
+        }
+      }
+      this.state.settings.siteGroupOrder = nextOrder;
+    }
+
+    // Save or transfer custom folder icon
+    const icons = { ...(this.state.settings.siteGroupIcons || {}) };
+    const existingIcon = icons[src];
+    if (src !== dst) {
+      delete icons[src];
+    }
+    const finalIcon = icon !== undefined ? icon : existingIcon;
+    if (!finalIcon || finalIcon === 'default') {
+      delete icons[dst];
+    } else {
+      icons[dst] = finalIcon;
+    }
+    this.state.settings.siteGroupIcons = icons;
+
+    this.persist();
+    return {
+      sites: this.listSites(),
+      settings: this.getSettings(),
     };
   }
 
@@ -570,6 +623,15 @@ export class EncryptedVault {
     }
     if (Array.isArray(patch.siteGroupOrder)) {
       s.siteGroupOrder = patch.siteGroupOrder.map((g) => String(g));
+    }
+    if (patch.siteGroupIcons && typeof patch.siteGroupIcons === 'object') {
+      const cleaned: Record<string, string> = {};
+      for (const [k, v] of Object.entries(patch.siteGroupIcons)) {
+        if (typeof v === 'string' && v.trim() && v !== 'default') {
+          cleaned[k] = v.trim();
+        }
+      }
+      s.siteGroupIcons = cleaned;
     }
     if (patch.aiPolicy) {
       if (

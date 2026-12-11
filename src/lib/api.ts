@@ -216,6 +216,12 @@ export const api = {
       '/api/sites/reorder',
       payload
     ),
+  renameSiteGroup: (oldName: string, newName: string, icon?: string) =>
+    request<{ sites: PublicSite[]; settings: PublicAppSettings }>(
+      'POST',
+      '/api/sites/rename-group',
+      { oldName, newName, icon }
+    ),
   exportSites: () => request<Record<string, unknown>>('GET', '/api/sites/export'),
   testSite: (payload: Record<string, unknown>) =>
     request<{
@@ -270,6 +276,13 @@ export const api = {
       'POST',
       `/api/sessions/${encodeURIComponent(sessionId)}/reconnect`,
       { acceptHostKey }
+    ),
+
+  setSessionAutoReconnect: (sessionId: string, autoReconnect: boolean) =>
+    request<{ session: SessionSummary; sites: PublicSite[] }>(
+      'PATCH',
+      `/api/sessions/${encodeURIComponent(sessionId)}/auto-reconnect`,
+      { autoReconnect }
     ),
 
   // Remote FS

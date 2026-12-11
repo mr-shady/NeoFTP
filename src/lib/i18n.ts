@@ -195,6 +195,12 @@ const EN = {
   connectionFailedCopied: 'Copied',
   disconnectTitle: 'Disconnect session?',
   disconnectConfirm: 'Disconnect',
+  editFolder: 'Edit folder',
+  folderName: 'Folder name',
+  folderIcon: 'Folder icon',
+  keepAliveAutoReconnect: 'Keep alive & auto-reconnect',
+  keepAliveHint: 'Send active keepalive pings and automatically reconnect if the server drops the connection.',
+  back: 'Back',
 
   // Settings Modal tabs & sections
   settingsTabAppearance: 'Themes & Icons',
@@ -431,6 +437,12 @@ const FA: Record<I18nKey, string> = {
   connectionFailedCopied: 'کپی شد',
   disconnectTitle: 'قطع اتصال از سرور؟',
   disconnectConfirm: 'قطع اتصال',
+  editFolder: 'ویرایش پوشه',
+  folderName: 'نام پوشه',
+  folderIcon: 'آیکن پوشه',
+  keepAliveAutoReconnect: 'زنده نگه‌داشتن و اتصال خودکار',
+  keepAliveHint: 'ارسال پینگ زنده به سرور و اتصال مجدد خودکار در صورت قطع ارتباط.',
+  back: 'بازگشت',
 
   // Settings Modal tabs & sections
   settingsTabAppearance: 'تم و آیکن‌ها',

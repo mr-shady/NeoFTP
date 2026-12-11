@@ -260,14 +260,89 @@ ipcMain.handle('neoftp:launchInstallerAndQuit', async (_ev, filePath: string) =>
   return true;
 });
 
+function bindTaskbarProgress(win: BrowserWindow, inst: NeoFtpServerInstance): void {
+  let clearTimer: ReturnType<typeof setTimeout> | null = null;
+  let lastProgress = -99;
+  let lastMode = '';
+
+  const syncTaskbar = () => {
+    if (win.isDestroyed()) return;
+    const all = inst.transfers.list();
+    const active = all.filter((t) => t.status === 'running' || t.status === 'queued');
+    const paused = all.filter((t) => t.status === 'paused');
+
+    if (clearTimer) {
+      clearTimeout(clearTimer);
+      clearTimer = null;
+    }
+
+    if (active.length > 0) {
+      const total = active.reduce((acc, t) => acc + (t.totalBytes || 0), 0);
+      const done = active.reduce((acc, t) => acc + (t.bytesTransferred || 0), 0);
+      const val = total > 0 ? Math.max(0.02, Math.min(0.99, done / total)) : 2;
+      if (Math.abs(val - lastProgress) >= 0.01 || lastMode !== 'normal') {
+        lastProgress = val;
+        lastMode = 'normal';
+        win.setProgressBar(val, { mode: 'normal' });
+      }
+      return;
+    }
+
+    if (paused.length > 0) {
+      const total = paused.reduce((acc, t) => acc + (t.totalBytes || 0), 0);
+      const done = paused.reduce((acc, t) => acc + (t.bytesTransferred || 0), 0);
+      const val = total > 0 ? Math.max(0.02, Math.min(0.99, done / total)) : 0.5;
+      if (lastMode !== 'paused' || Math.abs(val - lastProgress) >= 0.01) {
+        lastProgress = val;
+        lastMode = 'paused';
+        win.setProgressBar(val, { mode: 'paused' });
+      }
+      return;
+    }
+
+    // All active transfers finished: briefly clear cleanly (flash error mode briefly if the latest transfer failed)
+    if (lastProgress >= 0) {
+      const latest = all[0];
+      if (latest && latest.status === 'failed') {
+        lastProgress = 1;
+        lastMode = 'error';
+        win.setProgressBar(1, { mode: 'error' });
+        clearTimer = setTimeout(() => {
+          if (!win.isDestroyed()) {
+            lastProgress = -1;
+            lastMode = 'none';
+            win.setProgressBar(-1);
+          }
+        }, 2500);
+      } else {
+        lastProgress = -1;
+        lastMode = 'none';
+        win.setProgressBar(-1);
+      }
+    }
+  };
+
+  inst.transfers.on('update', syncTaskbar);
+  inst.transfers.on('completed', syncTaskbar);
+  inst.transfers.on('reset', syncTaskbar);
+  win.on('closed', () => {
+    if (clearTimer) clearTimeout(clearTimer);
+    inst.transfers.off('update', syncTaskbar);
+    inst.transfers.off('completed', syncTaskbar);
+    inst.transfers.off('reset', syncTaskbar);
+  });
+}
+
 app.whenReady().then(async () => {
   installMenu();
   serverInstance = await bootServer();
   mainWindow = createWindow(serverInstance.port);
+  bindTaskbarProgress(mainWindow, serverInstance);
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0 && serverInstance) {
       mainWindow = createWindow(serverInstance.port);
+      bindTaskbarProgress(mainWindow, serverInstance);
     }
   });
 });

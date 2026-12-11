@@ -36,6 +36,8 @@ export interface ActiveSession {
 export class SessionManager extends EventEmitter {
   private sessions = new Map<string, ActiveSession>();
   private logs: LogEntry[] = [];
+  private autoReconnectTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  private autoReconnectAttempts = new Map<string, number>();
 
   constructor(
     private readonly vault: EncryptedVault,
@@ -114,6 +116,7 @@ export class SessionManager extends EventEmitter {
       connectedAt: s.connectedAt,
       status: liveStatus,
       disconnectReason: liveStatus === 'disconnected' ? s.disconnectReason : undefined,
+      autoReconnect: Boolean(s.site.autoReconnect),
       serverBanner: s.adapter.serverBanner,
       aiAllowed: s.site.aiAllowed,
       defaultLocalDir: s.site.defaultLocalDir,
@@ -129,6 +132,69 @@ export class SessionManager extends EventEmitter {
     return Array.from(this.sessions.values()).map((s) => this.toSummary(s));
   }
 
+  private clearAutoReconnect(sessionId: string): void {
+    const t = this.autoReconnectTimers.get(sessionId);
+    if (t) {
+      clearTimeout(t);
+      this.autoReconnectTimers.delete(sessionId);
+    }
+  }
+
+  private scheduleAutoReconnect(sessionId: string, customDelayMs?: number): void {
+    const s = this.sessions.get(sessionId);
+    if (!s || !s.site.autoReconnect || s.status === 'connected' || s.status === 'reconnecting') {
+      return;
+    }
+    this.clearAutoReconnect(sessionId);
+    const attempt = (this.autoReconnectAttempts.get(sessionId) || 0) + 1;
+    if (attempt > 6) {
+      this.log(
+        'warn',
+        s.site.name || s.site.host,
+        'Auto-reconnect paused after 6 failed attempts. Click Reconnect to try again.'
+      );
+      return;
+    }
+    this.autoReconnectAttempts.set(sessionId, attempt);
+    const backoff = [1500, 4000, 8000, 15000, 25000, 35000];
+    const delay = customDelayMs ?? backoff[Math.min(attempt - 1, backoff.length - 1)];
+    const timer = setTimeout(() => {
+      this.autoReconnectTimers.delete(sessionId);
+      const cur = this.sessions.get(sessionId);
+      if (!cur || !cur.site.autoReconnect || cur.status === 'connected') return;
+      void this.reconnectSession(sessionId).catch((err: unknown) => {
+        const msg = err instanceof Error ? err.message : String(err);
+        // Stop retrying automatically on credential/hostkey failures
+        if (/530|authentication|login incorrect|host key/i.test(msg)) return;
+        this.scheduleAutoReconnect(sessionId);
+      });
+    }, delay);
+    timer.unref?.();
+    this.autoReconnectTimers.set(sessionId, timer);
+  }
+
+  setSessionAutoReconnect(sessionId: string, enabled: boolean): SessionSummary {
+    const s = this.sessions.get(sessionId);
+    if (!s) throw new Error(`Session not found: ${sessionId}`);
+    s.site.autoReconnect = enabled;
+    if (s.siteId) {
+      const existing = this.vault.getSite(s.siteId);
+      if (existing) {
+        this.vault.upsertSite({ ...existing, autoReconnect: enabled, id: existing.id });
+      }
+    }
+    this.autoReconnectAttempts.delete(sessionId);
+    if (enabled) {
+      if (s.status === 'disconnected') {
+        this.scheduleAutoReconnect(sessionId, 200);
+      }
+    } else {
+      this.clearAutoReconnect(sessionId);
+    }
+    this.emit('sessions', this.listSessions());
+    return this.toSummary(s);
+  }
+
   markDisconnected(sessionId: string, reason?: string): void {
     const s = this.sessions.get(sessionId);
     if (!s || s.status === 'reconnecting') return;
@@ -137,6 +203,9 @@ export class SessionManager extends EventEmitter {
     s.disconnectReason = reason || s.disconnectReason || 'Connection closed by server';
     if (changed) {
       this.emit('sessions', this.listSessions());
+    }
+    if (s.site.autoReconnect && !this.autoReconnectTimers.has(sessionId)) {
+      this.scheduleAutoReconnect(sessionId);
     }
   }
 
@@ -204,6 +273,8 @@ export class SessionManager extends EventEmitter {
       existing.connectedAt = Date.now();
       existing.status = 'connected';
       existing.disconnectReason = undefined;
+      this.clearAutoReconnect(sessionId);
+      this.autoReconnectAttempts.delete(sessionId);
       if (existing.siteId) {
         this.vault.touchSiteConnected(existing.siteId);
       }
@@ -445,6 +516,8 @@ export class SessionManager extends EventEmitter {
   async disconnect(sessionId: string): Promise<boolean> {
     const s = this.sessions.get(sessionId);
     if (!s) return false;
+    this.clearAutoReconnect(sessionId);
+    this.autoReconnectAttempts.delete(sessionId);
     this.sessions.delete(sessionId);
     await s.adapter.disconnect().catch(() => {});
     this.log('info', s.site.name || s.site.host, 'Disconnected.');

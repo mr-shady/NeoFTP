@@ -35,7 +35,7 @@ import {
 } from '../protocols/adapter.js';
 import { Protocol, isSshProtocol, toPublicSettings, toPublicSite } from '../types.js';
 
-export const APP_VERSION = '0.6.2';
+export const APP_VERSION = '0.7.0';
 const GITHUB_REPO = 'mr-shady/NeoFTP';
 
 function compareSemver(a: string, b: string): number {
@@ -498,6 +498,23 @@ export async function handleApiRequest(
       });
     }
 
+    if (method === 'POST' && pathname === '/api/sites/rename-group') {
+      if (role !== 'ui') throw new HttpError(403, 'UI-only endpoint');
+      const body = await readJsonBody<{
+        oldName: string;
+        newName: string;
+        icon?: string;
+      }>(req);
+      if (!body.oldName || !body.newName?.trim()) {
+        throw new HttpError(400, 'oldName and newName are required');
+      }
+      const resData = ctx.vault.renameSiteGroup(body.oldName, body.newName, body.icon);
+      return sendJson(res, 200, {
+        sites: resData.sites.map(toPublicSite),
+        settings: toPublicSettings(resData.settings),
+      });
+    }
+
     if (method === 'POST' && pathname === '/api/sites/test') {
       if (role !== 'ui') throw new HttpError(403, 'UI-only endpoint');
       const body = await readJsonBody<Record<string, unknown>>(req);
@@ -521,6 +538,13 @@ export async function handleApiRequest(
           ...body,
           id,
         } as never);
+        if (typeof body.autoReconnect === 'boolean') {
+          for (const sess of ctx.sessions.listSessions()) {
+            if (sess.siteId === id) {
+              ctx.sessions.setSessionAutoReconnect(sess.id, body.autoReconnect);
+            }
+          }
+        }
         return sendJson(res, 200, { site: toPublicSite(saved) });
       }
       if (method === 'DELETE') {
@@ -638,6 +662,19 @@ export async function handleApiRequest(
           acceptHostKey: Boolean(body.acceptHostKey),
         });
         return sendJson(res, 200, { session });
+      }
+
+      if (method === 'PATCH' && action === 'auto-reconnect') {
+        if (role !== 'ui') throw new HttpError(403, 'UI-only endpoint');
+        const body = await readJsonBody<{ autoReconnect: boolean }>(req);
+        const session = ctx.sessions.setSessionAutoReconnect(
+          sessionId,
+          Boolean(body.autoReconnect)
+        );
+        return sendJson(res, 200, {
+          session,
+          sites: ctx.vault.listSites().map(toPublicSite),
+        });
       }
 
       const session = requireAiAllowedSession(sessionId);

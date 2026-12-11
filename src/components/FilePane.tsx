@@ -205,6 +205,7 @@ export function FilePane({ scope }: FilePaneProps) {
     setSitesPopupOpen,
     connectToSite,
     reconnectSession,
+    setSessionAutoReconnect,
     disconnectSession,
     quickConnect,
     confirmDialog,
@@ -1798,7 +1799,32 @@ export function FilePane({ scope }: FilePaneProps) {
               </div>
             </div>
             {activeSession.status === 'disconnected' && (
-              <div className="flex shrink-0 items-center gap-1.5">
+              <div className="flex flex-wrap shrink-0 items-center gap-2">
+                <label
+                  title={tr(lang, 'keepAliveHint')}
+                  className="inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11.5px] font-medium cursor-pointer select-none hover:bg-black/5 dark:hover:bg-white/10"
+                  style={{
+                    backgroundColor: activeSession.autoReconnect
+                      ? 'var(--accent-soft)'
+                      : 'var(--bg-surface)',
+                    borderColor: activeSession.autoReconnect
+                      ? 'var(--accent)'
+                      : 'var(--border-subtle)',
+                    color: activeSession.autoReconnect
+                      ? 'var(--accent)'
+                      : 'var(--text-primary)',
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={Boolean(activeSession.autoReconnect)}
+                    onChange={(e) =>
+                      void setSessionAutoReconnect(activeSession.id, e.target.checked)
+                    }
+                    className="h-3.5 w-3.5 accent-blue-500 cursor-pointer"
+                  />
+                  <span>{tr(lang, 'keepAliveAutoReconnect')}</span>
+                </label>
                 <button
                   type="button"
                   onClick={() => void reconnectSession(activeSession.id)}

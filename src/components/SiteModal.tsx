@@ -85,6 +85,7 @@ export function SiteModal() {
   const [verifyTls, setVerifyTls] = useState(true);
   const [timeoutSec, setTimeoutSec] = useState('15');
   const [keepaliveSec, setKeepaliveSec] = useState('20');
+  const [autoReconnect, setAutoReconnect] = useState(false);
   const [transferMode, setTransferMode] = useState<TransferMode>('auto');
   const [encoding, setEncoding] = useState<'utf8' | 'latin1'>('utf8');
   const [maxRetries, setMaxRetries] = useState('2');
@@ -146,6 +147,7 @@ export function SiteModal() {
       setVerifyTls(editingSite.verifyTls ?? true);
       setTimeoutSec(String(Math.round((editingSite.timeoutMs ?? 15000) / 1000)));
       setKeepaliveSec(String(editingSite.keepaliveSec ?? 20));
+      setAutoReconnect(Boolean(editingSite.autoReconnect));
       setTransferMode(editingSite.transferMode ?? 'auto');
       setEncoding(editingSite.encoding ?? 'utf8');
       setMaxRetries(String(editingSite.maxRetries ?? 2));
@@ -189,6 +191,7 @@ export function SiteModal() {
       setVerifyTls(true);
       setTimeoutSec('15');
       setKeepaliveSec('20');
+      setAutoReconnect(false);
       setTransferMode('auto');
       setEncoding('utf8');
       setMaxRetries('2');
@@ -252,6 +255,7 @@ export function SiteModal() {
       verifyTls,
       timeoutMs: Math.max(3, Number(timeoutSec) || 15) * 1000,
       keepaliveSec: Math.max(5, Number(keepaliveSec) || 20),
+      autoReconnect,
       transferMode,
       encoding,
       maxRetries: Math.max(0, Number(maxRetries) || 0),
@@ -1209,6 +1213,30 @@ export function SiteModal() {
 
           {tab === 'advanced' && (
             <div className="space-y-4">
+              {/* Keep Connection Alive & Auto-Reconnect */}
+              <label
+                className="flex items-center justify-between gap-3 rounded-xl border p-3.5 cursor-pointer"
+                style={{
+                  backgroundColor: autoReconnect ? 'var(--accent-soft)' : 'var(--bg-chrome)',
+                  borderColor: autoReconnect ? 'var(--accent)' : 'var(--border-subtle)',
+                }}
+              >
+                <div className="min-w-0">
+                  <div className="text-[13px] font-semibold">
+                    {tr(lang, 'keepAliveAutoReconnect')}
+                  </div>
+                  <div className="mt-0.5 text-[11.5px]" style={{ color: 'var(--text-secondary)' }}>
+                    {tr(lang, 'keepAliveHint')}
+                  </div>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={autoReconnect}
+                  onChange={(e) => setAutoReconnect(e.target.checked)}
+                  className="h-4 w-4 shrink-0 accent-blue-500 cursor-pointer"
+                />
+              </label>
+
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
                 <div>
                   <label className="mb-1 block text-[12px] font-medium" style={{ color: 'var(--text-secondary)' }}>

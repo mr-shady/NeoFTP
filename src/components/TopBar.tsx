@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   ArrowClockwise,
+  ArrowLeft,
+  ArrowRight,
   ArrowsLeftRight,
   BookmarkSimple,
   CaretLeft,
+  CaretRight,
   CloudArrowDown,
   Code,
   Command,
@@ -101,7 +104,7 @@ export function TopBar() {
   } = useAppStore();
 
   const [appMenuOpen, setAppMenuOpen] = useState(false);
-  const [openSubmenu, setOpenSubmenu] = useState<'panes' | 'theme' | null>(null);
+  const [menuPage, setMenuPage] = useState<'main' | 'panes' | 'theme'>('main');
   const [isMaximized, setIsMaximized] = useState(false);
   const [tabCtx, setTabCtx] = useState<{
     x: number;
@@ -122,13 +125,13 @@ export function TopBar() {
 
   useEffect(() => {
     if (!appMenuOpen) {
-      setOpenSubmenu(null);
+      setMenuPage('main');
       return;
     }
     const onDown = (e: MouseEvent) => {
       if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
         setAppMenuOpen(false);
-        setOpenSubmenu(null);
+        setMenuPage('main');
       }
     };
     window.addEventListener('mousedown', onDown);
@@ -415,404 +418,379 @@ export function TopBar() {
           {appMenuOpen && (
             <div
               dir={lang === 'fa' ? 'rtl' : 'ltr'}
-              className="absolute right-0 top-9 z-50 w-64 rounded-xl p-1.5 text-[12.5px]"
+              className="absolute right-0 top-9 z-50 max-h-[calc(100vh-56px)] w-68 overflow-y-auto rounded-xl p-1.5 text-[12.5px]"
               style={{
                 backgroundColor: 'var(--bg-elevated)',
                 boxShadow: 'var(--shadow-popover)',
               }}
             >
-              {/* Core Tools */}
-              <button
-                type="button"
-                disabled={!activeSessionId}
-                onMouseEnter={() => setOpenSubmenu(null)}
-                onClick={() => {
-                  setAppMenuOpen(false);
-                  setSyncModalOpen(true);
-                }}
-                className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-start hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-              >
-                <span className="flex items-center gap-2">
-                  <ArrowsLeftRight size={15} />
-                  <span>{tr(lang, 'syncDirs')}</span>
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onMouseEnter={() => setOpenSubmenu(null)}
-                onClick={() => {
-                  setAppMenuOpen(false);
-                  setAiModalOpen(true);
-                }}
-                className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-start hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
-              >
-                <span className="flex items-center gap-2">
-                  <Robot
-                    size={15}
-                    weight="duotone"
-                    style={{
-                      color:
-                        aiMode === 'readwrite'
-                          ? 'var(--success)'
-                          : aiMode === 'readonly'
-                            ? 'var(--accent)'
-                            : 'var(--text-muted)',
+              {menuPage === 'main' && (
+                <>
+                  {/* Core Tools */}
+                  <button
+                    type="button"
+                    disabled={!activeSessionId}
+                    onClick={() => {
+                      setAppMenuOpen(false);
+                      setSyncModalOpen(true);
                     }}
-                  />
-                  <span>{tr(lang, 'aiBridge')}</span>
-                </span>
-                <span
-                  className="rounded px-1.5 py-0.5 font-mono text-[10px] uppercase"
-                  style={{
-                    backgroundColor:
-                      aiMode === 'disabled' ? 'var(--bg-chrome)' : 'var(--accent-soft)',
-                    color: aiMode === 'disabled' ? 'var(--text-muted)' : 'var(--accent)',
-                  }}
-                >
-                  {aiMode}
-                </span>
-              </button>
+                    className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-start hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                  >
+                    <span className="flex items-center gap-2">
+                      <ArrowsLeftRight size={15} />
+                      <span>{tr(lang, 'syncDirs')}</span>
+                    </span>
+                  </button>
 
-              <button
-                type="button"
-                onMouseEnter={() => setOpenSubmenu(null)}
-                onClick={() => {
-                  setAppMenuOpen(false);
-                  setCommandPaletteOpen(true);
-                }}
-                className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-start hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
-              >
-                <span className="flex items-center gap-2">
-                  <Command size={15} />
-                  <span>{tr(lang, 'commandPalette')}</span>
-                </span>
-                <span className="font-mono text-[10.5px]" style={{ color: 'var(--text-muted)' }}>
-                  Ctrl+K
-                </span>
-              </button>
-
-              <div
-                className="my-1.5 border-t"
-                style={{ borderColor: 'var(--border-subtle)' }}
-              />
-
-              {/* Submenu Trigger: Workspace Panes & Layouts */}
-              <div
-                className="relative"
-                onMouseEnter={() => setOpenSubmenu('panes')}
-              >
-                <button
-                  type="button"
-                  onClick={() => setOpenSubmenu((cur) => (cur === 'panes' ? null : 'panes'))}
-                  className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-start hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
-                  style={{
-                    backgroundColor:
-                      openSubmenu === 'panes' ? 'var(--bg-hover)' : 'transparent',
-                  }}
-                >
-                  <span className="flex items-center gap-2">
-                    <Layout size={15} weight="duotone" style={{ color: 'var(--accent)' }} />
-                    <span>{tr(lang, 'workspacePanes')}</span>
-                  </span>
-                  <CaretLeft size={12} weight="bold" style={{ color: 'var(--text-muted)' }} />
-                </button>
-
-                {openSubmenu === 'panes' && (
-                  <div className="absolute right-full top-0 z-50 pr-1.5">
-                    <div
-                      dir={lang === 'fa' ? 'rtl' : 'ltr'}
-                      className="max-h-[calc(100vh-80px)] w-72 overflow-y-auto rounded-xl p-2 text-[12.5px]"
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAppMenuOpen(false);
+                      setAiModalOpen(true);
+                    }}
+                    className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-start hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+                  >
+                    <span className="flex items-center gap-2">
+                      <Robot
+                        size={15}
+                        weight="duotone"
+                        style={{
+                          color:
+                            aiMode === 'readwrite'
+                              ? 'var(--success)'
+                              : aiMode === 'readonly'
+                                ? 'var(--accent)'
+                                : 'var(--text-muted)',
+                        }}
+                      />
+                      <span>{tr(lang, 'aiBridge')}</span>
+                    </span>
+                    <span
+                      className="rounded px-1.5 py-0.5 font-mono text-[10px] uppercase"
                       style={{
-                        backgroundColor: 'var(--bg-elevated)',
-                        boxShadow: 'var(--shadow-popover)',
+                        backgroundColor:
+                          aiMode === 'disabled' ? 'var(--bg-chrome)' : 'var(--accent-soft)',
+                        color: aiMode === 'disabled' ? 'var(--text-muted)' : 'var(--accent)',
                       }}
                     >
-                      <div
-                        className="mb-1.5 px-2 text-[11px] font-semibold"
-                        style={{ color: 'var(--text-muted)' }}
-                      >
-                        {tr(lang, 'workspacePanes')}
-                      </div>
-                      <div className="space-y-0.5">
-                        {PANE_ITEMS.map((item) => {
-                          const Icon = item.icon;
-                          const on = panes[item.id];
-                          return (
-                            <button
-                              key={item.id}
-                              type="button"
-                              onClick={() => togglePane(item.id)}
-                              className="neo-transition flex w-full items-center justify-between rounded-lg px-2 py-1 text-start cursor-pointer hover:bg-black/5 dark:hover:bg-white/5"
-                            >
-                              <div className="flex items-center gap-2">
-                                <Icon
-                                  size={14}
-                                  weight={on ? 'duotone' : 'regular'}
-                                  style={{ color: on ? 'var(--accent)' : 'var(--text-muted)' }}
-                                />
-                                <div>
-                                  <div className="text-[12px] font-medium leading-tight">
-                                    {tr(lang, item.labelKey)}
-                                  </div>
-                                  <div className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
-                                    {tr(lang, item.descKey)}
-                                  </div>
-                                </div>
-                              </div>
-                              <div
-                                dir="ltr"
-                                className="neo-transition flex h-4 w-7 shrink-0 items-center rounded-full p-0.5"
-                                style={{
-                                  backgroundColor: on ? 'var(--accent)' : 'var(--border-strong)',
-                                }}
-                              >
-                                <div
-                                  className="neo-transition h-3 w-3 rounded-full bg-white"
-                                  style={{
-                                    transform: on ? 'translateX(12px)' : 'translateX(0)',
-                                  }}
-                                />
-                              </div>
-                            </button>
-                          );
-                        })}
-                      </div>
+                      {aiMode}
+                    </span>
+                  </button>
 
-                      <div
-                        className="my-2 border-t"
-                        style={{ borderColor: 'var(--border-subtle)' }}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAppMenuOpen(false);
+                      setCommandPaletteOpen(true);
+                    }}
+                    className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-start hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+                  >
+                    <span className="flex items-center gap-2">
+                      <Command size={15} />
+                      <span>{tr(lang, 'commandPalette')}</span>
+                    </span>
+                    <span className="font-mono text-[10.5px]" style={{ color: 'var(--text-muted)' }}>
+                      Ctrl+K
+                    </span>
+                  </button>
+
+                  <div
+                    className="my-1.5 border-t"
+                    style={{ borderColor: 'var(--border-subtle)' }}
+                  />
+
+                  {/* Drill-Down Submenu: Workspace Panes & Layouts */}
+                  <button
+                    type="button"
+                    onClick={() => setMenuPage('panes')}
+                    className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-start hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+                  >
+                    <span className="flex items-center gap-2">
+                      <Layout size={15} weight="duotone" style={{ color: 'var(--accent)' }} />
+                      <span>{tr(lang, 'workspacePanes')}</span>
+                    </span>
+                    {lang === 'fa' ? (
+                      <CaretLeft size={12} weight="bold" style={{ color: 'var(--text-muted)' }} />
+                    ) : (
+                      <CaretRight size={12} weight="bold" style={{ color: 'var(--text-muted)' }} />
+                    )}
+                  </button>
+
+                  {/* Drill-Down Submenu: 10 Color Themes */}
+                  <button
+                    type="button"
+                    onClick={() => setMenuPage('theme')}
+                    className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-start hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+                  >
+                    <span className="flex items-center gap-2">
+                      <Palette size={15} weight="duotone" style={{ color: 'var(--accent)' }} />
+                      <span>{tr(lang, 'theme')}</span>
+                    </span>
+                    <span className="flex items-center gap-1.5">
+                      <span
+                        className="h-2.5 w-2.5 rounded-full border border-white/25"
+                        style={{
+                          backgroundColor:
+                            THEMES.find((t) => t.id === themeId)?.swatch[2] || 'var(--accent)',
+                        }}
                       />
-                      <div
-                        className="mb-1.5 px-2 text-[11px] font-semibold"
-                        style={{ color: 'var(--text-muted)' }}
-                      >
-                        {tr(lang, 'quickLayouts')}
-                      </div>
-                      <div className="grid grid-cols-2 gap-1">
-                        {PRESETS.map((p) => (
-                          <button
-                            key={p.id}
-                            type="button"
-                            onClick={() => {
-                              applyPreset(p.id);
-                              setAppMenuOpen(false);
-                              setOpenSubmenu(null);
-                            }}
-                            className="neo-transition rounded-lg border px-2 py-1 text-start cursor-pointer hover:border-blue-500/50"
-                            style={{
-                              backgroundColor: 'var(--bg-surface)',
-                              borderColor: 'var(--border-subtle)',
-                            }}
-                          >
-                            <div className="text-[11.5px] font-medium">{tr(lang, p.labelKey)}</div>
-                            <div
-                              className="truncate text-[9.5px]"
-                              style={{ color: 'var(--text-muted)' }}
-                            >
-                              {tr(lang, p.detailKey)}
-                            </div>
-                          </button>
-                        ))}
-                      </div>
+                      <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                        {THEMES.find((t) => t.id === themeId)?.name.split(' ')[0]}
+                      </span>
+                      {lang === 'fa' ? (
+                        <CaretLeft size={12} weight="bold" style={{ color: 'var(--text-muted)' }} />
+                      ) : (
+                        <CaretRight size={12} weight="bold" style={{ color: 'var(--text-muted)' }} />
+                      )}
+                    </span>
+                  </button>
 
+                  {/* Compact Inline Language Switcher */}
+                  <div className="flex items-center justify-between rounded-lg px-2.5 py-1.5">
+                    <span className="flex items-center gap-2">
+                      <Translate size={15} style={{ color: 'var(--accent)' }} />
+                      <span>{tr(lang, 'language')}</span>
+                    </span>
+                    <div
+                      dir="ltr"
+                      className="flex rounded-lg border p-0.5 text-[11px]"
+                      style={{
+                        backgroundColor: 'var(--bg-canvas)',
+                        borderColor: 'var(--border-subtle)',
+                      }}
+                    >
                       <button
                         type="button"
-                        onClick={() => {
-                          resetPaneOrder();
-                          toast('info', tr(lang, 'resetLayout'));
-                        }}
-                        className="mt-1.5 flex w-full items-center justify-center gap-1.5 rounded-lg border px-2 py-1 text-[11px] font-medium hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer"
+                        onClick={() => setLang('en')}
+                        className="rounded px-2 py-0.5 font-semibold cursor-pointer"
                         style={{
-                          borderColor: 'var(--border-subtle)',
-                          color: 'var(--text-secondary)',
+                          backgroundColor: lang === 'en' ? 'var(--bg-surface)' : 'transparent',
+                          color: lang === 'en' ? 'var(--accent)' : 'var(--text-muted)',
                         }}
                       >
-                        <ArrowClockwise size={12} />
-                        <span>{tr(lang, 'resetLayout')}</span>
+                        EN
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setLang('fa')}
+                        className="rounded px-2 py-0.5 font-semibold cursor-pointer"
+                        style={{
+                          backgroundColor: lang === 'fa' ? 'var(--bg-surface)' : 'transparent',
+                          color: lang === 'fa' ? 'var(--accent)' : 'var(--text-muted)',
+                        }}
+                      >
+                        فارسی
                       </button>
                     </div>
                   </div>
-                )}
-              </div>
 
-              {/* Submenu Trigger: 10 Color Themes */}
-              <div
-                className="relative"
-                onMouseEnter={() => setOpenSubmenu('theme')}
-              >
-                <button
-                  type="button"
-                  onClick={() => setOpenSubmenu((cur) => (cur === 'theme' ? null : 'theme'))}
-                  className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-start hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
-                  style={{
-                    backgroundColor:
-                      openSubmenu === 'theme' ? 'var(--bg-hover)' : 'transparent',
-                  }}
-                >
-                  <span className="flex items-center gap-2">
-                    <Palette size={15} weight="duotone" style={{ color: 'var(--accent)' }} />
-                    <span>{tr(lang, 'theme')}</span>
-                  </span>
-                  <span className="flex items-center gap-1.5">
-                    <span
-                      className="h-2.5 w-2.5 rounded-full border border-white/25"
-                      style={{
-                        backgroundColor:
-                          THEMES.find((t) => t.id === themeId)?.swatch[2] || 'var(--accent)',
-                      }}
-                    />
-                    <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                      {THEMES.find((t) => t.id === themeId)?.name.split(' ')[0]}
+                  <div
+                    className="my-1.5 border-t"
+                    style={{ borderColor: 'var(--border-subtle)' }}
+                  />
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAppMenuOpen(false);
+                      setSettingsModalOpen(true);
+                    }}
+                    className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-start hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+                  >
+                    <span className="flex items-center gap-2">
+                      <GearSix size={15} weight="duotone" />
+                      <span>{tr(lang, 'settings')}</span>
                     </span>
-                    <CaretLeft size={12} weight="bold" style={{ color: 'var(--text-muted)' }} />
-                  </span>
-                </button>
-
-                {openSubmenu === 'theme' && (
-                  <div className="absolute right-full top-0 z-50 pr-1.5">
-                    <div
-                      dir={lang === 'fa' ? 'rtl' : 'ltr'}
-                      className="max-h-[calc(100vh-80px)] w-64 overflow-y-auto rounded-xl p-2 text-[12px]"
-                      style={{
-                        backgroundColor: 'var(--bg-elevated)',
-                        boxShadow: 'var(--shadow-popover)',
-                      }}
-                    >
-                      <div
-                        className="mb-1.5 px-1.5 text-[11px] font-semibold"
-                        style={{ color: 'var(--text-muted)' }}
-                      >
-                        {tr(lang, 'theme')} (10)
-                      </div>
-                      <div className="grid grid-cols-2 gap-1">
-                        {THEMES.map((t) => {
-                          const active = t.id === themeId;
-                          return (
-                            <button
-                              key={t.id}
-                              type="button"
-                              onClick={() => setThemeId(t.id)}
-                              className="neo-transition flex items-center justify-between gap-1 rounded-lg border px-2 py-1.5 text-[11.5px] cursor-pointer"
-                              style={{
-                                backgroundColor: active
-                                  ? 'var(--accent-soft)'
-                                  : 'var(--bg-surface)',
-                                borderColor: active ? 'var(--accent)' : 'var(--border-subtle)',
-                                color: active ? 'var(--accent)' : 'var(--text-primary)',
-                                fontWeight: active ? 600 : 400,
-                              }}
-                            >
-                              <span className="truncate">{t.name.split(' ')[0]}</span>
-                              <span className="flex shrink-0 items-center gap-0.5">
-                                <span
-                                  className="h-2.5 w-2.5 rounded-full border border-white/25"
-                                  style={{ backgroundColor: t.swatch[0] }}
-                                />
-                                <span
-                                  className="h-2.5 w-2.5 rounded-full border border-white/25"
-                                  style={{ backgroundColor: t.swatch[2] }}
-                                />
-                              </span>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              {/* Compact Inline Language Switcher */}
-              <div
-                onMouseEnter={() => setOpenSubmenu(null)}
-                className="flex items-center justify-between rounded-lg px-2.5 py-1.5"
-              >
-                <span className="flex items-center gap-2">
-                  <Translate size={15} style={{ color: 'var(--accent)' }} />
-                  <span>{tr(lang, 'language')}</span>
-                </span>
-                <div
-                  dir="ltr"
-                  className="flex rounded-lg border p-0.5 text-[11px]"
-                  style={{
-                    backgroundColor: 'var(--bg-canvas)',
-                    borderColor: 'var(--border-subtle)',
-                  }}
-                >
-                  <button
-                    type="button"
-                    onClick={() => setLang('en')}
-                    className="rounded px-2 py-0.5 font-semibold cursor-pointer"
-                    style={{
-                      backgroundColor: lang === 'en' ? 'var(--bg-surface)' : 'transparent',
-                      color: lang === 'en' ? 'var(--accent)' : 'var(--text-muted)',
-                    }}
-                  >
-                    EN
+                    <span className="font-mono text-[10.5px]" style={{ color: 'var(--text-muted)' }}>
+                      Ctrl+,
+                    </span>
                   </button>
+
                   <button
                     type="button"
-                    onClick={() => setLang('fa')}
-                    className="rounded px-2 py-0.5 font-semibold cursor-pointer"
+                    onClick={() => {
+                      setAppMenuOpen(false);
+                      setAboutModalOpen(true);
+                    }}
+                    className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-start hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+                  >
+                    <span className="flex items-center gap-2">
+                      <Info size={15} weight="duotone" style={{ color: 'var(--accent)' }} />
+                      <span>{tr(lang, 'aboutUpdates')}</span>
+                    </span>
+                    {updateInfo?.hasUpdate && (
+                      <span
+                        className="rounded-full px-1.5 py-0.5 font-mono text-[9.5px] font-semibold"
+                        style={{
+                          backgroundColor: 'var(--success-soft)',
+                          color: 'var(--success)',
+                        }}
+                      >
+                        v{updateInfo.latestVersion}
+                      </span>
+                    )}
+                  </button>
+                </>
+              )}
+
+              {menuPage === 'panes' && (
+                <div>
+                  <button
+                    type="button"
+                    onClick={() => setMenuPage('main')}
+                    className="mb-1.5 flex w-full items-center gap-2 rounded-lg border-b px-2 py-1.5 text-start text-[12px] font-semibold hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+                    style={{ borderColor: 'var(--border-subtle)' }}
+                  >
+                    {lang === 'fa' ? <ArrowRight size={13} weight="bold" /> : <ArrowLeft size={13} weight="bold" />}
+                    <span>{tr(lang, 'workspacePanes')}</span>
+                  </button>
+
+                  <div className="space-y-0.5">
+                    {PANE_ITEMS.map((item) => {
+                      const Icon = item.icon;
+                      const on = panes[item.id];
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => togglePane(item.id)}
+                          className="neo-transition flex w-full items-center justify-between rounded-lg px-2 py-1 text-start cursor-pointer hover:bg-black/5 dark:hover:bg-white/5"
+                        >
+                          <div className="flex items-center gap-2">
+                            <Icon
+                              size={14}
+                              weight={on ? 'duotone' : 'regular'}
+                              style={{ color: on ? 'var(--accent)' : 'var(--text-muted)' }}
+                            />
+                            <div>
+                              <div className="text-[12px] font-medium leading-tight">
+                                {tr(lang, item.labelKey)}
+                              </div>
+                              <div className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                                {tr(lang, item.descKey)}
+                              </div>
+                            </div>
+                          </div>
+                          <div
+                            dir="ltr"
+                            className="neo-transition flex h-4 w-7 shrink-0 items-center rounded-full p-0.5"
+                            style={{
+                              backgroundColor: on ? 'var(--accent)' : 'var(--border-strong)',
+                            }}
+                          >
+                            <div
+                              className="neo-transition h-3 w-3 rounded-full bg-white"
+                              style={{
+                                transform: on ? 'translateX(12px)' : 'translateX(0)',
+                              }}
+                            />
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div
+                    className="my-2 border-t"
+                    style={{ borderColor: 'var(--border-subtle)' }}
+                  />
+                  <div
+                    className="mb-1.5 px-2 text-[11px] font-semibold"
+                    style={{ color: 'var(--text-muted)' }}
+                  >
+                    {tr(lang, 'quickLayouts')}
+                  </div>
+                  <div className="grid grid-cols-2 gap-1 px-0.5">
+                    {PRESETS.map((p) => (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() => {
+                          applyPreset(p.id);
+                          setAppMenuOpen(false);
+                        }}
+                        className="neo-transition rounded-lg border px-2 py-1 text-start cursor-pointer hover:border-blue-500/50"
+                        style={{
+                          backgroundColor: 'var(--bg-surface)',
+                          borderColor: 'var(--border-subtle)',
+                        }}
+                      >
+                        <div className="text-[11.5px] font-medium">{tr(lang, p.labelKey)}</div>
+                        <div
+                          className="truncate text-[9.5px]"
+                          style={{ color: 'var(--text-muted)' }}
+                        >
+                          {tr(lang, p.detailKey)}
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      resetPaneOrder();
+                      toast('info', tr(lang, 'resetLayout'));
+                    }}
+                    className="mt-1.5 flex w-full items-center justify-center gap-1.5 rounded-lg border px-2 py-1 text-[11px] font-medium hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer"
                     style={{
-                      backgroundColor: lang === 'fa' ? 'var(--bg-surface)' : 'transparent',
-                      color: lang === 'fa' ? 'var(--accent)' : 'var(--text-muted)',
+                      borderColor: 'var(--border-subtle)',
+                      color: 'var(--text-secondary)',
                     }}
                   >
-                    فارسی
+                    <ArrowClockwise size={12} />
+                    <span>{tr(lang, 'resetLayout')}</span>
                   </button>
                 </div>
-              </div>
+              )}
 
-              <div
-                className="my-1.5 border-t"
-                style={{ borderColor: 'var(--border-subtle)' }}
-              />
-
-              <button
-                type="button"
-                onMouseEnter={() => setOpenSubmenu(null)}
-                onClick={() => {
-                  setAppMenuOpen(false);
-                  setSettingsModalOpen(true);
-                }}
-                className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-start hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
-              >
-                <span className="flex items-center gap-2">
-                  <GearSix size={15} weight="duotone" />
-                  <span>{tr(lang, 'settings')}</span>
-                </span>
-                <span className="font-mono text-[10.5px]" style={{ color: 'var(--text-muted)' }}>
-                  Ctrl+,
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onMouseEnter={() => setOpenSubmenu(null)}
-                onClick={() => {
-                  setAppMenuOpen(false);
-                  setAboutModalOpen(true);
-                }}
-                className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-start hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
-              >
-                <span className="flex items-center gap-2">
-                  <Info size={15} weight="duotone" style={{ color: 'var(--accent)' }} />
-                  <span>{tr(lang, 'aboutUpdates')}</span>
-                </span>
-                {updateInfo?.hasUpdate && (
-                  <span
-                    className="rounded-full px-1.5 py-0.5 font-mono text-[9.5px] font-semibold"
-                    style={{
-                      backgroundColor: 'var(--success-soft)',
-                      color: 'var(--success)',
-                    }}
+              {menuPage === 'theme' && (
+                <div>
+                  <button
+                    type="button"
+                    onClick={() => setMenuPage('main')}
+                    className="mb-1.5 flex w-full items-center gap-2 rounded-lg border-b px-2 py-1.5 text-start text-[12px] font-semibold hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+                    style={{ borderColor: 'var(--border-subtle)' }}
                   >
-                    v{updateInfo.latestVersion}
-                  </span>
-                )}
-              </button>
+                    {lang === 'fa' ? <ArrowRight size={13} weight="bold" /> : <ArrowLeft size={13} weight="bold" />}
+                    <span>{tr(lang, 'theme')} (10)</span>
+                  </button>
+
+                  <div className="grid grid-cols-2 gap-1 px-0.5 pt-0.5">
+                    {THEMES.map((t) => {
+                      const active = t.id === themeId;
+                      return (
+                        <button
+                          key={t.id}
+                          type="button"
+                          onClick={() => setThemeId(t.id)}
+                          className="neo-transition flex items-center justify-between gap-1 rounded-lg border px-2 py-1.5 text-[11.5px] cursor-pointer"
+                          style={{
+                            backgroundColor: active
+                              ? 'var(--accent-soft)'
+                              : 'var(--bg-surface)',
+                            borderColor: active ? 'var(--accent)' : 'var(--border-subtle)',
+                            color: active ? 'var(--accent)' : 'var(--text-primary)',
+                            fontWeight: active ? 600 : 400,
+                          }}
+                        >
+                          <span className="truncate">{t.name.split(' ')[0]}</span>
+                          <span className="flex shrink-0 items-center gap-0.5">
+                            <span
+                              className="h-2.5 w-2.5 rounded-full border border-white/25"
+                              style={{ backgroundColor: t.swatch[0] }}
+                            />
+                            <span
+                              className="h-2.5 w-2.5 rounded-full border border-white/25"
+                              style={{ backgroundColor: t.swatch[2] }}
+                            />
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </div>

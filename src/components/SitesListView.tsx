@@ -1,22 +1,45 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Archive,
   ArrowClockwise,
+  BookmarkSimple,
+  Briefcase,
+  Buildings,
   CaretDown,
   CaretRight,
+  Cloud,
+  Code,
   Copy,
+  Database,
   DownloadSimple,
   FileArrowUp,
+  FilmStrip,
+  Flask,
+  FolderSimple,
+  Globe,
+  HardDrives,
+  Heart,
+  Lightning,
+  Lock,
   MagnifyingGlass,
+  Palette,
   Pause,
   PencilSimple,
   Play,
   Plug,
   Plus,
   Robot,
+  RocketLaunch,
+  ShieldCheck,
+  ShoppingCart,
   SpinnerGap,
+  Star,
   TerminalWindow,
   Trash,
   UploadSimple,
+  User,
+  Users,
+  Wrench,
   X,
 } from '@phosphor-icons/react';
 import { protocolShortLabel } from '../../server/types.js';
@@ -26,6 +49,38 @@ import { tr } from '../lib/i18n.js';
 import { FolderSvg } from './FileIcons.js';
 import { FloatingMenu } from './FloatingMenu.js';
 import type { PublicSite } from '../../server/types.js';
+
+const FOLDER_ICON_OPTIONS: Array<{
+  id: string;
+  label: string;
+  color: string;
+  icon: typeof FolderSimple;
+}> = [
+  { id: 'default', label: 'Folder', color: '#f59e0b', icon: FolderSimple },
+  { id: 'user', label: 'Personal', color: '#3b82f6', icon: User },
+  { id: 'users', label: 'Customers', color: '#10b981', icon: Users },
+  { id: 'buildings', label: 'Company', color: '#6366f1', icon: Buildings },
+  { id: 'briefcase', label: 'Work', color: '#d97706', icon: Briefcase },
+  { id: 'globe', label: 'Web', color: '#0ea5e9', icon: Globe },
+  { id: 'cloud', label: 'Cloud', color: '#38bdf8', icon: Cloud },
+  { id: 'servers', label: 'Servers', color: '#8b5cf6', icon: HardDrives },
+  { id: 'database', label: 'Database', color: '#14b8a6', icon: Database },
+  { id: 'code', label: 'Code', color: '#22c55e', icon: Code },
+  { id: 'rocket', label: 'Production', color: '#f43f5e', icon: RocketLaunch },
+  { id: 'flask', label: 'Staging', color: '#a855f7', icon: Flask },
+  { id: 'shield', label: 'Security', color: '#059669', icon: ShieldCheck },
+  { id: 'shop', label: 'Store', color: '#f97316', icon: ShoppingCart },
+  { id: 'star', label: 'Favorites', color: '#eab308', icon: Star },
+  { id: 'heart', label: 'Heart', color: '#ec4899', icon: Heart },
+  { id: 'lightning', label: 'Fast', color: '#f59e0b', icon: Lightning },
+  { id: 'terminal', label: 'SSH', color: '#10b981', icon: TerminalWindow },
+  { id: 'lock', label: 'Private', color: '#ef4444', icon: Lock },
+  { id: 'palette', label: 'Design', color: '#d946ef', icon: Palette },
+  { id: 'media', label: 'Media', color: '#06b6d4', icon: FilmStrip },
+  { id: 'archive', label: 'Archive', color: '#64748b', icon: Archive },
+  { id: 'bookmark', label: 'Pinned', color: '#3b82f6', icon: BookmarkSimple },
+  { id: 'wrench', label: 'Tools', color: '#94a3b8', icon: Wrench },
+];
 
 interface SitesListViewProps {
   compact?: boolean;
@@ -117,6 +172,7 @@ export function SitesListView({
     openEditSiteModal,
     refreshSites,
     reorderSites,
+    renameSiteGroup,
     confirmDialog,
     toast,
   } = useAppStore();
@@ -127,6 +183,12 @@ export function SitesListView({
   const [importFormat, setImportFormat] = useState<ImportFormat>('winscp-ini');
   const [importText, setImportText] = useState('');
   const [ctx, setCtx] = useState<{ x: number; y: number; site: PublicSite } | null>(null);
+  const [groupCtx, setGroupCtx] = useState<{ x: number; y: number; groupName: string } | null>(null);
+  const [editingFolder, setEditingFolder] = useState<{
+    oldName: string;
+    name: string;
+    icon: string;
+  } | null>(null);
   const importFileRef = useRef<HTMLInputElement>(null);
 
   // Drag & Drop state with rich visual drop placeholder
@@ -653,8 +715,14 @@ export function SitesListView({
                     onClick={() =>
                       setCollapsed((c) => ({ ...c, [groupName]: !c[groupName] }))
                     }
-                    title="Click to expand/collapse · Drag to reorder folders or drop a site here"
-                    className="neo-transition flex w-full items-center gap-1.5 rounded-lg border px-2 py-1 text-left cursor-pointer hover:bg-black/5 dark:hover:bg-white/6"
+                    onContextMenu={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      setCtx(null);
+                      setGroupCtx({ x: e.clientX, y: e.clientY, groupName });
+                    }}
+                    title="Click to expand/collapse · Right-click to rename or pick icon · Drag to reorder"
+                    className="neo-transition flex w-full items-center gap-1.5 rounded-lg border px-2 py-1 text-start cursor-pointer hover:bg-black/5 dark:hover:bg-white/6"
                     style={{
                       backgroundColor: isGroupDropInto ? 'var(--accent-soft)' : 'var(--bg-hover)',
                       borderColor: isGroupDropInto ? 'var(--accent)' : 'transparent',
@@ -668,7 +736,24 @@ export function SitesListView({
                     ) : (
                       <CaretDown size={12} weight="bold" style={{ color: 'var(--text-secondary)' }} />
                     )}
-                    <FolderSvg name={groupName} pack={iconPack} size={15} open={!isCollapsed} />
+                    {(() => {
+                      const customIconId = settings.siteGroupIcons?.[groupName];
+                      const meta = customIconId
+                        ? FOLDER_ICON_OPTIONS.find((o) => o.id === customIconId && o.id !== 'default')
+                        : undefined;
+                      if (meta) {
+                        const CustomIcon = meta.icon;
+                        return (
+                          <CustomIcon
+                            size={15}
+                            weight="duotone"
+                            style={{ color: meta.color }}
+                            className="shrink-0"
+                          />
+                        );
+                      }
+                      return <FolderSvg name={groupName} pack={iconPack} size={15} open={!isCollapsed} />;
+                    })()}
                     <span className="min-w-0 flex-1 truncate text-[12px] font-semibold">
                       {groupName}
                     </span>
@@ -1074,6 +1159,184 @@ export function SitesListView({
             <span>{tr(lang, 'delete')}</span>
           </button>
         </FloatingMenu>
+      )}
+
+      {/* Right-Click Context Menu for Site Folders */}
+      {groupCtx && (
+        <FloatingMenu
+          x={groupCtx.x}
+          y={groupCtx.y}
+          onClose={() => setGroupCtx(null)}
+          className="w-48"
+        >
+          <button
+            type="button"
+            onClick={() => {
+              const name = groupCtx.groupName;
+              const currentIcon = settings.siteGroupIcons?.[name] || 'default';
+              setGroupCtx(null);
+              setEditingFolder({ oldName: name, name, icon: currentIcon });
+            }}
+            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-start hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+          >
+            <PencilSimple size={14} style={{ color: 'var(--accent)' }} />
+            <span>{tr(lang, 'editFolder')}</span>
+          </button>
+        </FloatingMenu>
+      )}
+
+      {/* Edit Folder Modal (Rename + Selectable 24-Icon Picker Grid) */}
+      {editingFolder && (
+        <div
+          className="fixed inset-0 z-[75] flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs"
+          onMouseDown={() => setEditingFolder(null)}
+        >
+          <form
+            onMouseDown={(e) => e.stopPropagation()}
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const clean = editingFolder.name.trim();
+              if (!clean) return;
+              const { oldName, icon } = editingFolder;
+              setEditingFolder(null);
+              await renameSiteGroup(oldName, clean, icon);
+            }}
+            style={{
+              backgroundColor: 'var(--bg-elevated)',
+              boxShadow: 'var(--shadow-modal)',
+            }}
+            className="w-full max-w-md overflow-hidden rounded-2xl"
+          >
+            <div
+              className="flex items-center justify-between border-b px-5 py-3.5"
+              style={{ borderColor: 'var(--border-subtle)' }}
+            >
+              <div className="flex items-center gap-2">
+                {(() => {
+                  const meta = FOLDER_ICON_OPTIONS.find(
+                    (o) => o.id === editingFolder.icon && o.id !== 'default'
+                  );
+                  if (meta) {
+                    const PreviewIcon = meta.icon;
+                    return <PreviewIcon size={18} weight="duotone" style={{ color: meta.color }} />;
+                  }
+                  return <FolderSvg name={editingFolder.name} pack={iconPack} size={18} open />;
+                })()}
+                <h3 className="text-[15px] font-semibold">{tr(lang, 'editFolder')}</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingFolder(null)}
+                className="rounded-lg p-1 opacity-60 hover:opacity-100 hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+              >
+                <X size={15} />
+              </button>
+            </div>
+
+            <div className="space-y-4 p-5 text-[13px]">
+              <div>
+                <label
+                  className="mb-1.5 block text-[12px] font-medium"
+                  style={{ color: 'var(--text-secondary)' }}
+                >
+                  {tr(lang, 'folderName')}
+                </label>
+                <input
+                  type="text"
+                  autoFocus
+                  required
+                  value={editingFolder.name}
+                  onChange={(e) =>
+                    setEditingFolder((f) => (f ? { ...f, name: e.target.value } : null))
+                  }
+                  className="h-9 w-full rounded-lg border px-3 outline-none focus:border-blue-500"
+                  style={{
+                    backgroundColor: 'var(--bg-input)',
+                    borderColor: 'var(--border-subtle)',
+                  }}
+                />
+              </div>
+
+              <div>
+                <div
+                  className="mb-2 flex items-center justify-between text-[12px] font-medium"
+                  style={{ color: 'var(--text-secondary)' }}
+                >
+                  <span>{tr(lang, 'folderIcon')}</span>
+                  <span className="text-[11px] font-normal" style={{ color: 'var(--text-muted)' }}>
+                    {FOLDER_ICON_OPTIONS.find((o) => o.id === editingFolder.icon)?.label || 'Folder'}
+                  </span>
+                </div>
+                <div className="grid grid-cols-6 gap-1.5">
+                  {FOLDER_ICON_OPTIONS.map((opt) => {
+                    const Icon = opt.icon;
+                    const active = editingFolder.icon === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        title={opt.label}
+                        onClick={() =>
+                          setEditingFolder((f) => (f ? { ...f, icon: opt.id } : null))
+                        }
+                        className="neo-transition flex flex-col items-center justify-center gap-1 rounded-xl border py-2 cursor-pointer hover:bg-black/5 dark:hover:bg-white/10"
+                        style={{
+                          backgroundColor: active ? 'var(--accent-soft)' : 'var(--bg-chrome)',
+                          borderColor: active ? 'var(--accent)' : 'var(--border-subtle)',
+                        }}
+                      >
+                        {opt.id === 'default' ? (
+                          <FolderSvg name="folder" pack={iconPack} size={18} />
+                        ) : (
+                          <Icon size={18} weight="duotone" style={{ color: opt.color }} />
+                        )}
+                        <span
+                          className="max-w-full truncate px-1 text-[9.5px]"
+                          style={{
+                            color: active ? 'var(--accent)' : 'var(--text-muted)',
+                            fontWeight: active ? 600 : 400,
+                          }}
+                        >
+                          {opt.label}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+
+            <div
+              className="flex items-center justify-end gap-2 border-t px-5 py-3"
+              style={{
+                backgroundColor: 'var(--bg-chrome)',
+                borderColor: 'var(--border-subtle)',
+              }}
+            >
+              <button
+                type="button"
+                onClick={() => setEditingFolder(null)}
+                className="h-9 rounded-lg border px-4 text-[12.5px] font-medium cursor-pointer"
+                style={{
+                  backgroundColor: 'var(--bg-surface)',
+                  borderColor: 'var(--border-subtle)',
+                }}
+              >
+                {tr(lang, 'cancel')}
+              </button>
+              <button
+                type="submit"
+                className="h-9 rounded-lg px-4 text-[12.5px] font-semibold cursor-pointer"
+                style={{
+                  backgroundColor: 'var(--accent)',
+                  color: 'var(--accent-fg)',
+                }}
+              >
+                {tr(lang, 'save')}
+              </button>
+            </div>
+          </form>
+        </div>
       )}
     </div>
   );

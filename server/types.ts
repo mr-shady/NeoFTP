@@ -97,6 +97,7 @@ export interface SiteRecord {
   verifyTls?: boolean;
   timeoutMs?: number;
   keepaliveSec?: number;
+  autoReconnect?: boolean;
   transferMode?: TransferMode;
   encoding?: 'utf8' | 'latin1';
   maxRetries?: number;
@@ -174,6 +175,7 @@ export interface SessionSummary {
   connectedAt: number;
   status: 'connected' | 'reconnecting' | 'disconnected';
   disconnectReason?: string;
+  autoReconnect?: boolean;
   serverBanner?: string;
   aiAllowed: boolean;
   defaultLocalDir?: string;
@@ -269,6 +271,7 @@ export interface AppSettings {
   defaultKeepaliveSec: number;
   defaultProxy: ProxyConfig;
   siteGroupOrder?: string[];
+  siteGroupIcons?: Record<string, string>;
   aiPolicy: AiPolicy;
 }
 

@@ -212,7 +212,7 @@ export class FtpAdapter implements RemoteAdapter {
 
   private startKeepalive(): void {
     this.stopKeepalive();
-    const intervalSec = Math.max(15, this.site.keepaliveSec ?? 30);
+    const intervalSec = Math.max(15, this.site.keepaliveSec ?? 25);
     this.keepaliveTimer = setInterval(() => {
       if (!this.connected || this.intentionalClose || !this.client || this.client.closed) {
         if (!this.intentionalClose && this.connected) {
@@ -225,7 +225,13 @@ export class FtpAdapter implements RemoteAdapter {
       void this.controlLock
         .run(async () => {
           if (!this.client || this.client.closed || !this.connected) return;
-          await this.client.send('NOOP');
+          // Use PWD (not NOOP) because strict Pure-FTPd / ProFTPD servers ignore NOOP for idle timeouts
+          try {
+            await this.client.pwd();
+          } catch {
+            if (!this.client || this.client.closed || !this.connected) return;
+            await this.client.send('NOOP');
+          }
         })
         .catch((err: unknown) => {
           const msg = err instanceof Error ? err.message : String(err);

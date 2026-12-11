@@ -552,6 +552,20 @@ async function run() {
     const listAfterReconn = await uiFetch('GET', `/api/sessions/${sessionId}/list?path=/`);
     assert.equal(listAfterReconn.status, 200);
 
+    // 4a-auto-reconnect & folder rename + custom icon
+    const arRes = await uiFetch('PATCH', `/api/sessions/${sessionId}/auto-reconnect`, {
+      autoReconnect: true,
+    });
+    assert.equal(arRes.status, 200);
+    assert.equal(arRes.json.session.autoReconnect, true);
+    const grpRes = await uiFetch('POST', '/api/sites/rename-group', {
+      oldName: 'TestGroup',
+      newName: 'RenamedGroup',
+      icon: 'rocket',
+    });
+    assert.equal(grpRes.status, 200);
+    assert.equal(grpRes.json.settings.siteGroupIcons?.RenamedGroup, 'rocket');
+
     // 4b. Image/Media preview streaming endpoint (PNG)
     const mediaRes = await fetch(
       `${base}/api/sessions/${sessionId}/media?path=/fav-icon-new.png&token=${encodeURIComponent(srv.uiToken)}`

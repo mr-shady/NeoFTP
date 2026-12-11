@@ -561,6 +561,8 @@ interface AppStore {
     groupOrder?: string[];
     sites?: Array<{ id: string; group?: string; sortOrder: number }>;
   }) => Promise<void>;
+  renameSiteGroup: (oldName: string, newName: string, icon?: string) => Promise<void>;
+  setSessionAutoReconnect: (sessionId: string, autoReconnect: boolean) => Promise<void>;
 
   toast: (level: ToastMessage['level'], message: string) => void;
   dismissToast: (id: string) => void;
@@ -677,7 +679,7 @@ export function subscribeWsEvents(
 
 export const useAppStore = create<AppStore>((set, get) => ({
   ready: false,
-  appVersion: '0.6.2',
+  appVersion: '0.7.0',
   themeId: initialThemeId,
   theme: (THEMES.find((t) => t.id === initialThemeId)?.isDark ?? true) ? 'dark' : 'light',
   lang: initialLang,
@@ -1076,6 +1078,36 @@ export const useAppStore = create<AppStore>((set, get) => ({
     } catch (err) {
       get().toast('error', err instanceof Error ? err.message : 'Reorder failed');
       await get().refreshSites();
+    }
+  },
+
+  renameSiteGroup: async (oldName, newName, icon) => {
+    try {
+      const res = await api.renameSiteGroup(oldName, newName, icon);
+      set({ sites: res.sites, settings: res.settings });
+      get().toast(
+        'success',
+        get().lang === 'fa' ? `پوشه «${newName}» ذخیره شد` : `Updated folder "${newName}"`
+      );
+    } catch (err) {
+      get().toast('error', err instanceof Error ? err.message : 'Failed to update folder');
+    }
+  },
+
+  setSessionAutoReconnect: async (sessionId, autoReconnect) => {
+    set((s) => ({
+      sessions: s.sessions.map((x) =>
+        x.id === sessionId ? { ...x, autoReconnect } : x
+      ),
+    }));
+    try {
+      const res = await api.setSessionAutoReconnect(sessionId, autoReconnect);
+      set((s) => ({
+        sites: res.sites,
+        sessions: s.sessions.map((x) => (x.id === sessionId ? res.session : x)),
+      }));
+    } catch (err) {
+      get().toast('error', err instanceof Error ? err.message : 'Failed to update keep-alive');
     }
   },
 
