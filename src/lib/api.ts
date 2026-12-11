@@ -41,7 +41,10 @@ export class ApiError extends Error {
   constructor(
     readonly status: number,
     message: string,
-    readonly hostKey?: HostKeyErrorPayload
+    readonly hostKey?: HostKeyErrorPayload,
+    readonly code?: string,
+    readonly sessionId?: string,
+    readonly reason?: string
   ) {
     super(message);
   }
@@ -114,7 +117,10 @@ async function request<T>(
       typeof parsed.error === 'string'
         ? parsed.error
         : `Request failed (${resp.status})`,
-      parsed.hostKey as HostKeyErrorPayload | undefined
+      parsed.hostKey as HostKeyErrorPayload | undefined,
+      typeof parsed.code === 'string' ? parsed.code : undefined,
+      typeof parsed.sessionId === 'string' ? parsed.sessionId : undefined,
+      typeof parsed.reason === 'string' ? parsed.reason : undefined
     );
   }
   return parsed as T;
@@ -257,6 +263,13 @@ export const api = {
     request<{ disconnected: boolean }>(
       'DELETE',
       `/api/sessions/${encodeURIComponent(sessionId)}`
+    ),
+
+  reconnectSession: (sessionId: string, acceptHostKey = false) =>
+    request<{ session: SessionSummary }>(
+      'POST',
+      `/api/sessions/${encodeURIComponent(sessionId)}/reconnect`,
+      { acceptHostKey }
     ),
 
   // Remote FS

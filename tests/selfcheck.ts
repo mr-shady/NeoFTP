@@ -538,6 +538,20 @@ async function run() {
     assert.equal(execRes.status, 200);
     assert.ok(execRes.json.stdout.includes('echo:uname -a'));
 
+    // 4a-reconnect: Dropped session must report HTTP 410 SESSION_DISCONNECTED and reconnect cleanly in place
+    await srv.sessions.getSession(sessionId).adapter.disconnect();
+    const deadList = await uiFetch('GET', `/api/sessions/${sessionId}/list?path=/`);
+    assert.equal(deadList.status, 410, 'Dropped session must return HTTP 410');
+    assert.equal(deadList.json.code, 'SESSION_DISCONNECTED');
+    const sessAfterDrop = srv.sessions.listSessions().find((x) => x.id === sessionId);
+    assert.equal(sessAfterDrop?.status, 'disconnected');
+    const reconnRes = await uiFetch('POST', `/api/sessions/${sessionId}/reconnect`, {});
+    assert.equal(reconnRes.status, 200, 'Reconnect endpoint must succeed');
+    assert.equal(reconnRes.json.session.id, sessionId, 'Reconnect must keep the same session tab ID');
+    assert.equal(reconnRes.json.session.status, 'connected');
+    const listAfterReconn = await uiFetch('GET', `/api/sessions/${sessionId}/list?path=/`);
+    assert.equal(listAfterReconn.status, 200);
+
     // 4b. Image/Media preview streaming endpoint (PNG)
     const mediaRes = await fetch(
       `${base}/api/sessions/${sessionId}/media?path=/fav-icon-new.png&token=${encodeURIComponent(srv.uiToken)}`

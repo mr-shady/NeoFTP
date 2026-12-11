@@ -5,9 +5,11 @@ import {
   ArrowUp,
   Broom,
   CheckCircle,
+  Columns,
   Pause,
   Play,
   Queue,
+  TerminalWindow,
   WarningCircle,
   X,
   XCircle,
@@ -24,10 +26,17 @@ export function TransferQueuePane({ showHeader = true }: { showHeader?: boolean 
     transfers,
     settings,
     lang,
+    panes,
+    bottomView,
+    setBottomView,
+    setActiveBottomTab,
     setPaneVisible,
     updateSecurityMeta,
     toast,
   } = useAppStore();
+
+  const bothBottom = panes.transfers && panes.console;
+  const isTabbed = bothBottom && bottomView === 'tabs';
 
   const [filter, setFilter] = useState<QueueFilter>('all');
 
@@ -78,10 +87,44 @@ export function TransferQueuePane({ showHeader = true }: { showHeader?: boolean 
           }}
         >
           <div className="flex min-w-0 items-center gap-2">
-            <Queue size={14} weight="duotone" style={{ color: 'var(--accent)' }} className="shrink-0" />
-            <span className="whitespace-nowrap text-[12px] font-semibold">
-              {tr(lang, 'transferQueue')}
-            </span>
+            {isTabbed ? (
+              <div
+                className="flex shrink-0 items-center gap-0.5 rounded-md border p-0.5"
+                style={{
+                  backgroundColor: 'var(--bg-canvas)',
+                  borderColor: 'var(--border-subtle)',
+                }}
+              >
+                <button
+                  type="button"
+                  onClick={() => setActiveBottomTab('transfers')}
+                  className="neo-transition inline-flex items-center gap-1.5 whitespace-nowrap rounded px-2 py-0.5 text-[11.5px] font-semibold cursor-pointer"
+                  style={{
+                    backgroundColor: 'var(--bg-surface)',
+                    color: 'var(--text-primary)',
+                  }}
+                >
+                  <Queue size={13} weight="duotone" style={{ color: 'var(--accent)' }} />
+                  <span>{tr(lang, 'transferQueue')}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveBottomTab('console')}
+                  className="neo-transition inline-flex items-center gap-1.5 whitespace-nowrap rounded px-2 py-0.5 text-[11.5px] font-medium cursor-pointer hover:text-[var(--text-primary)]"
+                  style={{ color: 'var(--text-muted)' }}
+                >
+                  <TerminalWindow size={13} />
+                  <span>{tr(lang, 'consoleLog')}</span>
+                </button>
+              </div>
+            ) : (
+              <>
+                <Queue size={14} weight="duotone" style={{ color: 'var(--accent)' }} className="shrink-0" />
+                <span className="whitespace-nowrap text-[12px] font-semibold">
+                  {tr(lang, 'transferQueue')}
+                </span>
+              </>
+            )}
 
             {/* Sleek Filter Pills */}
             <div
@@ -153,7 +196,7 @@ export function TransferQueuePane({ showHeader = true }: { showHeader?: boolean 
             </label>
             <button
               type="button"
-              title="Pause all"
+              title={tr(lang, 'pauseAll')}
               onClick={() => void api.pauseAllTransfers()}
               className="neo-transition rounded p-1 hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
             >
@@ -161,7 +204,7 @@ export function TransferQueuePane({ showHeader = true }: { showHeader?: boolean 
             </button>
             <button
               type="button"
-              title="Resume all"
+              title={tr(lang, 'resumeAll')}
               onClick={() => void api.resumeAllTransfers()}
               className="neo-transition rounded p-1 hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
             >
@@ -169,15 +212,27 @@ export function TransferQueuePane({ showHeader = true }: { showHeader?: boolean 
             </button>
             <button
               type="button"
-              title="Clear finished"
+              title={tr(lang, 'clearDone')}
               onClick={() => void api.clearTransfers()}
               className="neo-transition rounded p-1 hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
             >
               <Broom size={13} />
             </button>
+            {isTabbed && (
+              <button
+                type="button"
+                title={tr(lang, 'sideBySide')}
+                onClick={() => setBottomView('split')}
+                className="neo-transition inline-flex h-6 items-center gap-1 rounded px-1.5 text-[11px] font-medium hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+                style={{ color: 'var(--text-secondary)' }}
+              >
+                <Columns size={13} />
+                <span className="hidden lg:inline">{tr(lang, 'sideBySide')}</span>
+              </button>
+            )}
             <button
               type="button"
-              title="Hide Transfer Queue pane"
+              title={tr(lang, 'hidePane')}
               onClick={() => setPaneVisible('transfers', false)}
               className="neo-transition rounded p-1 opacity-60 hover:opacity-100 hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
             >

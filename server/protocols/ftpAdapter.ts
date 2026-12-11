@@ -17,6 +17,10 @@ import {
 // Serializes control-channel operations on a single FTP client while transfers use dedicated pooled clients.
 class Mutex {
   private chain: Promise<void> = Promise.resolve();
+  private active = 0;
+  isBusy(): boolean {
+    return this.active > 0;
+  }
   async run<T>(fn: () => Promise<T>): Promise<T> {
     const prev = this.chain;
     let release!: () => void;
@@ -24,9 +28,11 @@ class Mutex {
       release = r;
     });
     await prev;
+    this.active++;
     try {
       return await fn();
     } finally {
+      this.active--;
       release();
     }
   }
@@ -39,12 +45,15 @@ export class FtpAdapter implements RemoteAdapter {
 
   private client: Client | null = null;
   private connected = false;
+  private intentionalClose = false;
+  private keepaliveTimer: ReturnType<typeof setInterval> | null = null;
   private readonly controlLock = new Mutex();
 
   constructor(
     private readonly site: SiteRecord,
     private readonly onLog?: (level: 'info' | 'warn' | 'error', msg: string) => void,
-    private readonly proxy?: ProxyConfig | null
+    private readonly proxy?: ProxyConfig | null,
+    private readonly onDisconnect?: (reason: string) => void
   ) {
     this.protocol = site.protocol;
   }
@@ -175,10 +184,70 @@ export class FtpAdapter implements RemoteAdapter {
     return this.client;
   }
 
+  private stopKeepalive(): void {
+    if (this.keepaliveTimer) {
+      clearInterval(this.keepaliveTimer);
+      this.keepaliveTimer = null;
+    }
+  }
+
+  private handleUnexpectedDrop(reason: string): void {
+    if (!this.connected || this.intentionalClose) return;
+    this.connected = false;
+    this.stopKeepalive();
+    this.onLog?.('warn', `FTP connection lost: ${reason}`);
+    this.onDisconnect?.(reason);
+  }
+
+  private attachSocketWatchers(client: Client): void {
+    const sock = (client.ftp as unknown as { socket?: import('node:net').Socket }).socket;
+    if (!sock) return;
+    sock.once('close', () => {
+      this.handleUnexpectedDrop('Connection closed by server (idle timeout or network drop)');
+    });
+    sock.once('error', (err) => {
+      this.handleUnexpectedDrop(err.message || 'FTP socket error');
+    });
+  }
+
+  private startKeepalive(): void {
+    this.stopKeepalive();
+    const intervalSec = Math.max(15, this.site.keepaliveSec ?? 30);
+    this.keepaliveTimer = setInterval(() => {
+      if (!this.connected || this.intentionalClose || !this.client || this.client.closed) {
+        if (!this.intentionalClose && this.connected) {
+          this.handleUnexpectedDrop('FTP control connection closed');
+        }
+        return;
+      }
+      // Never interrupt an active command on the control channel
+      if (this.controlLock.isBusy()) return;
+      void this.controlLock
+        .run(async () => {
+          if (!this.client || this.client.closed || !this.connected) return;
+          await this.client.send('NOOP');
+        })
+        .catch((err: unknown) => {
+          const msg = err instanceof Error ? err.message : String(err);
+          if (
+            !this.client ||
+            this.client.closed ||
+            /closed|421|timeout|econnreset|socket|fin|destroyed/i.test(msg)
+          ) {
+            this.handleUnexpectedDrop(msg || 'FTP keepalive failed');
+          }
+        });
+    }, intervalSec * 1000);
+    this.keepaliveTimer.unref?.();
+  }
+
   async connect(): Promise<string> {
+    this.intentionalClose = false;
     const client = await this.createConnectedClient();
     this.client = client;
     this.connected = true;
+    this.attachSocketWatchers(client);
+    this.startKeepalive();
     if (this.serverBanner) {
       this.onLog?.('info', `FTP greeting: ${this.serverBanner}`);
     }
@@ -186,7 +255,9 @@ export class FtpAdapter implements RemoteAdapter {
   }
 
   async disconnect(): Promise<void> {
+    this.intentionalClose = true;
     this.connected = false;
+    this.stopKeepalive();
     try {
       this.client?.close();
     } catch {

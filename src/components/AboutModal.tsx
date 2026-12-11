@@ -13,6 +13,7 @@ import { useAppStore } from '../store/useAppStore.js';
 import { api } from '../lib/api.js';
 import { formatBytes } from '../lib/format.js';
 import { tr } from '../lib/i18n.js';
+import appIconUrl from '../assets/app-icon.png';
 
 export function AboutModal() {
   const {
@@ -96,23 +97,13 @@ export function AboutModal() {
         <div className="space-y-4 p-5 text-[13px]">
           {/* Brand + Description */}
           <div className="flex items-start gap-4">
-            <div
-              className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl shadow-md"
-              style={{
-                background: 'linear-gradient(135deg, #2563eb 0%, #0ea5e9 100%)',
-                color: '#ffffff',
-              }}
-            >
-              <svg width="30" height="30" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                <path
-                  d="M5 17V7l7 10V7M15 8h4m-4 4h3.5M15 16h4"
-                  stroke="currentColor"
-                  strokeWidth="2.3"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
-            </div>
+            <img
+              src={appIconUrl}
+              alt="NeoFTP"
+              width={56}
+              height={56}
+              className="h-14 w-14 shrink-0 rounded-2xl shadow-md"
+            />
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2">
                 <span className="text-[18px] font-bold tracking-tight">NeoFTP</span>

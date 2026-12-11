@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import {
+  ArrowClockwise,
   ArrowsLeftRight,
+  BookmarkSimple,
   CloudArrowDown,
   Code,
   Command,
+  Copy,
   CopySimple,
   Desktop,
   DotsThreeVertical,
@@ -13,6 +16,8 @@ import {
   Layout,
   Minus,
   Palette,
+  Pause,
+  PencilSimple,
   Plug,
   Plus,
   Queue,
@@ -22,36 +27,41 @@ import {
   Square,
   TerminalWindow,
   Translate,
+  Trash,
+  WarningCircle,
   X,
 } from '@phosphor-icons/react';
-import { protocolShortLabel } from '../../server/types.js';
+import { protocolShortLabel, type PublicSite, type SessionSummary } from '../../server/types.js';
 import {
   LayoutPreset,
   PaneId,
   THEMES,
   useAppStore,
 } from '../store/useAppStore.js';
-import { tr } from '../lib/i18n.js';
+import { api } from '../lib/api.js';
+import { tr, type I18nKey } from '../lib/i18n.js';
+import { FloatingMenu } from './FloatingMenu.js';
 
 const PANE_ITEMS: Array<{
   id: PaneId;
-  labelKey: 'sites' | 'local' | 'remote' | 'editor' | 'queue' | 'console';
-  desc: string;
+  labelKey: I18nKey;
+  descKey: I18nKey;
   icon: typeof SidebarSimple;
 }> = [
-  { id: 'sites', labelKey: 'sites', desc: 'Site manager & bookmarks', icon: SidebarSimple },
-  { id: 'local', labelKey: 'local', desc: 'Local machine filesystem', icon: HardDrive },
-  { id: 'remote', labelKey: 'remote', desc: 'Connected server files', icon: Desktop },
-  { id: 'editor', labelKey: 'editor', desc: 'Fast inline editor & preview', icon: Code },
-  { id: 'transfers', labelKey: 'queue', desc: 'Concurrent transfer queue', icon: Queue },
-  { id: 'console', labelKey: 'console', desc: 'Activity log & SSH terminal', icon: TerminalWindow },
+  { id: 'sites', labelKey: 'sites', descKey: 'paneSitesDesc', icon: SidebarSimple },
+  { id: 'bookmarks', labelKey: 'bookmarks', descKey: 'paneBookmarksDesc', icon: BookmarkSimple },
+  { id: 'local', labelKey: 'local', descKey: 'paneLocalDesc', icon: HardDrive },
+  { id: 'remote', labelKey: 'remote', descKey: 'paneRemoteDesc', icon: Desktop },
+  { id: 'editor', labelKey: 'editor', descKey: 'paneEditorDesc', icon: Code },
+  { id: 'transfers', labelKey: 'queue', descKey: 'paneQueueDesc', icon: Queue },
+  { id: 'console', labelKey: 'console', descKey: 'paneConsoleDesc', icon: TerminalWindow },
 ];
 
-const PRESETS: Array<{ id: LayoutPreset; label: string; detail: string }> = [
-  { id: 'commander', label: 'Commander', detail: 'Dual panes + Queue' },
-  { id: 'explorer', label: 'Explorer', detail: 'Remote focus + Queue' },
-  { id: 'studio', label: 'Code Studio', detail: 'Remote + Editor + Shell' },
-  { id: 'operations', label: 'Full Ops', detail: 'Dual + Queue + Console' },
+const PRESETS: Array<{ id: LayoutPreset; labelKey: I18nKey; detailKey: I18nKey }> = [
+  { id: 'commander', labelKey: 'presetCommander', detailKey: 'presetCommanderDesc' },
+  { id: 'explorer', labelKey: 'presetExplorer', detailKey: 'presetExplorerDesc' },
+  { id: 'studio', labelKey: 'presetStudio', detailKey: 'presetStudioDesc' },
+  { id: 'operations', labelKey: 'presetOps', detailKey: 'presetOpsDesc' },
 ];
 
 export function TopBar() {
@@ -64,11 +74,17 @@ export function TopBar() {
     togglePane,
     setPaneVisible,
     applyPreset,
+    resetPaneOrder,
+    sites,
     sessions,
     activeSessionId,
     connectingSiteId,
     selectSession,
+    connectToSite,
+    reconnectSession,
     disconnectSession,
+    openEditSiteModal,
+    refreshSites,
     setSitesPopupOpen,
     setAiModalOpen,
     setSettingsModalOpen,
@@ -76,15 +92,21 @@ export function TopBar() {
     setSyncModalOpen,
     setCommandPaletteOpen,
     openTerminalAt,
+    confirmDialog,
+    toast,
     updateInfo,
     settings,
     transfers,
   } = useAppStore();
 
-  const [paneMenuOpen, setPaneMenuOpen] = useState(false);
   const [appMenuOpen, setAppMenuOpen] = useState(false);
+  const [panesExpanded, setPanesExpanded] = useState(true);
   const [isMaximized, setIsMaximized] = useState(false);
-  const paneRef = useRef<HTMLDivElement>(null);
+  const [tabCtx, setTabCtx] = useState<{
+    x: number;
+    y: number;
+    session: SessionSummary;
+  } | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
 
   const isDesktop = Boolean(window.neoftpDesktop?.isDesktop);
@@ -98,18 +120,15 @@ export function TopBar() {
   }, [showWinControls]);
 
   useEffect(() => {
-    if (!paneMenuOpen && !appMenuOpen) return;
+    if (!appMenuOpen) return;
     const onDown = (e: MouseEvent) => {
-      if (paneRef.current && !paneRef.current.contains(e.target as Node)) {
-        setPaneMenuOpen(false);
-      }
       if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
         setAppMenuOpen(false);
       }
     };
     window.addEventListener('mousedown', onDown);
     return () => window.removeEventListener('mousedown', onDown);
-  }, [paneMenuOpen, appMenuOpen]);
+  }, [appMenuOpen]);
 
   const activeSession = sessions.find((s) => s.id === activeSessionId) || null;
   const runningTransfers = transfers.filter(
@@ -121,6 +140,67 @@ export function TopBar() {
     totalBytes > 0 ? Math.min(99, Math.round((doneBytes / totalBytes) * 100)) : 0;
 
   const aiMode = settings.aiPolicy.mode;
+
+  const handleDuplicateSite = async (site: PublicSite) => {
+    try {
+      await api.createSite({
+        name: `${site.name} (Copy)`,
+        group: site.group,
+        protocol: site.protocol,
+        host: site.host,
+        port: site.port,
+        username: site.username,
+        authType: site.authType,
+        privateKeyPath: site.privateKeyPath,
+        defaultLocalDir: site.defaultLocalDir,
+        defaultRemoteDir: site.defaultRemoteDir,
+        s3Region: site.s3Region,
+        s3Bucket: site.s3Bucket,
+        s3ForcePathStyle: site.s3ForcePathStyle,
+        webdavBasePath: site.webdavBasePath,
+        color: site.color,
+        passive: site.passive,
+        verifyTls: site.verifyTls,
+        aiAllowed: site.aiAllowed,
+        notes: site.notes,
+      });
+      await refreshSites();
+      toast('success', `Duplicated "${site.name}"`);
+    } catch (err) {
+      toast('error', err instanceof Error ? err.message : 'Duplicate failed');
+    }
+  };
+
+  const handleToggleAi = async (site: PublicSite) => {
+    await api.updateSite(site.id, { aiAllowed: !site.aiAllowed });
+    await refreshSites();
+    toast('info', `${site.name}: AI Bridge ${!site.aiAllowed ? 'enabled' : 'disabled'}`);
+  };
+
+  const handleDeleteSite = async (site: PublicSite) => {
+    const ok = await confirmDialog({
+      title: tr(lang, 'deleteSite'),
+      message:
+        lang === 'fa'
+          ? `آیا می‌خواهید «${site.name}» را از لیست سایت‌ها حذف کنید؟`
+          : `Remove "${site.name}" from your encrypted vault?`,
+      detail: `${site.protocol.toUpperCase()} · ${site.username ? `${site.username}@` : ''}${site.host}:${site.port}`,
+      confirmLabel: tr(lang, 'deleteSite'),
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await api.deleteSite(site.id);
+      await refreshSites();
+      toast('info', `Deleted "${site.name}"`);
+    } catch (err) {
+      toast('error', err instanceof Error ? err.message : 'Delete failed');
+    }
+  };
+
+  const ctxSite = tabCtx?.session.siteId
+    ? sites.find((s) => s.id === tabCtx.session.siteId) || null
+    : null;
 
   return (
     <header
@@ -154,36 +234,67 @@ export function TopBar() {
         </button>
       </div>
 
-      {/* Center: Spacious Tab Strip */}
+      {/* Center: Spacious Tab Strip with Live Connection Status & Right-Click Menu */}
       <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto no-scrollbar px-0.5">
         {sessions.map((s) => {
           const active = s.id === activeSessionId;
+          const isDisconnected = s.status === 'disconnected';
+          const isReconnecting = s.status === 'reconnecting';
+          const borderCol = isDisconnected
+            ? 'var(--danger)'
+            : isReconnecting
+              ? 'var(--accent)'
+              : active
+                ? 'var(--success)'
+                : 'var(--border-subtle)';
           return (
             <div
               key={s.id}
               onClick={() => void selectSession(s.id)}
-              title={`${s.name} (${s.protocol.toUpperCase()} · ${s.host}:${s.port})`}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                setTabCtx({ x: e.clientX, y: e.clientY, session: s });
+              }}
+              title={
+                isDisconnected
+                  ? `${s.name} — Disconnected${s.disconnectReason ? `: ${s.disconnectReason}` : ''} (Right-click for options)`
+                  : `${s.name} (${s.protocol.toUpperCase()} · ${s.host}:${s.port}) · Right-click for options`
+              }
               className="neo-no-drag neo-transition group flex h-[30px] max-w-[220px] shrink-0 items-center gap-1.5 rounded-lg border px-2.5 text-[12.5px] cursor-pointer"
               style={{
-                backgroundColor: active ? 'var(--bg-surface)' : 'transparent',
-                borderColor: active ? 'var(--success)' : 'var(--border-subtle)',
-                color: active ? 'var(--text-primary)' : 'var(--text-secondary)',
+                backgroundColor: isDisconnected
+                  ? 'var(--danger-soft)'
+                  : active
+                    ? 'var(--bg-surface)'
+                    : 'transparent',
+                borderColor: borderCol,
+                color: isDisconnected
+                  ? 'var(--danger)'
+                  : active
+                    ? 'var(--text-primary)'
+                    : 'var(--text-secondary)',
               }}
             >
-              <span
-                className="h-2 w-2 shrink-0 rounded-full"
-                style={{
-                  backgroundColor: 'var(--success)',
-                  boxShadow: active ? '0 0 6px rgba(16, 185, 129, 0.75)' : 'none',
-                }}
-              />
+              {isReconnecting ? (
+                <SpinnerGap size={11} weight="bold" className="shrink-0 animate-spin" style={{ color: 'var(--accent)' }} />
+              ) : isDisconnected ? (
+                <WarningCircle size={12} weight="fill" className="shrink-0" style={{ color: 'var(--danger)' }} />
+              ) : (
+                <span
+                  className="h-2 w-2 shrink-0 rounded-full"
+                  style={{
+                    backgroundColor: 'var(--success)',
+                    boxShadow: active ? '0 0 6px rgba(16, 185, 129, 0.75)' : 'none',
+                  }}
+                />
+              )}
               <span className="truncate font-medium">{s.name}</span>
               <span className="shrink-0 font-mono text-[9.5px] uppercase opacity-65">
                 {protocolShortLabel(s.protocol)}
               </span>
               <button
                 type="button"
-                title="Disconnect session"
+                title={tr(lang, 'disconnect')}
                 onClick={(e) => {
                   e.stopPropagation();
                   void disconnectSession(s.id);
@@ -218,7 +329,7 @@ export function TopBar() {
         />
       </div>
 
-      {/* Right: Update Badge + Terminal + Panes + Unified App Menu + Window Controls */}
+      {/* Right: Update Badge + Transfer Badge + Terminal + Unified App Menu (incl. Panes) + Window Controls */}
       <div className="neo-no-drag flex shrink-0 items-center gap-1">
         {/* Live GitHub Update Available Badge */}
         {updateInfo?.hasUpdate && (
@@ -242,7 +353,7 @@ export function TopBar() {
         {runningTransfers.length > 0 && (
           <button
             type="button"
-            title="Show Transfer Queue"
+            title={tr(lang, 'transferQueue')}
             onClick={() => setPaneVisible('transfers', true)}
             className="neo-transition inline-flex h-[28px] items-center gap-1.5 rounded-lg px-2 font-mono text-[11px] font-semibold tabular-nums cursor-pointer"
             style={{
@@ -259,7 +370,7 @@ export function TopBar() {
         {activeSession?.supportsTerminal && (
           <button
             type="button"
-            title="Open live SSH Terminal for active session"
+            title={tr(lang, 'openTerminalHere')}
             onClick={() => openTerminalAt(activeSession.id)}
             className="neo-transition flex h-[28px] items-center gap-1 rounded-lg border px-2 text-[12px] font-medium cursor-pointer hover:bg-black/5 dark:hover:bg-white/10"
             style={{
@@ -273,135 +384,13 @@ export function TopBar() {
           </button>
         )}
 
-        {/* Compact Panes Popover */}
-        <div className="relative" ref={paneRef}>
-          <button
-            type="button"
-            title="Toggle workspace panes & layouts"
-            onClick={() => {
-              setAppMenuOpen(false);
-              setPaneMenuOpen((o) => !o);
-            }}
-            className="neo-transition flex h-[28px] items-center gap-1.5 rounded-lg border px-2 text-[12px] font-medium cursor-pointer"
-            style={{
-              backgroundColor: paneMenuOpen ? 'var(--bg-hover)' : 'var(--bg-surface)',
-              borderColor: 'var(--border-subtle)',
-              color: 'var(--text-primary)',
-            }}
-          >
-            <Layout size={14} weight="duotone" style={{ color: 'var(--accent)' }} />
-            <span className="hidden sm:inline">{tr(lang, 'panes')}</span>
-          </button>
-
-          {paneMenuOpen && (
-            <div
-              dir={lang === 'fa' ? 'rtl' : 'ltr'}
-              className="absolute right-0 top-9 z-50 w-72 rounded-xl p-3"
-              style={{
-                backgroundColor: 'var(--bg-elevated)',
-                boxShadow: 'var(--shadow-popover)',
-              }}
-            >
-              <div
-                className="mb-2 text-[11.5px] font-semibold"
-                style={{ color: 'var(--text-secondary)' }}
-              >
-                {tr(lang, 'workspacePanes')}
-              </div>
-              <div className="space-y-0.5">
-                {PANE_ITEMS.map((item) => {
-                  const Icon = item.icon;
-                  const on = panes[item.id];
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => togglePane(item.id)}
-                      className="neo-transition flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-start cursor-pointer hover:bg-black/5 dark:hover:bg-white/5"
-                    >
-                      <div className="flex items-center gap-2.5">
-                        <Icon
-                          size={15}
-                          weight={on ? 'duotone' : 'regular'}
-                          style={{ color: on ? 'var(--accent)' : 'var(--text-muted)' }}
-                        />
-                        <div>
-                          <div className="text-[12.5px] font-medium leading-tight">
-                            {tr(lang, item.labelKey)}
-                          </div>
-                          <div className="text-[10.5px]" style={{ color: 'var(--text-muted)' }}>
-                            {item.desc}
-                          </div>
-                        </div>
-                      </div>
-                      <div
-                        dir="ltr"
-                        className="neo-transition flex h-4.5 w-8 items-center rounded-full p-0.5"
-                        style={{
-                          backgroundColor: on ? 'var(--accent)' : 'var(--border-strong)',
-                        }}
-                      >
-                        <div
-                          className="neo-transition h-3.5 w-3.5 rounded-full bg-white"
-                          style={{
-                            transform: on ? 'translateX(14px)' : 'translateX(0)',
-                          }}
-                        />
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-
-              <div
-                className="my-2.5 border-t"
-                style={{ borderColor: 'var(--border-subtle)' }}
-              />
-              <div
-                className="mb-1.5 text-[11.5px] font-semibold"
-                style={{ color: 'var(--text-secondary)' }}
-              >
-                {tr(lang, 'quickLayouts')}
-              </div>
-              <div className="grid grid-cols-2 gap-1.5">
-                {PRESETS.map((p) => (
-                  <button
-                    key={p.id}
-                    type="button"
-                    onClick={() => {
-                      applyPreset(p.id);
-                      setPaneMenuOpen(false);
-                    }}
-                    className="neo-transition rounded-lg border px-2 py-1.5 text-start cursor-pointer hover:border-blue-500/50"
-                    style={{
-                      backgroundColor: 'var(--bg-surface)',
-                      borderColor: 'var(--border-subtle)',
-                    }}
-                  >
-                    <div className="text-[12px] font-medium">{p.label}</div>
-                    <div
-                      className="truncate text-[10px]"
-                      style={{ color: 'var(--text-muted)' }}
-                    >
-                      {p.detail}
-                    </div>
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* Unified Compact App Menu */}
+        {/* Unified Compact App Menu (Tools + Panes + Layouts + Language + 10 Themes) */}
         <div className="relative" ref={menuRef}>
           <button
             type="button"
-            title="Tools, Themes, Language & Settings"
+            title="Panes, Tools, Themes, Language & Settings"
             aria-label="Tools, Themes & Settings"
-            onClick={() => {
-              setPaneMenuOpen(false);
-              setAppMenuOpen((o) => !o);
-            }}
+            onClick={() => setAppMenuOpen((o) => !o)}
             className="neo-transition relative flex h-[28px] w-[30px] items-center justify-center rounded-lg border cursor-pointer"
             style={{
               backgroundColor: appMenuOpen ? 'var(--bg-hover)' : 'var(--bg-surface)',
@@ -421,12 +410,13 @@ export function TopBar() {
           {appMenuOpen && (
             <div
               dir={lang === 'fa' ? 'rtl' : 'ltr'}
-              className="absolute right-0 top-9 z-50 w-72 rounded-xl p-2 text-[12.5px]"
+              className="absolute right-0 top-9 z-50 max-h-[calc(100vh-56px)] w-76 overflow-y-auto rounded-xl p-2 text-[12.5px]"
               style={{
                 backgroundColor: 'var(--bg-elevated)',
                 boxShadow: 'var(--shadow-popover)',
               }}
             >
+              {/* Core Tools */}
               <button
                 type="button"
                 disabled={!activeSessionId}
@@ -541,6 +531,114 @@ export function TopBar() {
                 style={{ borderColor: 'var(--border-subtle)' }}
               />
 
+              {/* Workspace Panes & Quick Layouts (moved inside the 3-dots menu) */}
+              <button
+                type="button"
+                onClick={() => setPanesExpanded((v) => !v)}
+                className="mb-1 flex w-full items-center justify-between rounded-lg px-2 py-1 text-[11px] font-semibold cursor-pointer hover:bg-black/5 dark:hover:bg-white/5"
+                style={{ color: 'var(--text-muted)' }}
+              >
+                <span className="flex items-center gap-1.5">
+                  <Layout size={13} style={{ color: 'var(--accent)' }} />
+                  <span>{tr(lang, 'workspacePanes')}</span>
+                </span>
+                <span className="text-[10px]">{panesExpanded ? '▾' : '▸'}</span>
+              </button>
+
+              {panesExpanded && (
+                <div className="mb-2 space-y-0.5 px-0.5">
+                  {PANE_ITEMS.map((item) => {
+                    const Icon = item.icon;
+                    const on = panes[item.id];
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => togglePane(item.id)}
+                        className="neo-transition flex w-full items-center justify-between rounded-lg px-2 py-1 text-start cursor-pointer hover:bg-black/5 dark:hover:bg-white/5"
+                      >
+                        <div className="flex items-center gap-2">
+                          <Icon
+                            size={14}
+                            weight={on ? 'duotone' : 'regular'}
+                            style={{ color: on ? 'var(--accent)' : 'var(--text-muted)' }}
+                          />
+                          <div>
+                            <div className="text-[12px] font-medium leading-tight">
+                              {tr(lang, item.labelKey)}
+                            </div>
+                            <div className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                              {tr(lang, item.descKey)}
+                            </div>
+                          </div>
+                        </div>
+                        <div
+                          dir="ltr"
+                          className="neo-transition flex h-4 w-7 items-center rounded-full p-0.5"
+                          style={{
+                            backgroundColor: on ? 'var(--accent)' : 'var(--border-strong)',
+                          }}
+                        >
+                          <div
+                            className="neo-transition h-3 w-3 rounded-full bg-white"
+                            style={{
+                              transform: on ? 'translateX(12px)' : 'translateX(0)',
+                            }}
+                          />
+                        </div>
+                      </button>
+                    );
+                  })}
+
+                  <div className="mt-1.5 grid grid-cols-2 gap-1 pt-1">
+                    {PRESETS.map((p) => (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() => {
+                          applyPreset(p.id);
+                          setAppMenuOpen(false);
+                        }}
+                        className="neo-transition rounded-lg border px-2 py-1 text-start cursor-pointer hover:border-blue-500/50"
+                        style={{
+                          backgroundColor: 'var(--bg-surface)',
+                          borderColor: 'var(--border-subtle)',
+                        }}
+                      >
+                        <div className="text-[11.5px] font-medium">{tr(lang, p.labelKey)}</div>
+                        <div
+                          className="truncate text-[9.5px]"
+                          style={{ color: 'var(--text-muted)' }}
+                        >
+                          {tr(lang, p.detailKey)}
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      resetPaneOrder();
+                      toast('info', tr(lang, 'resetLayout'));
+                    }}
+                    className="mt-1 flex w-full items-center justify-center gap-1.5 rounded-lg border px-2 py-1 text-[11px] font-medium hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer"
+                    style={{
+                      borderColor: 'var(--border-subtle)',
+                      color: 'var(--text-secondary)',
+                    }}
+                  >
+                    <ArrowClockwise size={12} />
+                    <span>{tr(lang, 'resetLayout')}</span>
+                  </button>
+                </div>
+              )}
+
+              <div
+                className="my-2 border-t"
+                style={{ borderColor: 'var(--border-subtle)' }}
+              />
+
               {/* Language Switcher */}
               <div className="mb-2 flex items-center justify-between px-2">
                 <span
@@ -591,7 +689,7 @@ export function TopBar() {
                 <Palette size={13} style={{ color: 'var(--accent)' }} />
                 <span>{tr(lang, 'theme')}</span>
               </div>
-              <div className="grid max-h-48 grid-cols-2 gap-1 overflow-y-auto px-1">
+              <div className="grid max-h-40 grid-cols-2 gap-1 overflow-y-auto px-1">
                 {THEMES.map((t) => {
                   const active = t.id === themeId;
                   return (
@@ -662,6 +760,141 @@ export function TopBar() {
           </div>
         )}
       </div>
+
+      {/* Right-Click Context Menu for Open Session Tabs (same rich actions as Sites sidebar) */}
+      {tabCtx && (
+        <FloatingMenu
+          x={tabCtx.x}
+          y={tabCtx.y}
+          onClose={() => setTabCtx(null)}
+          className="w-52"
+        >
+          <div dir={lang === 'fa' ? 'rtl' : 'ltr'}>
+            <button
+              type="button"
+              onClick={() => {
+                const sid = tabCtx.session.id;
+                setTabCtx(null);
+                void reconnectSession(sid);
+              }}
+              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-start hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+            >
+              <ArrowClockwise size={14} weight="bold" style={{ color: 'var(--accent)' }} />
+              <span>{tr(lang, 'reconnect')}</span>
+            </button>
+
+            {ctxSite && (
+              <button
+                type="button"
+                onClick={() => {
+                  const siteId = ctxSite.id;
+                  setTabCtx(null);
+                  void connectToSite(siteId, { forceNewTab: true });
+                }}
+                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-start hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+              >
+                <Plus size={14} />
+                <span>{tr(lang, 'openNewTab')}</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => {
+                const sid = tabCtx.session.id;
+                setTabCtx(null);
+                void disconnectSession(sid);
+              }}
+              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-start hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+            >
+              <Pause size={14} weight="fill" style={{ color: 'var(--warn)' }} />
+              <span>{tr(lang, 'disconnect')}</span>
+            </button>
+
+            <div className="my-1 border-t" style={{ borderColor: 'var(--border-subtle)' }} />
+
+            <button
+              type="button"
+              onClick={() => {
+                void navigator.clipboard.writeText(
+                  `${tabCtx.session.host}:${tabCtx.session.port}`
+                );
+                toast('info', `${tabCtx.session.host}:${tabCtx.session.port}`);
+                setTabCtx(null);
+              }}
+              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-start hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+            >
+              <Copy size={14} />
+              <span>{tr(lang, 'copyHost')}</span>
+            </button>
+
+            {ctxSite && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = ctxSite;
+                    setTabCtx(null);
+                    openEditSiteModal(target);
+                  }}
+                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-start hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+                >
+                  <PencilSimple size={14} />
+                  <span>{tr(lang, 'editSite')}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = ctxSite;
+                    setTabCtx(null);
+                    void handleDuplicateSite(target);
+                  }}
+                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-start hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+                >
+                  <Copy size={14} />
+                  <span>{tr(lang, 'duplicateSite')}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = ctxSite;
+                    setTabCtx(null);
+                    void handleToggleAi(target);
+                  }}
+                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-start hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+                >
+                  <Robot
+                    size={14}
+                    style={{ color: ctxSite.aiAllowed ? 'var(--accent)' : undefined }}
+                  />
+                  <span>
+                    {ctxSite.aiAllowed
+                      ? tr(lang, 'disableAiBridge')
+                      : tr(lang, 'allowAiBridge')}
+                  </span>
+                </button>
+
+                <div className="my-1 border-t" style={{ borderColor: 'var(--border-subtle)' }} />
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = ctxSite;
+                    setTabCtx(null);
+                    void handleDeleteSite(target);
+                  }}
+                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-start text-red-500 hover:bg-red-500/10 cursor-pointer"
+                >
+                  <Trash size={14} />
+                  <span>{tr(lang, 'delete')}</span>
+                </button>
+              </>
+            )}
+          </div>
+        </FloatingMenu>
+      )}
     </header>
   );
 }

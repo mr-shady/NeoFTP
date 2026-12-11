@@ -29,6 +29,7 @@ import {
 import { SITE_COLORS, siteColorHex, useAppStore } from '../store/useAppStore.js';
 import { api } from '../lib/api.js';
 import { parseConnectionUri } from '../lib/format.js';
+import { tr } from '../lib/i18n.js';
 
 const PROTOCOL_CARDS: Array<{
   id: Protocol;
@@ -56,6 +57,7 @@ export function SiteModal() {
   const {
     siteModalOpen,
     editingSite,
+    lang,
     closeSiteModal,
     refreshSites,
     connectToSite,
@@ -351,10 +353,10 @@ export function SiteModal() {
   };
 
   const tabs: Array<{ id: SiteTab; label: string; icon: typeof Lock }> = [
-    { id: 'connection', label: 'Connection', icon: Lock },
-    { id: 'directories', label: 'Directories & View', icon: FolderOpen },
-    { id: 'proxy', label: 'Proxy & Tunnel', icon: Globe },
-    { id: 'advanced', label: 'Advanced & AI', icon: Sliders },
+    { id: 'connection', label: tr(lang, 'siteTabConnection'), icon: Lock },
+    { id: 'directories', label: tr(lang, 'siteTabDirectories'), icon: FolderOpen },
+    { id: 'proxy', label: tr(lang, 'siteTabProxy'), icon: Globe },
+    { id: 'advanced', label: tr(lang, 'siteTabAdvanced'), icon: Sliders },
   ];
 
   const isSsh = isSshProtocol(protocol);
@@ -396,10 +398,12 @@ export function SiteModal() {
         >
           <div>
             <h2 className="text-[15.5px] font-semibold">
-              {editingSite ? `Edit site · ${editingSite.name}` : 'New site'}
+              {editingSite ? `${tr(lang, 'editSite')} · ${editingSite.name}` : tr(lang, 'newSite')}
             </h2>
             <p className="text-[12px]" style={{ color: 'var(--text-muted)' }}>
-              Passwords, SSH keys, and proxy credentials are encrypted with AES-256-GCM.
+              {lang === 'fa'
+                ? 'رمزهای عبور، کلیدهای SSH و اطلاعات پروکسی با رمزنگاری AES-256-GCM ذخیره می‌شوند.'
+                : 'Passwords, SSH keys, and proxy credentials are encrypted with AES-256-GCM.'}
             </p>
           </div>
           <button
@@ -470,7 +474,7 @@ export function SiteModal() {
               {/* Categorized Protocol Grid */}
               <div>
                 <div className="mb-1.5 text-[12px] font-medium" style={{ color: 'var(--text-secondary)' }}>
-                  Connection type
+                  {tr(lang, 'siteConnectionType')}
                 </div>
                 <div className="grid grid-cols-3 gap-1.5">
                   {PROTOCOL_CARDS.map((p) => {
@@ -519,7 +523,7 @@ export function SiteModal() {
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <div className="sm:col-span-2">
                   <label className="mb-1 block text-[12px] font-medium" style={{ color: 'var(--text-secondary)' }}>
-                    Site name
+                    {tr(lang, 'siteName')}
                   </label>
                   <input
                     type="text"
@@ -535,7 +539,7 @@ export function SiteModal() {
                 </div>
                 <div>
                   <label className="mb-1 block text-[12px] font-medium" style={{ color: 'var(--text-secondary)' }}>
-                    Folder / Group
+                    {tr(lang, 'siteGroup')}
                   </label>
                   <input
                     type="text"
@@ -571,7 +575,7 @@ export function SiteModal() {
                 </div>
                 <div className="sm:col-span-3">
                   <label className="mb-1 block text-[12px] font-medium" style={{ color: 'var(--text-secondary)' }}>
-                    Port
+                    {tr(lang, 'sitePort')}
                   </label>
                   <input
                     type="number"
@@ -842,7 +846,7 @@ export function SiteModal() {
 
               <div>
                 <div className="mb-1.5 flex items-center justify-between text-[12px] font-medium" style={{ color: 'var(--text-secondary)' }}>
-                  <span>Avatar color</span>
+                  <span>{tr(lang, 'siteAvatarColor')}</span>
                   <span className="text-[11px] font-normal" style={{ color: 'var(--text-muted)' }}>
                     {SITE_COLORS.find((c) => c.id === color)?.label || color}
                   </span>
@@ -1416,7 +1420,7 @@ export function SiteModal() {
             }}
           >
             <Lightning size={15} weight="duotone" style={{ color: 'var(--accent)' }} />
-            <span>{testing ? 'Testing...' : 'Test connection'}</span>
+            <span>{testing ? tr(lang, 'testing') : tr(lang, 'testConnection')}</span>
           </button>
 
           <div className="flex items-center gap-2">
@@ -1429,7 +1433,7 @@ export function SiteModal() {
                 borderColor: 'var(--border-subtle)',
               }}
             >
-              Cancel
+              {tr(lang, 'cancel')}
             </button>
             <button
               type="button"
@@ -1441,7 +1445,7 @@ export function SiteModal() {
                 borderColor: 'var(--border-strong)',
               }}
             >
-              Save
+              {tr(lang, 'save')}
             </button>
             <button
               type="button"
@@ -1451,7 +1455,7 @@ export function SiteModal() {
               style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-fg)' }}
             >
               <Plug size={15} weight="bold" />
-              <span>Save & connect</span>
+              <span>{tr(lang, 'saveAndConnect')}</span>
             </button>
           </div>
         </div>

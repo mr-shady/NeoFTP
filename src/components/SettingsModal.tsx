@@ -17,6 +17,7 @@ import type {
 } from '../../server/types.js';
 import { THEMES, useAppStore } from '../store/useAppStore.js';
 import { api } from '../lib/api.js';
+import { tr } from '../lib/i18n.js';
 import { FileEntryIcon, FolderSvg, ParentFolderSvg } from './FileIcons.js';
 
 type SettingsTab = 'appearance' | 'general' | 'transfers' | 'editor' | 'network';
@@ -203,11 +204,11 @@ export function SettingsModal() {
   };
 
   const nav: Array<{ id: SettingsTab; label: string; icon: typeof GearSix }> = [
-    { id: 'appearance', label: 'Themes & Icons', icon: Palette },
-    { id: 'editor', label: 'Editors & Preview', icon: Code },
-    { id: 'general', label: 'Behavior', icon: SlidersHorizontal },
-    { id: 'transfers', label: 'Transfers', icon: ArrowsLeftRight },
-    { id: 'network', label: 'Network & Proxy', icon: Globe },
+    { id: 'appearance', label: tr(lang, 'settingsTabAppearance'), icon: Palette },
+    { id: 'editor', label: tr(lang, 'settingsTabEditors'), icon: Code },
+    { id: 'general', label: tr(lang, 'settingsTabBehavior'), icon: SlidersHorizontal },
+    { id: 'transfers', label: tr(lang, 'settingsTabTransfers'), icon: ArrowsLeftRight },
+    { id: 'network', label: tr(lang, 'settingsTabNetwork'), icon: Globe },
   ];
 
   const vsCodeInstalled = detectedEditors.some((e) => e.id === 'vscode');
@@ -231,7 +232,7 @@ export function SettingsModal() {
         >
           <div className="flex items-center gap-2">
             <GearSix size={18} weight="duotone" style={{ color: 'var(--accent)' }} />
-            <h2 className="text-[15.5px] font-semibold">Settings</h2>
+            <h2 className="text-[15.5px] font-semibold">{tr(lang, 'settings')}</h2>
           </div>
           <button
             type="button"
@@ -258,7 +259,7 @@ export function SettingsModal() {
                   key={item.id}
                   type="button"
                   onClick={() => setTab(item.id)}
-                  className="neo-transition flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-[13px] font-medium cursor-pointer"
+                  className="neo-transition flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-start text-[13px] font-medium cursor-pointer"
                   style={{
                     backgroundColor: active ? 'var(--accent-soft)' : 'transparent',
                     color: active ? 'var(--accent)' : 'var(--text-secondary)',
@@ -312,7 +313,9 @@ export function SettingsModal() {
                 </div>
 
                 <div>
-                  <div className="mb-2 font-semibold">Color theme (10 themes)</div>
+                  <div className="mb-2 font-semibold">
+                    {tr(lang, 'settingsColorTheme')} (10)
+                  </div>
                   <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
                     {THEMES.map((t) => {
                       const active = themeId === t.id;
@@ -344,7 +347,9 @@ export function SettingsModal() {
                 </div>
 
                 <div>
-                  <div className="mb-2 font-semibold">File & folder icon pack (5 packs)</div>
+                  <div className="mb-2 font-semibold">
+                    {tr(lang, 'settingsIconPack')} (5)
+                  </div>
                   <div className="space-y-2">
                     {ICON_PACKS.map((p) => {
                       const active = iconPack === p.id;
@@ -558,7 +563,7 @@ export function SettingsModal() {
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <div>
                     <label className="mb-1 block text-[12px] font-medium" style={{ color: 'var(--text-secondary)' }}>
-                      Default file view mode
+                      {tr(lang, 'settingsDefaultView')}
                     </label>
                     <select
                       value={defaultViewMode}
@@ -569,17 +574,17 @@ export function SettingsModal() {
                         borderColor: 'var(--border-subtle)',
                       }}
                     >
-                      <option value="details">Details list</option>
-                      <option value="list-thumbs">List with thumbnails</option>
-                      <option value="small-icons">Small icons</option>
-                      <option value="medium-thumbs">Medium thumbnails</option>
-                      <option value="large-thumbs">Large thumbnails</option>
+                      <option value="details">{tr(lang, 'viewDetails')}</option>
+                      <option value="list-thumbs">{tr(lang, 'viewListThumbs')}</option>
+                      <option value="small-icons">{tr(lang, 'viewSmallIcons')}</option>
+                      <option value="medium-thumbs">{tr(lang, 'viewMediumThumbs')}</option>
+                      <option value="large-thumbs">{tr(lang, 'viewLargeThumbs')}</option>
                     </select>
                   </div>
 
                   <div>
                     <label className="mb-1 block text-[12px] font-medium" style={{ color: 'var(--text-secondary)' }}>
-                      Double-click on file
+                      {tr(lang, 'settingsDoubleClick')}
                     </label>
                     <select
                       value={doubleClickAction}
@@ -607,9 +612,11 @@ export function SettingsModal() {
                 >
                   <label className="flex items-center justify-between cursor-pointer">
                     <div>
-                      <div className="font-medium">Show hidden files & dotfiles</div>
+                      <div className="font-medium">{tr(lang, 'settingsShowHiddenFiles')}</div>
                       <div className="text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
-                        Display files starting with a dot (.env, .htaccess) by default
+                        {lang === 'fa'
+                          ? 'فایل‌های شروع‌شده با نقطه (.env، .htaccess) به‌صورت پیش‌فرض نمایش داده شوند'
+                          : 'Display files starting with a dot (.env, .htaccess) by default'}
                       </div>
                     </div>
                     <input
@@ -621,9 +628,11 @@ export function SettingsModal() {
                   </label>
                   <label className="flex items-center justify-between cursor-pointer">
                     <div>
-                      <div className="font-medium">Show hidden folders</div>
+                      <div className="font-medium">{tr(lang, 'settingsShowHiddenFolders')}</div>
                       <div className="text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
-                        Display dot-folders (.git, .ssh, .cache, .well-known) in file panes & tree
+                        {lang === 'fa'
+                          ? 'پوشه‌های شروع‌شده با نقطه (.git، .cache، .cpanel) در لیست و درخت پوشه‌ها نمایش داده شوند'
+                          : 'Display dot-folders (.git, .ssh, .cache, .well-known) in file panes & tree'}
                       </div>
                     </div>
                     <input
@@ -643,14 +652,16 @@ export function SettingsModal() {
                       className="text-[12px] font-medium hover:underline cursor-pointer"
                       style={{ color: 'var(--accent)' }}
                     >
-                      About NeoFTP & Check for Updates →
+                      {tr(lang, 'aboutUpdates')} →
                     </button>
                   </div>
                   <label className="flex items-center justify-between cursor-pointer">
                     <div>
-                      <div className="font-medium">Confirm before deleting files</div>
+                      <div className="font-medium">{tr(lang, 'settingsConfirmDelete')}</div>
                       <div className="text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
-                        Show a themed confirmation dialog before local or remote deletion
+                        {lang === 'fa'
+                          ? 'پیش از حذف فایل یا پوشه پنجره تأیید نمایش داده شود'
+                          : 'Show a themed confirmation dialog before local or remote deletion'}
                       </div>
                     </div>
                     <input
@@ -917,7 +928,7 @@ export function SettingsModal() {
               borderColor: 'var(--border-subtle)',
             }}
           >
-            Cancel
+            {tr(lang, 'cancel')}
           </button>
           <button
             type="button"
@@ -926,7 +937,7 @@ export function SettingsModal() {
             className="h-9 rounded-lg px-4 text-[13px] font-semibold cursor-pointer disabled:opacity-50"
             style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-fg)' }}
           >
-            {saving ? 'Saving...' : 'Save settings'}
+            {saving ? '...' : tr(lang, 'saveSettings')}
           </button>
         </div>
       </div>

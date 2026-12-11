@@ -2,6 +2,7 @@ import { Suspense, lazy, useEffect, useState } from 'react';
 import {
   Code,
   Copy,
+  DotsSixVertical,
   DownloadSimple,
   Eye,
   FloppyDisk,
@@ -15,13 +16,21 @@ import {
 import { isImageFile, useAppStore } from '../store/useAppStore.js';
 import { api } from '../lib/api.js';
 import { formatBytes, formatDate } from '../lib/format.js';
+import { tr } from '../lib/i18n.js';
 
 // Lazy-load CodeMirror 6 on first code file open for fast desktop startup
 const CodeMirrorHost = lazy(() => import('./CodeMirrorHost.js'));
 
-export function QuickEditorPane({ width }: { width: number }) {
+export function QuickEditorPane({
+  width,
+  side = 'trailing',
+}: {
+  width: number;
+  side?: 'leading' | 'trailing';
+}) {
   const {
     theme,
+    lang,
     settings,
     editorDoc,
     inspectedEntry,
@@ -82,24 +91,33 @@ export function QuickEditorPane({ width }: { width: number }) {
         backgroundColor: 'var(--bg-surface)',
         borderColor: 'var(--border-subtle)',
       }}
-      className="flex h-full shrink-0 flex-col border-l overflow-hidden"
+      className={`flex h-full shrink-0 flex-col overflow-hidden ${
+        side === 'leading' ? 'border-e' : 'border-s'
+      }`}
     >
-      {/* Header */}
+      {/* Draggable Header */}
       <div
-        className="flex h-11 shrink-0 items-center justify-between gap-2 border-b px-3 select-none"
+        draggable
+        title={tr(lang, 'dragPaneToReorder')}
+        onDragStart={(e) => {
+          e.dataTransfer.effectAllowed = 'move';
+          e.dataTransfer.setData('application/x-neoftp-pane', 'editor');
+        }}
+        className="flex h-11 shrink-0 cursor-grab items-center justify-between gap-2 border-b px-2.5 select-none active:cursor-grabbing"
         style={{
           backgroundColor: 'var(--bg-chrome)',
           borderColor: 'var(--border-subtle)',
         }}
       >
-        <div className="flex min-w-0 items-center gap-2">
+        <div className="flex min-w-0 items-center gap-1.5">
+          <DotsSixVertical size={13} weight="bold" style={{ color: 'var(--text-muted)' }} className="shrink-0 opacity-55" />
           {editorDoc && (editorDoc.mediaKind === 'image' || editorDoc.mediaKind === 'svg') ? (
             <ImageIcon size={15} weight="duotone" style={{ color: 'var(--accent)' }} />
           ) : (
             <Code size={15} style={{ color: 'var(--accent)' }} />
           )}
           <span className="truncate text-[12.5px] font-semibold">
-            {editorDoc ? editorDoc.name : 'Preview & Editor'}
+            {editorDoc ? editorDoc.name : tr(lang, 'previewEditor')}
           </span>
           {editorDoc && (
             <span

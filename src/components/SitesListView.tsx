@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowClockwise,
   CaretDown,
   CaretRight,
   Copy,
@@ -23,6 +24,7 @@ import { siteColorHex, useAppStore } from '../store/useAppStore.js';
 import { api } from '../lib/api.js';
 import { tr } from '../lib/i18n.js';
 import { FolderSvg } from './FileIcons.js';
+import { FloatingMenu } from './FloatingMenu.js';
 import type { PublicSite } from '../../server/types.js';
 
 interface SitesListViewProps {
@@ -100,11 +102,16 @@ export function SitesListView({
   const {
     sites,
     sessions,
+    activeSessionId,
+    panes,
     settings,
     lang,
     connectingSiteId,
     iconPack,
     connectToSite,
+    selectSession,
+    reconnectSession,
+    setPaneVisible,
     disconnectSite,
     openNewSiteModal,
     openEditSiteModal,
@@ -581,7 +588,7 @@ export function SitesListView({
             {grouped.map(([groupName, groupSites]) => {
               const isCollapsed = collapsed[groupName];
               const connectedInGroup = groupSites.filter((s) =>
-                sessions.some((sess) => sess.siteId === s.id)
+                sessions.some((sess) => sess.siteId === s.id && sess.status === 'connected')
               ).length;
               const isGroupDropBefore =
                 dropTarget?.kind === 'group' &&
@@ -702,8 +709,20 @@ export function SitesListView({
                   {!isCollapsed && (
                     <div className="mt-1 space-y-1 pl-1">
                       {groupSites.map((site) => {
-                        const isConnected = sessions.some((sess) => sess.siteId === site.id);
-                        const isConnecting = connectingSiteId === site.id;
+                        const siteSessions = sessions.filter((sess) => sess.siteId === site.id);
+                        const primarySession =
+                          siteSessions.find((sess) => sess.id === activeSessionId) ||
+                          siteSessions.find((sess) => sess.status === 'connected') ||
+                          siteSessions[0] ||
+                          null;
+                        const isConnected = siteSessions.some((sess) => sess.status === 'connected');
+                        const isReconnecting = siteSessions.some(
+                          (sess) => sess.status === 'reconnecting'
+                        );
+                        const isDisconnected = !isConnected && !isReconnecting && siteSessions.length > 0;
+                        const isConnecting = connectingSiteId === site.id || isReconnecting;
+                        const isActiveTab =
+                          primarySession !== null && primarySession.id === activeSessionId;
                         const isDropBefore =
                           dropTarget?.kind === 'site' &&
                           dropTarget.siteId === site.id &&
@@ -716,7 +735,11 @@ export function SitesListView({
                         const isDarkAvatar = site.color === 'black' || site.color === 'charcoal';
                         const tooltip = `${site.name}\n${site.protocol.toUpperCase()} · ${
                           site.username ? `${site.username}@` : ''
-                        }${site.host}:${site.port}\nDouble-click to connect · Drag to reorder · Right-click for options`;
+                        }${site.host}:${site.port}\n${
+                          primarySession
+                            ? 'Click to open active tab · Right-click for options'
+                            : 'Double-click to connect · Drag to reorder · Right-click for options'
+                        }`;
 
                         return (
                           <div key={site.id} className="relative">
@@ -773,33 +796,42 @@ export function SitesListView({
                                   void commitGroupDrop(d.groupName, groupName, 'after');
                                 }
                               }}
+                              onClick={() => {
+                                // Single click switches directly to this site's active tab when already open
+                                if (primarySession) {
+                                  if (!panes.remote) setPaneVisible('remote', true);
+                                  void selectSession(primarySession.id);
+                                }
+                              }}
                               onDoubleClick={() => void connectToSite(site.id)}
                               onContextMenu={(e) => {
                                 e.preventDefault();
-                                setCtx({
-                                  x: Math.min(e.clientX, window.innerWidth - 210),
-                                  y: Math.min(e.clientY, window.innerHeight - 260),
-                                  site,
-                                });
+                                setCtx({ x: e.clientX, y: e.clientY, site });
                               }}
                               title={tooltip}
                               className="neo-transition group relative flex items-center gap-2 rounded-lg border px-2 py-1 cursor-pointer"
                               style={{
-                                backgroundColor: isConnected
-                                  ? 'var(--success-soft)'
-                                  : isConnecting
-                                    ? 'var(--accent-soft)'
-                                    : 'var(--bg-surface)',
-                                borderColor: isConnected
-                                  ? 'var(--success)'
-                                  : isConnecting
-                                    ? 'var(--accent)'
-                                    : 'var(--border-subtle)',
+                                backgroundColor: isDisconnected
+                                  ? 'var(--danger-soft)'
+                                  : isConnected
+                                    ? 'var(--success-soft)'
+                                    : isConnecting
+                                      ? 'var(--accent-soft)'
+                                      : 'var(--bg-surface)',
+                                borderColor: isDisconnected
+                                  ? 'var(--danger)'
+                                  : isConnected
+                                    ? isActiveTab
+                                      ? 'var(--success)'
+                                      : 'rgba(16, 185, 129, 0.45)'
+                                    : isConnecting
+                                      ? 'var(--accent)'
+                                      : 'var(--border-subtle)',
                                 opacity:
                                   dragging?.kind === 'site' && dragging.siteId === site.id ? 0.35 : 1,
                               }}
                             >
-                              {/* Colored Initial-Letter Avatar with Live Connected Badge */}
+                              {/* Colored Initial-Letter Avatar with Live Connected/Disconnected Badge */}
                               <div className="relative shrink-0">
                                 <div
                                   className="flex h-[22px] w-[22px] items-center justify-center rounded-md text-[11px] font-bold text-white shadow-xs"
@@ -808,17 +840,23 @@ export function SitesListView({
                                     border: isDarkAvatar
                                       ? '1px solid rgba(255,255,255,0.24)'
                                       : undefined,
-                                    boxShadow: isConnected
-                                      ? '0 0 0 2px var(--success)'
-                                      : undefined,
+                                    boxShadow: isDisconnected
+                                      ? '0 0 0 2px var(--danger)'
+                                      : isConnected
+                                        ? '0 0 0 2px var(--success)'
+                                        : undefined,
                                   }}
                                 >
                                   {siteInitial(site.name)}
                                 </div>
-                                {isConnected && (
+                                {(isConnected || isDisconnected) && (
                                   <span
                                     className="absolute -bottom-0.5 -right-0.5 h-2 w-2 rounded-full border border-[var(--bg-surface)]"
-                                    style={{ backgroundColor: 'var(--success)' }}
+                                    style={{
+                                      backgroundColor: isDisconnected
+                                        ? 'var(--danger)'
+                                        : 'var(--success)',
+                                    }}
                                   />
                                 )}
                               </div>
@@ -827,9 +865,11 @@ export function SitesListView({
                               <span
                                 className="min-w-0 flex-1 truncate text-[12.5px] font-medium"
                                 style={{
-                                  color: isConnected
-                                    ? 'var(--success)'
-                                    : 'var(--text-primary)',
+                                  color: isDisconnected
+                                    ? 'var(--danger)'
+                                    : isConnected
+                                      ? 'var(--success)'
+                                      : 'var(--text-primary)',
                                 }}
                               >
                                 {site.name}
@@ -856,35 +896,48 @@ export function SitesListView({
                                 {protocolShortLabel(site.protocol)}
                               </span>
 
-                              {/* Play / Pause / Spinner */}
+                              {/* Play / Pause / Reconnect / Spinner */}
                               <button
                                 type="button"
                                 disabled={isConnecting}
                                 title={
                                   isConnecting
-                                    ? 'Connecting...'
-                                    : isConnected
-                                      ? 'Disconnect'
-                                      : 'Connect'
+                                    ? tr(lang, 'connecting')
+                                    : isDisconnected
+                                      ? tr(lang, 'reconnect')
+                                      : isConnected
+                                        ? tr(lang, 'disconnect')
+                                        : tr(lang, 'connect')
                                 }
                                 onClick={(e) => {
                                   e.stopPropagation();
-                                  if (isConnected) void disconnectSite(site.id);
-                                  else void connectToSite(site.id);
+                                  if (isDisconnected && primarySession) {
+                                    void reconnectSession(primarySession.id);
+                                  } else if (isConnected) {
+                                    void disconnectSite(site.id);
+                                  } else {
+                                    void connectToSite(site.id);
+                                  }
                                 }}
                                 className="neo-transition flex h-6 w-6 shrink-0 items-center justify-center rounded-md cursor-pointer active:scale-95"
                                 style={{
                                   backgroundColor: isConnecting
                                     ? 'var(--accent)'
-                                    : isConnected
-                                      ? 'var(--success)'
-                                      : 'var(--accent-soft)',
+                                    : isDisconnected
+                                      ? 'var(--danger)'
+                                      : isConnected
+                                        ? 'var(--success)'
+                                        : 'var(--accent-soft)',
                                   color:
-                                    isConnecting || isConnected ? '#ffffff' : 'var(--accent)',
+                                    isConnecting || isConnected || isDisconnected
+                                      ? '#ffffff'
+                                      : 'var(--accent)',
                                 }}
                               >
                                 {isConnecting ? (
                                   <SpinnerGap size={12} weight="bold" className="animate-spin" />
+                                ) : isDisconnected ? (
+                                  <ArrowClockwise size={11} weight="bold" />
                                 ) : isConnected ? (
                                   <Pause size={11} weight="fill" />
                                 ) : (
@@ -920,17 +973,13 @@ export function SitesListView({
         )}
       </div>
 
-      {/* Right-Click Context Menu for Sites */}
+      {/* Viewport-Clamped Right-Click Context Menu for Sites */}
       {ctx && (
-        <div
-          style={{
-            left: ctx.x,
-            top: ctx.y,
-            backgroundColor: 'var(--bg-elevated)',
-            boxShadow: 'var(--shadow-popover)',
-          }}
-          className="fixed z-[65] w-52 rounded-xl p-1.5 text-[12.5px]"
-          onClick={(e) => e.stopPropagation()}
+        <FloatingMenu
+          x={ctx.x}
+          y={ctx.y}
+          onClose={() => setCtx(null)}
+          className="w-52"
         >
           <button
             type="button"
@@ -938,7 +987,7 @@ export function SitesListView({
               void connectToSite(ctx.site.id);
               setCtx(null);
             }}
-            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-start hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
           >
             <Play size={14} weight="fill" style={{ color: 'var(--accent)' }} />
             <span>{tr(lang, 'connect')}</span>
@@ -950,10 +999,10 @@ export function SitesListView({
               void connectToSite(ctx.site.id, { forceNewTab: true });
               setCtx(null);
             }}
-            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-start hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
           >
             <Plus size={14} />
-            <span>Open in new tab</span>
+            <span>{tr(lang, 'openNewTab')}</span>
           </button>
 
           {sessions.some((s) => s.siteId === ctx.site.id) && (
@@ -963,10 +1012,10 @@ export function SitesListView({
                 void disconnectSite(ctx.site.id);
                 setCtx(null);
               }}
-              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-start hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
             >
               <Pause size={14} weight="fill" style={{ color: 'var(--warn)' }} />
-              <span>Disconnect</span>
+              <span>{tr(lang, 'disconnect')}</span>
             </button>
           )}
 
@@ -978,10 +1027,10 @@ export function SitesListView({
               openEditSiteModal(ctx.site);
               setCtx(null);
             }}
-            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-start hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
           >
             <PencilSimple size={14} />
-            <span>Edit site</span>
+            <span>{tr(lang, 'editSite')}</span>
           </button>
 
           <button
@@ -990,10 +1039,10 @@ export function SitesListView({
               void handleDuplicate(ctx.site);
               setCtx(null);
             }}
-            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-start hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
           >
             <Copy size={14} />
-            <span>Duplicate</span>
+            <span>{tr(lang, 'duplicateSite')}</span>
           </button>
 
           <button
@@ -1002,10 +1051,12 @@ export function SitesListView({
               void handleToggleAi(ctx.site);
               setCtx(null);
             }}
-            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-start hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
           >
             <Robot size={14} style={{ color: ctx.site.aiAllowed ? 'var(--accent)' : undefined }} />
-            <span>{ctx.site.aiAllowed ? 'Disable AI Bridge' : 'Allow AI Bridge'}</span>
+            <span>
+              {ctx.site.aiAllowed ? tr(lang, 'disableAiBridge') : tr(lang, 'allowAiBridge')}
+            </span>
           </button>
 
           <div className="my-1 border-t" style={{ borderColor: 'var(--border-subtle)' }} />
@@ -1017,12 +1068,12 @@ export function SitesListView({
               setCtx(null);
               void handleDelete(target);
             }}
-            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-red-500 hover:bg-red-500/10 cursor-pointer"
+            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-start text-red-500 hover:bg-red-500/10 cursor-pointer"
           >
             <Trash size={14} />
             <span>{tr(lang, 'delete')}</span>
           </button>
-        </div>
+        </FloatingMenu>
       )}
     </div>
   );

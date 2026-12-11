@@ -28,13 +28,14 @@ import {
 } from '../protocols/localFs.js';
 import {
   HostKeyVerificationError,
+  SessionDisconnectedError,
   joinRemotePath,
   mediaMimeForPath,
   normalizeRemotePath,
 } from '../protocols/adapter.js';
 import { Protocol, isSshProtocol, toPublicSettings, toPublicSite } from '../types.js';
 
-export const APP_VERSION = '0.5.1';
+export const APP_VERSION = '0.6.0';
 const GITHUB_REPO = 'mr-shady/NeoFTP';
 
 function compareSemver(a: string, b: string): number {
@@ -626,6 +627,17 @@ export async function handleApiRequest(
         }
         await ctx.sessions.disconnect(sessionId);
         return sendJson(res, 200, { disconnected: true });
+      }
+
+      if (method === 'POST' && action === 'reconnect') {
+        if (role !== 'ui') throw new HttpError(403, 'UI-only endpoint');
+        const body = await readJsonBody<{ acceptHostKey?: boolean }>(req).catch(() => ({
+          acceptHostKey: false,
+        }));
+        const session = await ctx.sessions.reconnectSession(sessionId, {
+          acceptHostKey: Boolean(body.acceptHostKey),
+        });
+        return sendJson(res, 200, { session });
       }
 
       const session = requireAiAllowedSession(sessionId);
@@ -1292,6 +1304,15 @@ export async function handleApiRequest(
 
     sendJson(res, 404, { error: `Unknown API route: ${method} ${pathname}` });
   } catch (err) {
+    if (err instanceof SessionDisconnectedError) {
+      return sendJson(res, 410, {
+        error: err.message,
+        code: 'SESSION_DISCONNECTED',
+        sessionId: err.sessionId,
+        siteName: err.siteName,
+        reason: err.reason,
+      });
+    }
     if (err instanceof HostKeyVerificationError) {
       return sendJson(res, 409, {
         error: err.message,
@@ -1305,6 +1326,24 @@ export async function handleApiRequest(
       });
     }
     const msg = err instanceof Error ? err.message : String(err);
+    const sessionMatch = pathname.match(/^\/api\/sessions\/([^/]+)\//);
+    if (
+      sessionMatch &&
+      /client is closed|session is not connected|not connected|421 |econnreset|socket closed|fin packet/i.test(
+        msg
+      )
+    ) {
+      const sid = decodeURIComponent(sessionMatch[1]);
+      ctx.sessions.markDisconnected(sid, msg);
+      const raw = ctx.sessions.getSessionRaw(sid);
+      return sendJson(res, 410, {
+        error: `Session "${raw?.site.name || raw?.site.host || sid}" is disconnected`,
+        code: 'SESSION_DISCONNECTED',
+        sessionId: sid,
+        siteName: raw?.site.name || raw?.site.host || sid,
+        reason: msg,
+      });
+    }
     sendJson(res, 500, { error: msg });
   }
 }

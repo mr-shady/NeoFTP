@@ -22,6 +22,7 @@ import {
 import { useAppStore } from '../store/useAppStore.js';
 import { api } from '../lib/api.js';
 import { parseConnectionUri } from '../lib/format.js';
+import { tr } from '../lib/i18n.js';
 import { SitesListView, exportSitesJson } from './SitesListView.js';
 
 const QUICK_PROTOCOLS: Array<{
@@ -44,6 +45,7 @@ const QUICK_PROTOCOLS: Array<{
 export function SitesManagerModal() {
   const {
     sitesPopupOpen,
+    lang,
     setSitesPopupOpen,
     openNewSiteModal,
     quickConnect,
@@ -150,7 +152,7 @@ export function SitesManagerModal() {
           <div className="flex items-center gap-2.5">
             <Plug size={19} weight="duotone" style={{ color: 'var(--accent)' }} />
             <div>
-              <h2 className="text-[15.5px] font-semibold">Connect to a Server</h2>
+              <h2 className="text-[15.5px] font-semibold">{tr(lang, 'connectPromptTitle')}</h2>
               <p className="text-[12px]" style={{ color: 'var(--text-muted)' }}>
                 SSH Terminal · SFTP · SCP · FTP/FTPS · WebDAV · S3 / R2 / MinIO
               </p>
@@ -168,7 +170,7 @@ export function SitesManagerModal() {
               style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-fg)' }}
             >
               <Plus size={14} weight="bold" />
-              <span>New site</span>
+              <span>{tr(lang, 'newSite')}</span>
             </button>
             <button
               type="button"
@@ -191,8 +193,8 @@ export function SitesManagerModal() {
           <div className="flex gap-1">
             {(
               [
-                ['sites', 'Saved Sites'],
-                ['quick', 'Quick Connect'],
+                ['sites', tr(lang, 'savedSites')],
+                ['quick', tr(lang, 'quickConnect')],
               ] as const
             ).map(([id, label]) => (
               <button

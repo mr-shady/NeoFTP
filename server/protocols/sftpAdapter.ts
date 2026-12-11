@@ -31,6 +31,7 @@ export class SftpAdapter implements RemoteAdapter {
   private jumpClient: Client | null = null;
   private sftp: SFTPWrapper | null = null;
   private connected = false;
+  private intentionalClose = false;
   private shellFsMode = false;
 
   constructor(
@@ -38,7 +39,8 @@ export class SftpAdapter implements RemoteAdapter {
     private readonly knownHosts: KnownHostsStore,
     private readonly onLog?: (level: 'info' | 'warn' | 'error', msg: string) => void,
     private readonly acceptHostKey?: boolean,
-    private readonly proxy?: ProxyConfig | null
+    private readonly proxy?: ProxyConfig | null,
+    private readonly onDisconnect?: (reason: string) => void
   ) {
     this.protocol = site.protocol;
   }
@@ -240,9 +242,14 @@ export class SftpAdapter implements RemoteAdapter {
       });
 
       client.on('close', () => {
+        const wasConnected = this.connected;
         this.connected = false;
         this.sftp = null;
         this.client = null;
+        if (wasConnected && !this.intentionalClose) {
+          this.onLog?.('warn', 'SSH connection closed by server');
+          this.onDisconnect?.('SSH connection closed by server');
+        }
       });
 
       client.on('ready', () => {
@@ -318,6 +325,7 @@ export class SftpAdapter implements RemoteAdapter {
   }
 
   async disconnect(): Promise<void> {
+    this.intentionalClose = true;
     this.connected = false;
     try {
       this.sftp?.end();

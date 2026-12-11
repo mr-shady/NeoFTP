@@ -12,11 +12,18 @@ import { api } from '../lib/api.js';
 import { tr } from '../lib/i18n.js';
 import { SitesListView, exportSitesJson } from './SitesListView.js';
 
-export function SiteSidebar({ width }: { width: number }) {
+export function SiteSidebar({
+  width,
+  side = 'leading',
+}: {
+  width: number;
+  side?: 'leading' | 'trailing';
+}) {
   const {
     sites,
     sessions,
     activeSessionId,
+    panes,
     remoteCwd,
     localCwd,
     lang,
@@ -93,14 +100,25 @@ export function SiteSidebar({ width }: { width: number }) {
         backgroundColor: 'var(--bg-chrome)',
         borderColor: 'var(--border-subtle)',
       }}
-      className="flex h-full shrink-0 flex-col border-r select-none"
+      className={`flex h-full shrink-0 flex-col select-none ${
+        side === 'leading' ? 'border-e' : 'border-s'
+      }`}
     >
-      {/* Header */}
+      {/* Draggable Header */}
       <div
-        className="flex h-11 items-center justify-between border-b px-3"
+        draggable
+        title={tr(lang, 'dragPaneToReorder')}
+        onDragStart={(e) => {
+          e.dataTransfer.effectAllowed = 'move';
+          e.dataTransfer.setData('application/x-neoftp-pane', 'sites');
+        }}
+        className="flex h-11 cursor-grab items-center justify-between border-b px-2.5 active:cursor-grabbing"
         style={{ borderColor: 'var(--border-subtle)' }}
       >
-        <span className="text-[13px] font-semibold">{tr(lang, 'sites')}</span>
+        <div className="flex items-center gap-1.5">
+          <DotsSixVertical size={13} weight="bold" style={{ color: 'var(--text-muted)' }} className="opacity-55" />
+          <span className="text-[13px] font-semibold">{tr(lang, 'sites')}</span>
+        </div>
         <div className="flex items-center gap-0.5">
           <button
             type="button"
@@ -128,7 +146,7 @@ export function SiteSidebar({ width }: { width: number }) {
           </button>
           <button
             type="button"
-            title="Hide Sites pane"
+            title={tr(lang, 'hidePane')}
             onClick={() => setPaneVisible('sites', false)}
             className="neo-transition rounded-md p-1.5 opacity-60 hover:opacity-100 hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
           >
@@ -139,8 +157,8 @@ export function SiteSidebar({ width }: { width: number }) {
 
       <SitesListView compact importOpen={importOpen} setImportOpen={setImportOpen} />
 
-      {/* Active Site Draggable Bookmarks */}
-      {activeSite && (
+      {/* Active Site Draggable Bookmarks (toggleable via Panes menu or × button) */}
+      {panes.bookmarks && activeSite && (
         <div
           className="border-t p-2.5"
           style={{ borderColor: 'var(--border-subtle)' }}
@@ -157,18 +175,28 @@ export function SiteSidebar({ width }: { width: number }) {
               <BookmarkSimple size={13} weight="duotone" style={{ color: 'var(--accent)' }} />
               <span>{tr(lang, 'bookmarks')}</span>
             </span>
-            <button
-              type="button"
-              title="Bookmark current directory"
-              onClick={() => void handleAddBookmark()}
-              className="neo-transition rounded p-0.5 hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer"
-            >
-              <Plus size={13} />
-            </button>
+            <div className="flex items-center gap-0.5">
+              <button
+                type="button"
+                title={tr(lang, 'addBookmark')}
+                onClick={() => void handleAddBookmark()}
+                className="neo-transition rounded p-0.5 hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer"
+              >
+                <Plus size={13} />
+              </button>
+              <button
+                type="button"
+                title={tr(lang, 'hidePane')}
+                onClick={() => setPaneVisible('bookmarks', false)}
+                className="neo-transition rounded p-0.5 opacity-55 hover:opacity-100 hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer"
+              >
+                <X size={12} />
+              </button>
+            </div>
           </div>
           {activeSite.bookmarks.length === 0 ? (
             <div className="text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
-              Pin favorite folders for {activeSite.name} via + or right-click.
+              {tr(lang, 'pinBookmarksHint')}
             </div>
           ) : (
             <div className="max-h-36 space-y-0.5 overflow-y-auto">

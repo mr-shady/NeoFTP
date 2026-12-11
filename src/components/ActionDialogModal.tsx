@@ -10,10 +10,12 @@ import {
 import { useAppStore } from '../store/useAppStore.js';
 import { api } from '../lib/api.js';
 import { joinPath } from '../lib/format.js';
+import { tr } from '../lib/i18n.js';
 
 export function ActionDialogModal() {
   const {
     dialog,
+    lang,
     closeDialog,
     batchRenameTarget,
     setBatchRenameTarget,
@@ -139,7 +141,7 @@ export function ActionDialogModal() {
                   borderColor: 'var(--border-subtle)',
                 }}
               >
-                Cancel
+                {tr(lang, 'cancel')}
               </button>
               <button
                 type="button"
@@ -428,7 +430,7 @@ export function ActionDialogModal() {
                 className="h-9 rounded-lg border px-4 text-[13px] cursor-pointer"
                 style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
               >
-                Cancel
+                {tr(lang, 'cancel')}
               </button>
               <button
                 type="button"

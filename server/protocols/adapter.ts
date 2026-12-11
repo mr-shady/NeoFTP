@@ -17,6 +17,17 @@ export class HostKeyVerificationError extends Error {
   }
 }
 
+export class SessionDisconnectedError extends Error {
+  constructor(
+    readonly sessionId: string,
+    readonly siteName: string,
+    readonly reason: string
+  ) {
+    super(`Session "${siteName}" is disconnected`);
+    this.name = 'SessionDisconnectedError';
+  }
+}
+
 export interface InteractiveShell {
   write(data: string): void;
   resize(cols: number, rows: number): void;

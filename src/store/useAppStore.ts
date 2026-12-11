@@ -29,14 +29,18 @@ import { applyLangDom } from '../lib/i18n.js';
 
 export type PaneId =
   | 'sites'
+  | 'bookmarks'
   | 'local'
   | 'remote'
   | 'editor'
   | 'transfers'
   | 'console';
 
+export type ColumnPaneId = 'sites' | 'local' | 'remote' | 'editor';
+
 export interface PanesState {
   sites: boolean;
+  bookmarks: boolean;
   local: boolean;
   remote: boolean;
   editor: boolean;
@@ -267,6 +271,7 @@ const STORAGE_THEME = 'neoftp.themeId';
 const STORAGE_LANG = 'neoftp.lang';
 const STORAGE_ICON_PACK = 'neoftp.iconPack';
 const STORAGE_PANES = 'neoftp.panes';
+const STORAGE_PANE_ORDER = 'neoftp.paneOrder';
 const STORAGE_SIZES = 'neoftp.sizes';
 const STORAGE_LOCAL_VIEW = 'neoftp.view.local';
 const STORAGE_REMOTE_VIEW = 'neoftp.view.remote';
@@ -279,12 +284,33 @@ const DEFAULT_SORT: SortState = { key: 'name', asc: true, folderOrder: 'first' }
 
 const DEFAULT_PANES: PanesState = {
   sites: true,
+  bookmarks: true,
   local: true,
   remote: true,
   editor: false,
   transfers: true,
   console: false,
 };
+
+const DEFAULT_PANE_ORDER: ColumnPaneId[] = ['sites', 'local', 'remote', 'editor'];
+
+function loadPaneOrder(): ColumnPaneId[] {
+  try {
+    const raw = localStorage.getItem(STORAGE_PANE_ORDER);
+    if (!raw) return DEFAULT_PANE_ORDER;
+    const parsed = JSON.parse(raw) as unknown;
+    if (
+      Array.isArray(parsed) &&
+      parsed.length === DEFAULT_PANE_ORDER.length &&
+      DEFAULT_PANE_ORDER.every((id) => parsed.includes(id))
+    ) {
+      return parsed as ColumnPaneId[];
+    }
+  } catch {
+    // ignore
+  }
+  return DEFAULT_PANE_ORDER;
+}
 
 const DEFAULT_SIZES: PaneSizes = {
   sidebarWidth: 248,
@@ -422,6 +448,7 @@ interface AppStore {
   lang: AppLang;
   iconPack: IconPackId;
   panes: PanesState;
+  paneOrder: ColumnPaneId[];
   sizes: PaneSizes;
   bottomView: 'split' | 'tabs';
   activeBottomTab: 'transfers' | 'console';
@@ -518,6 +545,8 @@ interface AppStore {
   setAboutModalOpen: (open: boolean) => void;
   togglePane: (pane: PaneId) => void;
   setPaneVisible: (pane: PaneId, visible: boolean) => void;
+  movePane: (from: ColumnPaneId, to: ColumnPaneId) => void;
+  resetPaneOrder: () => void;
   toggleRemoteTree: () => void;
   applyPreset: (preset: LayoutPreset) => void;
   setSize: <K extends keyof PaneSizes>(key: K, value: PaneSizes[K]) => void;
@@ -569,6 +598,11 @@ interface AppStore {
     acceptHostKey?: boolean
   ) => Promise<void>;
   selectSession: (sessionId: string) => Promise<void>;
+  reconnectSession: (
+    sessionId: string,
+    opts?: { acceptHostKey?: boolean; reloadPath?: string }
+  ) => Promise<boolean>;
+  promptReconnect: (sessionId: string, reason?: string, retryAction?: () => Promise<void>) => Promise<boolean>;
   disconnectSession: (sessionId: string, opts?: { skipConfirm?: boolean }) => Promise<void>;
   disconnectSite: (siteId: string, opts?: { skipConfirm?: boolean }) => Promise<void>;
   dismissConnectionError: () => void;
@@ -642,12 +676,13 @@ export function subscribeWsEvents(
 
 export const useAppStore = create<AppStore>((set, get) => ({
   ready: false,
-  appVersion: '0.5.0',
+  appVersion: '0.6.0',
   themeId: initialThemeId,
   theme: (THEMES.find((t) => t.id === initialThemeId)?.isDark ?? true) ? 'dark' : 'light',
   lang: initialLang,
   iconPack: loadIconPack(),
   panes: loadJson(STORAGE_PANES, DEFAULT_PANES),
+  paneOrder: loadPaneOrder(),
   sizes: loadJson(STORAGE_SIZES, DEFAULT_SIZES),
   bottomView: 'tabs',
   activeBottomTab: 'transfers',
@@ -715,9 +750,12 @@ export const useAppStore = create<AppStore>((set, get) => ({
   toast: (level, message) => {
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
     set((s) => ({ toasts: [...s.toasts.slice(-4), { id, level, message }] }));
-    setTimeout(() => {
-      set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) }));
-    }, 3800);
+    // Important error notifications stay visible until explicitly dismissed
+    if (level !== 'error') {
+      setTimeout(() => {
+        set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) }));
+      }, 3800);
+    }
   },
 
   dismissToast: (id) =>
@@ -893,10 +931,29 @@ export const useAppStore = create<AppStore>((set, get) => ({
     set({ remoteTreeOpen: next });
   },
 
+  movePane: (from, to) => {
+    if (from === to) return;
+    const current = [...get().paneOrder];
+    const fromIdx = current.indexOf(from);
+    const toIdx = current.indexOf(to);
+    if (fromIdx < 0 || toIdx < 0) return;
+    const [moved] = current.splice(fromIdx, 1);
+    current.splice(toIdx, 0, moved);
+    localStorage.setItem(STORAGE_PANE_ORDER, JSON.stringify(current));
+    set({ paneOrder: current });
+  },
+
+  resetPaneOrder: () => {
+    localStorage.setItem(STORAGE_PANE_ORDER, JSON.stringify(DEFAULT_PANE_ORDER));
+    set({ paneOrder: DEFAULT_PANE_ORDER });
+  },
+
   applyPreset: (preset) => {
+    const curBm = get().panes.bookmarks;
     const presets: Record<LayoutPreset, PanesState> = {
       commander: {
         sites: true,
+        bookmarks: curBm,
         local: true,
         remote: true,
         editor: false,
@@ -905,6 +962,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
       },
       explorer: {
         sites: true,
+        bookmarks: curBm,
         local: false,
         remote: true,
         editor: false,
@@ -913,6 +971,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
       },
       studio: {
         sites: false,
+        bookmarks: curBm,
         local: false,
         remote: true,
         editor: true,
@@ -921,6 +980,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
       },
       operations: {
         sites: true,
+        bookmarks: curBm,
         local: true,
         remote: true,
         editor: false,
@@ -1076,6 +1136,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
         } else if (event === 'logs:cleared') {
           set({ logs: [] });
         } else if (event === 'sessions') {
+          const prevList = get().sessions;
           const list = data as SessionSummary[];
           const curId = get().activeSessionId;
           const stillExists = list.some((x) => x.id === curId);
@@ -1083,6 +1144,19 @@ export const useAppStore = create<AppStore>((set, get) => ({
             sessions: list,
             activeSessionId: stillExists ? curId : list[0]?.id || null,
           });
+          // Notify persistently if any previously connected session dropped unexpectedly
+          for (const nextSess of list) {
+            const prevSess = prevList.find((p) => p.id === nextSess.id);
+            if (prevSess && prevSess.status === 'connected' && nextSess.status === 'disconnected') {
+              const lang = get().lang;
+              get().toast(
+                'error',
+                lang === 'fa'
+                  ? `ارتباط با «${nextSess.name}» قطع شد. از تب سرور می‌توانید دوباره وصل شوید.`
+                  : `Connection to "${nextSess.name}" was lost. Reconnect from its tab to continue.`
+              );
+            }
+          }
         } else if (event === 'transfer') {
           const item = data as TransferItem;
           set((s) => {
@@ -1136,13 +1210,16 @@ export const useAppStore = create<AppStore>((set, get) => ({
   closeSiteModal: () => set({ siteModalOpen: false, editingSite: null }),
 
   connectToSite: async (siteId, opts) => {
-    // If already connected and not forcing a new tab, jump straight to the active tab
+    // If already open and not forcing a new tab, focus its tab (and reconnect if dropped)
     if (!opts?.forceNewTab) {
       const existing = get().sessions.find((s) => s.siteId === siteId);
       if (existing) {
         set({ sitesPopupOpen: false });
         if (!get().panes.remote) get().setPaneVisible('remote', true);
         await get().selectSession(existing.id);
+        if (existing.status === 'disconnected') {
+          await get().reconnectSession(existing.id);
+        }
         return;
       }
     }
@@ -1287,6 +1364,99 @@ export const useAppStore = create<AppStore>((set, get) => ({
 
   dismissConnectionError: () => set({ connectionError: null }),
 
+  reconnectSession: async (sessionId, opts) => {
+    const existing = get().sessions.find((s) => s.id === sessionId);
+    if (!existing) return false;
+    set((s) => ({
+      sessions: s.sessions.map((x) =>
+        x.id === sessionId ? { ...x, status: 'reconnecting' } : x
+      ),
+    }));
+    try {
+      const { session } = await api.reconnectSession(sessionId, Boolean(opts?.acceptHostKey));
+      set((s) => ({
+        sessions: s.sessions.map((x) => (x.id === sessionId ? session : x)),
+      }));
+      const targetDir = opts?.reloadPath ?? (get().activeSessionId === sessionId ? get().remoteCwd : session.cwd);
+      await get().loadRemote(targetDir || session.cwd, sessionId, { recordHistory: false });
+      get().toast(
+        'success',
+        get().lang === 'fa'
+          ? `اتصال مجدد به «${session.name}» برقرار شد`
+          : `Reconnected to ${session.name}`
+      );
+      return true;
+    } catch (err) {
+      set((s) => ({
+        sessions: s.sessions.map((x) =>
+          x.id === sessionId
+            ? {
+                ...x,
+                status: 'disconnected',
+                disconnectReason: err instanceof Error ? err.message : 'Reconnect failed',
+              }
+            : x
+        ),
+      }));
+      if (err instanceof ApiError && err.hostKey) {
+        set({
+          hostKeyPrompt: {
+            hostKey: err.hostKey,
+            retry: async () => {
+              await get().reconnectSession(sessionId, { ...opts, acceptHostKey: true });
+            },
+          },
+        });
+        return false;
+      }
+      const rawMessage = err instanceof Error ? err.message : 'Reconnect failed';
+      set({
+        connectionError: {
+          siteId: existing.siteId,
+          siteName: existing.name,
+          protocol: existing.protocol,
+          host: existing.host,
+          port: existing.port,
+          username: existing.username,
+          message: rawMessage,
+          hint: explainConnectionError(rawMessage, get().lang),
+          retry: async () => {
+            await get().reconnectSession(sessionId, opts);
+          },
+        },
+      });
+      return false;
+    }
+  },
+
+  promptReconnect: async (sessionId, reason, retryAction) => {
+    const sess = get().sessions.find((s) => s.id === sessionId);
+    if (!sess) return false;
+    set((s) => ({
+      sessions: s.sessions.map((x) =>
+        x.id === sessionId
+          ? { ...x, status: 'disconnected', disconnectReason: reason || x.disconnectReason }
+          : x
+      ),
+    }));
+    const lang = get().lang;
+    const ok = await get().confirmDialog({
+      title: lang === 'fa' ? 'ارتباط با سرور قطع شده است' : 'Connection lost — Reconnect?',
+      message:
+        lang === 'fa'
+          ? `نشست «${sess.name}» قطع یا منقضی شده است. آیا می‌خواهید دوباره وصل شوید و کار را ادامه دهید؟`
+          : `Session "${sess.name}" expired or disconnected. Do you want to reconnect and continue?`,
+      detail: reason || sess.disconnectReason || `${sess.protocol.toUpperCase()} · ${sess.host}:${sess.port}`,
+      confirmLabel: lang === 'fa' ? 'بله، اتصال مجدد' : 'Yes, Reconnect',
+    });
+    if (!ok) return false;
+    const reconnected = await get().reconnectSession(sessionId);
+    if (reconnected && retryAction) {
+      await retryAction();
+    }
+    return reconnected;
+  },
+
   disconnectSession: async (sessionId, opts) => {
     const sess = get().sessions.find((s) => s.id === sessionId);
     if (!sess) return;
@@ -1428,6 +1598,12 @@ export const useAppStore = create<AppStore>((set, get) => ({
       saveLastSessionsSnapshot(get().sessions, get().sessionTabs, get().activeSessionId, get().remoteCwd);
     } catch (err) {
       set({ remoteLoading: false, remoteLoadingTarget: null });
+      if (err instanceof ApiError && err.code === 'SESSION_DISCONNECTED') {
+        void get().promptReconnect(sid, err.reason, () =>
+          get().loadRemote(target, sid, opts)
+        );
+        return;
+      }
       get().toast(
         'error',
         err instanceof Error ? err.message : 'Failed to open remote folder'
@@ -1520,6 +1696,12 @@ export const useAppStore = create<AppStore>((set, get) => ({
           return;
         }
       } catch (err) {
+        if (err instanceof ApiError && err.code === 'SESSION_DISCONNECTED' && sid) {
+          void get().promptReconnect(sid, err.reason, () =>
+            get().openFileInEditor(scope, entry, sid, opts)
+          );
+          return;
+        }
         get().toast(
           'error',
           `External editor failed, opening built-in: ${err instanceof Error ? err.message : 'error'}`
@@ -1569,6 +1751,12 @@ export const useAppStore = create<AppStore>((set, get) => ({
       });
     } catch (err) {
       set({ editorDoc: null });
+      if (err instanceof ApiError && err.code === 'SESSION_DISCONNECTED' && sid) {
+        void get().promptReconnect(sid, err.reason, () =>
+          get().openFileInEditor(scope, entry, sid, opts)
+        );
+        return;
+      }
       get().toast(
         'error',
         err instanceof Error ? err.message : 'Failed to open file'
@@ -1604,6 +1792,10 @@ export const useAppStore = create<AppStore>((set, get) => ({
       }
     } catch (err) {
       set({ editorDoc: { ...doc, saving: false } });
+      if (err instanceof ApiError && err.code === 'SESSION_DISCONNECTED' && doc.sessionId) {
+        void get().promptReconnect(doc.sessionId, err.reason, () => get().saveEditorFile());
+        return;
+      }
       get().toast('error', err instanceof Error ? err.message : 'Save failed');
     }
   },

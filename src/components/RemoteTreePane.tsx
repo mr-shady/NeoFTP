@@ -14,6 +14,7 @@ import { api } from '../lib/api.js';
 import { joinPath } from '../lib/format.js';
 import { tr } from '../lib/i18n.js';
 import { FolderSvg } from './FileIcons.js';
+import { FloatingMenu } from './FloatingMenu.js';
 
 interface TreeNode {
   name: string;
@@ -180,11 +181,7 @@ export function RemoteTreePane({
           onContextMenu={(e) => {
             e.preventDefault();
             e.stopPropagation();
-            setCtx({
-              x: Math.min(e.clientX, window.innerWidth - 220),
-              y: Math.min(e.clientY, window.innerHeight - 240),
-              node,
-            });
+            setCtx({ x: e.clientX, y: e.clientY, node });
           }}
         >
           <button
@@ -250,17 +247,13 @@ export function RemoteTreePane({
         onPointerDown={startResize}
       />
 
-      {/* Right-Click Context Menu on Directory Tree Folders */}
+      {/* Viewport-Clamped Right-Click Context Menu on Directory Tree Folders */}
       {ctx && (
-        <div
-          style={{
-            left: ctx.x,
-            top: ctx.y,
-            backgroundColor: 'var(--bg-elevated)',
-            boxShadow: 'var(--shadow-popover)',
-          }}
-          className="fixed z-50 w-52 rounded-xl p-1.5 text-[12.5px]"
-          onClick={(e) => e.stopPropagation()}
+        <FloatingMenu
+          x={ctx.x}
+          y={ctx.y}
+          onClose={() => setCtx(null)}
+          className="w-52"
         >
           <button
             type="button"
@@ -268,10 +261,10 @@ export function RemoteTreePane({
               void loadRemote(ctx.node.path);
               setCtx(null);
             }}
-            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left font-medium hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-start font-medium hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
           >
             <FolderOpen size={14} style={{ color: 'var(--accent)' }} />
-            <span>Open folder</span>
+            <span>{tr(lang, 'open')}</span>
           </button>
 
           <button
@@ -281,7 +274,7 @@ export function RemoteTreePane({
               setCtx(null);
               void addBookmarkForActiveSite(target.path, target.name === '/' ? 'Root (/)' : target.name);
             }}
-            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-start hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
           >
             <BookmarkSimple size={14} weight="duotone" style={{ color: 'var(--accent)' }} />
             <span>{tr(lang, 'addBookmark')}</span>
@@ -294,7 +287,7 @@ export function RemoteTreePane({
               setCtx(null);
               void handleNewSubfolder(p);
             }}
-            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-start hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
           >
             <FolderPlus size={14} className="text-amber-500" />
             <span>{tr(lang, 'newFolder')}</span>
@@ -307,7 +300,7 @@ export function RemoteTreePane({
                 openTerminalAt(activeSession.id, ctx.node.path);
                 setCtx(null);
               }}
-              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-start hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
             >
               <TerminalWindow size={14} weight="duotone" style={{ color: 'var(--success)' }} />
               <span>{tr(lang, 'openTerminalHere')}</span>
@@ -323,12 +316,12 @@ export function RemoteTreePane({
               toast('info', `Copied path: ${ctx.node.path}`);
               setCtx(null);
             }}
-            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-start hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
           >
             <Copy size={14} />
             <span>{tr(lang, 'copyFullPath')}</span>
           </button>
-        </div>
+        </FloatingMenu>
       )}
     </>
   );

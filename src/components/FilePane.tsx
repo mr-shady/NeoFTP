@@ -13,6 +13,7 @@ import {
   CloudArrowUp,
   Code,
   Copy,
+  DotsSixVertical,
   DownloadSimple,
   Eye,
   EyeSlash,
@@ -38,6 +39,7 @@ import {
   Trash,
   TreeStructure,
   UploadSimple,
+  WarningCircle,
   X,
 } from '@phosphor-icons/react';
 import {
@@ -63,29 +65,30 @@ import {
   parentPath,
   splitBreadcrumbs,
 } from '../lib/format.js';
-import { tr } from '../lib/i18n.js';
+import { tr, type I18nKey } from '../lib/i18n.js';
 import { FileEntryIcon, ParentFolderSvg } from './FileIcons.js';
 import { RemoteTreePane } from './RemoteTreePane.js';
+import { FloatingMenu } from './FloatingMenu.js';
 
-const SORT_FIELDS: Array<{ id: SortKey; label: string }> = [
-  { id: 'name', label: 'Name' },
-  { id: 'modifiedAt', label: 'Date modified' },
-  { id: 'size', label: 'Size' },
-  { id: 'type', label: 'Type (extension)' },
+const SORT_FIELDS: Array<{ id: SortKey; labelKey: I18nKey }> = [
+  { id: 'name', labelKey: 'sortName' },
+  { id: 'modifiedAt', labelKey: 'sortDate' },
+  { id: 'size', labelKey: 'sortSize' },
+  { id: 'type', labelKey: 'sortType' },
 ];
 
-const FOLDER_ORDERS: Array<{ id: FolderOrder; label: string }> = [
-  { id: 'first', label: 'Folders first' },
-  { id: 'last', label: 'Folders last' },
-  { id: 'mixed', label: 'Mixed with files' },
+const FOLDER_ORDERS: Array<{ id: FolderOrder; labelKey: I18nKey }> = [
+  { id: 'first', labelKey: 'foldersFirst' },
+  { id: 'last', labelKey: 'foldersLast' },
+  { id: 'mixed', labelKey: 'mixedFiles' },
 ];
 
-const VIEW_MODES: Array<{ id: ViewMode; label: string; icon: typeof List }> = [
-  { id: 'details', label: 'Details list', icon: List },
-  { id: 'list-thumbs', label: 'List with thumbnails', icon: ListBullets },
-  { id: 'small-icons', label: 'Small icons', icon: GridFour },
-  { id: 'medium-thumbs', label: 'Medium thumbnails', icon: SquaresFour },
-  { id: 'large-thumbs', label: 'Large thumbnails', icon: Image },
+const VIEW_MODES: Array<{ id: ViewMode; labelKey: I18nKey; icon: typeof List }> = [
+  { id: 'details', labelKey: 'viewDetails', icon: List },
+  { id: 'list-thumbs', labelKey: 'viewListThumbs', icon: ListBullets },
+  { id: 'small-icons', labelKey: 'viewSmallIcons', icon: GridFour },
+  { id: 'medium-thumbs', labelKey: 'viewMediumThumbs', icon: SquaresFour },
+  { id: 'large-thumbs', labelKey: 'viewLargeThumbs', icon: Image },
 ];
 
 function FileThumb({
@@ -201,6 +204,8 @@ export function FilePane({ scope }: FilePaneProps) {
     setPaneVisible,
     setSitesPopupOpen,
     connectToSite,
+    reconnectSession,
+    disconnectSession,
     quickConnect,
     confirmDialog,
     promptDialog,
@@ -1016,7 +1021,7 @@ export function FilePane({ scope }: FilePaneProps) {
               <div className="grid grid-cols-1 gap-2 @[360px]:grid-cols-3">
                 <div>
                   <label className="mb-1 block whitespace-nowrap text-[11.5px] font-medium" style={{ color: 'var(--text-secondary)' }}>
-                    Port
+                    {tr(lang, 'sitePort')}
                   </label>
                   <input
                     type="number"
@@ -1031,7 +1036,7 @@ export function FilePane({ scope }: FilePaneProps) {
                 </div>
                 <div>
                   <label className="mb-1 block whitespace-nowrap text-[11.5px] font-medium" style={{ color: 'var(--text-secondary)' }}>
-                    {qcProto === 's3' ? 'Access Key' : 'Username'}
+                    {qcProto === 's3' ? 'Access Key' : tr(lang, 'siteUsername')}
                   </label>
                   <input
                     type="text"
@@ -1047,7 +1052,7 @@ export function FilePane({ scope }: FilePaneProps) {
                 </div>
                 <div>
                   <label className="mb-1 block whitespace-nowrap text-[11.5px] font-medium" style={{ color: 'var(--text-secondary)' }}>
-                    {qcProto === 's3' ? 'Secret Key' : 'Password'}
+                    {qcProto === 's3' ? 'Secret Key' : tr(lang, 'sitePassword')}
                   </label>
                   <input
                     type="password"
@@ -1071,7 +1076,7 @@ export function FilePane({ scope }: FilePaneProps) {
                   style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-fg)' }}
                 >
                   <Plug size={15} weight="bold" className="shrink-0" />
-                  <span>Quick connect</span>
+                  <span>{tr(lang, 'quickConnect')}</span>
                 </button>
                 <button
                   type="button"
@@ -1082,7 +1087,7 @@ export function FilePane({ scope }: FilePaneProps) {
                     borderColor: 'var(--border-subtle)',
                   }}
                 >
-                  Saved sites...
+                  {tr(lang, 'savedSites')}...
                 </button>
               </div>
             </form>
@@ -1090,7 +1095,7 @@ export function FilePane({ scope }: FilePaneProps) {
             {sites.length > 0 && (
               <div className="mt-4">
                 <div className="mb-2 text-[12px] font-medium" style={{ color: 'var(--text-muted)' }}>
-                  Saved sites
+                  {tr(lang, 'savedSites')}
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   {sites.slice(0, 4).map((s) => (
@@ -1143,11 +1148,15 @@ export function FilePane({ scope }: FilePaneProps) {
       }}
       onKeyDown={handleKeyDown}
       onDragOver={(e) => {
+        if (e.dataTransfer.types.includes('application/x-neoftp-pane')) return;
         e.preventDefault();
         setDropActive(true);
       }}
       onDragLeave={() => setDropActive(false)}
-      onDrop={(e) => void handleDrop(e)}
+      onDrop={(e) => {
+        if (e.dataTransfer.types.includes('application/x-neoftp-pane')) return;
+        void handleDrop(e);
+      }}
       className="@container relative flex h-full min-w-0 flex-1 flex-col overflow-hidden outline-none"
       style={{ backgroundColor: 'var(--bg-surface)' }}
     >
@@ -1157,14 +1166,27 @@ export function FilePane({ scope }: FilePaneProps) {
         style={{ backgroundColor: isFocusedPane ? 'var(--accent)' : 'transparent' }}
       />
 
-      {/* Row 1: Larger Explorer Navigation Bar (h-11 + bigger Back / Forward / Up buttons!) */}
+      {/* Row 1: Larger Explorer Navigation Bar (h-11 + draggable pane grip + bigger nav buttons) */}
       <div
-        className="flex h-11 shrink-0 items-center gap-1.5 border-b px-2.5 select-none"
+        className="flex h-11 shrink-0 items-center gap-1.5 border-b px-2 select-none"
         style={{
           backgroundColor: 'var(--bg-chrome)',
           borderColor: 'var(--border-subtle)',
         }}
       >
+        <div
+          draggable
+          title={tr(lang, 'dragPaneToReorder')}
+          onDragStart={(e) => {
+            e.stopPropagation();
+            e.dataTransfer.effectAllowed = 'move';
+            e.dataTransfer.setData('application/x-neoftp-pane', scope);
+          }}
+          className="flex h-7 w-4 shrink-0 cursor-grab items-center justify-center rounded opacity-45 hover:opacity-100 hover:bg-black/5 dark:hover:bg-white/10 active:cursor-grabbing"
+          style={{ color: 'var(--text-muted)' }}
+        >
+          <DotsSixVertical size={13} weight="bold" />
+        </div>
         {/* Prominent, easy-to-hit Back / Forward / Up Navigation Buttons */}
         <div
           className="flex shrink-0 items-center rounded-lg border p-0.5 gap-0.5"
@@ -1281,11 +1303,19 @@ export function FilePane({ scope }: FilePaneProps) {
             <span
               className="shrink-0 rounded px-1.5 py-0.5 font-sans text-[11px] font-semibold"
               style={{
-                backgroundColor: isLocal ? 'var(--bg-hover)' : 'var(--success-soft)',
-                color: isLocal ? 'var(--text-secondary)' : 'var(--success)',
+                backgroundColor: isLocal
+                  ? 'var(--bg-hover)'
+                  : activeSession?.status === 'disconnected'
+                    ? 'var(--danger-soft)'
+                    : 'var(--success-soft)',
+                color: isLocal
+                  ? 'var(--text-secondary)'
+                  : activeSession?.status === 'disconnected'
+                    ? 'var(--danger)'
+                    : 'var(--success)',
               }}
             >
-              {isLocal ? 'Local' : activeSession?.name}
+              {isLocal ? tr(lang, 'local') : activeSession?.name}
             </span>
             <div
               ref={crumbsRef}
@@ -1347,7 +1377,7 @@ export function FilePane({ scope }: FilePaneProps) {
               setFilter(e.target.value);
               if (!e.target.value.trim()) setDeepSearchResults(null);
             }}
-            placeholder={isLocal ? 'Filter...' : 'Filter / Enter=Find'}
+            placeholder={isLocal ? tr(lang, 'filterPlaceholder') : tr(lang, 'filterRemotePlaceholder')}
             className="w-full bg-transparent text-[12px] outline-none placeholder:text-[var(--text-muted)]"
           />
           {(filter || deepSearchResults) && (
@@ -1410,7 +1440,7 @@ export function FilePane({ scope }: FilePaneProps) {
             >
               {isLocal ? <UploadSimple size={13} weight="bold" /> : <DownloadSimple size={13} weight="bold" />}
               <span className="hidden @[360px]:inline">
-                {isLocal ? 'Upload' : 'Download'}
+                {isLocal ? tr(lang, 'upload') : tr(lang, 'download')}
               </span>
             </button>
           )}
@@ -1425,7 +1455,7 @@ export function FilePane({ scope }: FilePaneProps) {
             className="neo-transition inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-md px-2 hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer disabled:opacity-35 disabled:cursor-default"
           >
             <Code size={14} />
-            <span className="hidden @[470px]:inline">Edit</span>
+            <span className="hidden @[470px]:inline">{tr(lang, 'edit')}</span>
           </button>
 
           <button
@@ -1477,16 +1507,16 @@ export function FilePane({ scope }: FilePaneProps) {
             className="neo-transition inline-flex h-7 shrink-0 items-center gap-1 rounded-md px-2 hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
           >
             <FolderPlus size={15} weight="duotone" className="text-amber-500" />
-            <span className="hidden @[560px]:inline text-[11.5px]">New folder</span>
+            <span className="hidden @[560px]:inline text-[11.5px]">{tr(lang, 'newFolder')}</span>
           </button>
           <button
             type="button"
-            title="New file"
+            title={tr(lang, 'newFile')}
             onClick={() => void handleNewFile()}
             className="neo-transition inline-flex h-7 shrink-0 items-center gap-1 rounded-md px-2 hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
           >
             <FilePlus size={15} weight="duotone" className="text-blue-500" />
-            <span className="hidden @[560px]:inline text-[11.5px]">New file</span>
+            <span className="hidden @[560px]:inline text-[11.5px]">{tr(lang, 'newFile')}</span>
           </button>
         </div>
 
@@ -1540,7 +1570,7 @@ export function FilePane({ scope }: FilePaneProps) {
             >
               <ArrowsDownUp size={13} style={{ color: 'var(--accent)' }} />
               <span className="hidden @[560px]:inline whitespace-nowrap">
-                {SORT_FIELDS.find((f) => f.id === sortKey)?.label.split(' ')[0]}
+                {tr(lang, (SORT_FIELDS.find((f) => f.id === sortKey) || SORT_FIELDS[0]).labelKey)}
               </span>
               {sortAsc ? <ArrowUp size={11} /> : <ArrowDown size={11} />}
             </button>
@@ -1554,7 +1584,7 @@ export function FilePane({ scope }: FilePaneProps) {
                 }}
               >
                 <div className="px-2 py-1 text-[11px] font-semibold" style={{ color: 'var(--text-muted)' }}>
-                  Sort by
+                  {tr(lang, 'sortBy')}
                 </div>
                 {SORT_FIELDS.map((sf) => {
                   const active = sortKey === sf.id;
@@ -1563,14 +1593,14 @@ export function FilePane({ scope }: FilePaneProps) {
                       key={sf.id}
                       type="button"
                       onClick={() => setSort(scope, { key: sf.id })}
-                      className="neo-transition flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-[12px] cursor-pointer"
+                      className="neo-transition flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-start text-[12px] cursor-pointer"
                       style={{
                         backgroundColor: active ? 'var(--accent-soft)' : 'transparent',
                         color: active ? 'var(--accent)' : 'var(--text-primary)',
                         fontWeight: active ? 600 : 400,
                       }}
                     >
-                      <span>{sf.label}</span>
+                      <span>{tr(lang, sf.labelKey)}</span>
                       {active && <Check size={13} weight="bold" />}
                     </button>
                   );
@@ -1578,7 +1608,7 @@ export function FilePane({ scope }: FilePaneProps) {
 
                 <div className="my-1.5 border-t" style={{ borderColor: 'var(--border-subtle)' }} />
                 <div className="px-2 py-1 text-[11px] font-semibold" style={{ color: 'var(--text-muted)' }}>
-                  Order
+                  {tr(lang, 'order')}
                 </div>
                 <div className="grid grid-cols-2 gap-1 px-1">
                   <button
@@ -1592,7 +1622,7 @@ export function FilePane({ scope }: FilePaneProps) {
                     }}
                   >
                     <ArrowUp size={12} />
-                    <span>Ascending</span>
+                    <span>{tr(lang, 'ascending')}</span>
                   </button>
                   <button
                     type="button"
@@ -1605,13 +1635,13 @@ export function FilePane({ scope }: FilePaneProps) {
                     }}
                   >
                     <ArrowDown size={12} />
-                    <span>Descending</span>
+                    <span>{tr(lang, 'descending')}</span>
                   </button>
                 </div>
 
                 <div className="my-1.5 border-t" style={{ borderColor: 'var(--border-subtle)' }} />
                 <div className="px-2 py-1 text-[11px] font-semibold" style={{ color: 'var(--text-muted)' }}>
-                  Folder placement
+                  {tr(lang, 'folderPlacement')}
                 </div>
                 {FOLDER_ORDERS.map((fo) => {
                   const active = folderOrder === fo.id;
@@ -1620,14 +1650,14 @@ export function FilePane({ scope }: FilePaneProps) {
                       key={fo.id}
                       type="button"
                       onClick={() => setSort(scope, { folderOrder: fo.id })}
-                      className="neo-transition flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-[12px] cursor-pointer"
+                      className="neo-transition flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-start text-[12px] cursor-pointer"
                       style={{
                         backgroundColor: active ? 'var(--accent-soft)' : 'transparent',
                         color: active ? 'var(--accent)' : 'var(--text-primary)',
                         fontWeight: active ? 600 : 400,
                       }}
                     >
-                      <span>{fo.label}</span>
+                      <span>{tr(lang, fo.labelKey)}</span>
                       {active && <Check size={13} weight="bold" />}
                     </button>
                   );
@@ -1639,7 +1669,7 @@ export function FilePane({ scope }: FilePaneProps) {
           <div className="relative" ref={viewMenuRef}>
             <button
               type="button"
-              title={`View mode: ${currentViewMeta.label}`}
+              title={`View mode: ${tr(lang, currentViewMeta.labelKey)}`}
               onClick={() => {
                 setSortMenuOpen(false);
                 setViewMenuOpen((o) => !o);
@@ -1652,7 +1682,7 @@ export function FilePane({ scope }: FilePaneProps) {
             >
               <CurrentViewIcon size={14} weight="duotone" style={{ color: 'var(--accent)' }} />
               <span className="hidden @[480px]:inline whitespace-nowrap">
-                {currentViewMeta.label}
+                {tr(lang, currentViewMeta.labelKey)}
               </span>
             </button>
 
@@ -1668,7 +1698,7 @@ export function FilePane({ scope }: FilePaneProps) {
                   className="px-2 py-1 text-[11px] font-semibold"
                   style={{ color: 'var(--text-muted)' }}
                 >
-                  View mode
+                  {tr(lang, 'viewMode')}
                 </div>
                 {VIEW_MODES.map((vm) => {
                   const Icon = vm.icon;
@@ -1681,7 +1711,7 @@ export function FilePane({ scope }: FilePaneProps) {
                         setViewMode(scope, vm.id);
                         setViewMenuOpen(false);
                       }}
-                      className="neo-transition flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[12.5px] cursor-pointer"
+                      className="neo-transition flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-start text-[12.5px] cursor-pointer"
                       style={{
                         backgroundColor: active ? 'var(--accent-soft)' : 'transparent',
                         color: active ? 'var(--accent)' : 'var(--text-primary)',
@@ -1689,7 +1719,7 @@ export function FilePane({ scope }: FilePaneProps) {
                       }}
                     >
                       <Icon size={15} weight={active ? 'duotone' : 'regular'} />
-                      <span>{vm.label}</span>
+                      <span>{tr(lang, vm.labelKey)}</span>
                     </button>
                   );
                 })}
@@ -1711,6 +1741,94 @@ export function FilePane({ scope }: FilePaneProps) {
           />
         )}
       </div>
+
+      {/* Persistent In-Tab Disconnected / Reconnect Banner */}
+      {!isLocal &&
+        activeSession &&
+        (activeSession.status === 'disconnected' || activeSession.status === 'reconnecting') && (
+          <div
+            className="flex flex-wrap items-center justify-between gap-2 border-b px-3 py-2 text-[12.5px]"
+            style={{
+              backgroundColor:
+                activeSession.status === 'reconnecting'
+                  ? 'var(--accent-soft)'
+                  : 'var(--danger-soft)',
+              borderColor:
+                activeSession.status === 'reconnecting'
+                  ? 'var(--accent)'
+                  : 'var(--danger)',
+            }}
+          >
+            <div className="flex min-w-0 items-center gap-2">
+              {activeSession.status === 'reconnecting' ? (
+                <SpinnerGap
+                  size={16}
+                  weight="bold"
+                  className="shrink-0 animate-spin"
+                  style={{ color: 'var(--accent)' }}
+                />
+              ) : (
+                <WarningCircle
+                  size={17}
+                  weight="fill"
+                  className="shrink-0"
+                  style={{ color: 'var(--danger)' }}
+                />
+              )}
+              <div className="min-w-0">
+                <span className="font-semibold">
+                  {activeSession.status === 'reconnecting'
+                    ? tr(lang, 'reconnecting')
+                    : `${tr(lang, 'sessionLostTitle')}: `}
+                </span>
+                {activeSession.status === 'disconnected' && (
+                  <span style={{ color: 'var(--text-primary)' }}>
+                    <strong>{activeSession.name}</strong> {tr(lang, 'sessionLostBody')}
+                  </span>
+                )}
+                {activeSession.status === 'disconnected' && activeSession.disconnectReason && (
+                  <div
+                    dir="ltr"
+                    className="truncate font-mono text-[11px] opacity-80"
+                    style={{ color: 'var(--text-secondary)' }}
+                  >
+                    {activeSession.disconnectReason}
+                  </div>
+                )}
+              </div>
+            </div>
+            {activeSession.status === 'disconnected' && (
+              <div className="flex shrink-0 items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => void reconnectSession(activeSession.id)}
+                  className="neo-transition inline-flex items-center gap-1.5 rounded-lg px-3 py-1 text-[12px] font-semibold cursor-pointer"
+                  style={{
+                    backgroundColor: 'var(--accent)',
+                    color: 'var(--accent-fg)',
+                  }}
+                >
+                  <ArrowClockwise size={13} weight="bold" />
+                  <span>{tr(lang, 'reconnect')}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    void disconnectSession(activeSession.id, { skipConfirm: true })
+                  }
+                  className="neo-transition inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[12px] font-medium hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+                  style={{
+                    backgroundColor: 'var(--bg-surface)',
+                    borderColor: 'var(--border-subtle)',
+                    color: 'var(--text-secondary)',
+                  }}
+                >
+                  <span>{tr(lang, 'closeTab')}</span>
+                </button>
+              </div>
+            )}
+          </div>
+        )}
 
       {/* Split Content: Optional Remote Host Directory Tree + Main File Area */}
       <div className="relative flex min-h-0 flex-1 overflow-hidden">
@@ -1757,32 +1875,32 @@ export function FilePane({ scope }: FilePaneProps) {
               <button
                 type="button"
                 onClick={() => toggleSort('name')}
-                className="flex items-center gap-1 text-left cursor-pointer hover:text-[var(--text-primary)]"
+                className="flex items-center gap-1 text-start cursor-pointer hover:text-[var(--text-primary)]"
               >
-                <span>Name</span>
+                <span>{tr(lang, 'sortName')}</span>
                 {sortKey === 'name' &&
                   (sortAsc ? <ArrowUp size={11} /> : <ArrowDown size={11} />)}
               </button>
               <button
                 type="button"
                 onClick={() => toggleSort('size')}
-                className="flex items-center justify-end gap-1 text-right cursor-pointer hover:text-[var(--text-primary)]"
+                className="flex items-center justify-end gap-1 text-end cursor-pointer hover:text-[var(--text-primary)]"
               >
-                <span>Size</span>
+                <span>{tr(lang, 'sortSize')}</span>
                 {sortKey === 'size' &&
                   (sortAsc ? <ArrowUp size={11} /> : <ArrowDown size={11} />)}
               </button>
               <button
                 type="button"
                 onClick={() => toggleSort('modifiedAt')}
-                className="hidden @[360px]:flex items-center justify-end gap-1 text-right cursor-pointer hover:text-[var(--text-primary)]"
+                className="hidden @[360px]:flex items-center justify-end gap-1 text-end cursor-pointer hover:text-[var(--text-primary)]"
               >
-                <span>Modified</span>
+                <span>{tr(lang, 'sortDate')}</span>
                 {sortKey === 'modifiedAt' &&
                   (sortAsc ? <ArrowUp size={11} /> : <ArrowDown size={11} />)}
               </button>
               {!isLocal && (
-                <span className="hidden @[470px]:block text-right">Mode</span>
+                <span className="hidden @[470px]:block text-end">{tr(lang, 'colMode')}</span>
               )}
             </div>
           )}
@@ -1798,11 +1916,7 @@ export function FilePane({ scope }: FilePaneProps) {
             }}
             onContextMenu={(e) => {
               e.preventDefault();
-              setCtxMenu({
-                x: Math.min(e.clientX, window.innerWidth - 230),
-                y: Math.min(e.clientY, window.innerHeight - 360),
-                entry: null,
-              });
+              setCtxMenu({ x: e.clientX, y: e.clientY, entry: null });
             }}
           >
             {visibleEntries.length === 0 && atRoot && !loading ? (
@@ -1810,7 +1924,7 @@ export function FilePane({ scope }: FilePaneProps) {
                 className="flex h-full flex-col items-center justify-center p-6 text-center text-[13px]"
                 style={{ color: 'var(--text-muted)' }}
               >
-                <div>{filter ? 'No matching files' : 'Empty directory'}</div>
+                <div>{filter ? tr(lang, 'noMatchingFiles') : tr(lang, 'emptyDirectory')}</div>
                 {!isLocal && (
                   <div className="mt-1 text-[12px]">
                     Drag files here from Local or Explorer to upload with live progress.
@@ -1856,11 +1970,7 @@ export function FilePane({ scope }: FilePaneProps) {
                         e.preventDefault();
                         e.stopPropagation();
                         if (!selected.includes(entry.path)) setSelected([entry.path]);
-                        setCtxMenu({
-                          x: Math.min(e.clientX, window.innerWidth - 220),
-                          y: Math.min(e.clientY, window.innerHeight - 400),
-                          entry,
-                        });
+                        setCtxMenu({ x: e.clientX, y: e.clientY, entry });
                       }}
                       className={`grid cursor-pointer items-center border-b px-3 py-1.5 text-[13px] select-none ${
                         isLocal
@@ -1960,11 +2070,7 @@ export function FilePane({ scope }: FilePaneProps) {
                         e.preventDefault();
                         e.stopPropagation();
                         if (!selected.includes(entry.path)) setSelected([entry.path]);
-                        setCtxMenu({
-                          x: Math.min(e.clientX, window.innerWidth - 220),
-                          y: Math.min(e.clientY, window.innerHeight - 360),
-                          entry,
-                        });
+                        setCtxMenu({ x: e.clientX, y: e.clientY, entry });
                       }}
                       className="neo-transition flex cursor-pointer items-center gap-2 rounded-lg border px-2.5 py-2 text-[12.5px] select-none"
                       style={{
@@ -2039,11 +2145,7 @@ export function FilePane({ scope }: FilePaneProps) {
                         e.preventDefault();
                         e.stopPropagation();
                         if (!selected.includes(entry.path)) setSelected([entry.path]);
-                        setCtxMenu({
-                          x: Math.min(e.clientX, window.innerWidth - 220),
-                          y: Math.min(e.clientY, window.innerHeight - 360),
-                          entry,
-                        });
+                        setCtxMenu({ x: e.clientX, y: e.clientY, entry });
                       }}
                       className="neo-transition flex cursor-pointer flex-col items-center rounded-xl border p-2.5 text-center select-none"
                       style={{
@@ -2120,12 +2222,13 @@ export function FilePane({ scope }: FilePaneProps) {
         <div className="flex shrink-0 items-center gap-2 select-none">
           {hasSelection && (
             <span style={{ color: 'var(--accent)' }}>
-              {selectedEntries.length} selected (
+              {selectedEntries.length} {tr(lang, 'selectedLabel')} (
               {formatBytes(selectedEntries.reduce((a, b) => a + b.size, 0))}) ·
             </span>
           )}
           <span>
-            {visibleEntries.length} item{visibleEntries.length === 1 ? '' : 's'}
+            {visibleEntries.length}{' '}
+            {visibleEntries.length === 1 ? tr(lang, 'itemSingle') : tr(lang, 'itemPlural')}
           </span>
         </div>
       </div>
@@ -2146,17 +2249,14 @@ export function FilePane({ scope }: FilePaneProps) {
         </div>
       )}
 
-      {/* Right-Click Context Menu */}
+      {/* Viewport-Clamped Right-Click Context Menu */}
       {ctxMenu && (
-        <div
-          style={{
-            left: ctxMenu.x,
-            top: ctxMenu.y,
-            backgroundColor: 'var(--bg-elevated)',
-            boxShadow: 'var(--shadow-popover)',
-          }}
-          className="fixed z-50 w-56 rounded-xl p-1.5 text-[12.5px]"
-          onClick={(e) => e.stopPropagation()}
+        <FloatingMenu
+          x={ctxMenu.x}
+          y={ctxMenu.y}
+          onClose={() => setCtxMenu(null)}
+          className="w-56"
+          zIndexClass="z-50"
         >
           {ctxMenu.entry ? (
             <>
@@ -2166,15 +2266,15 @@ export function FilePane({ scope }: FilePaneProps) {
                   handleOpenEntry(ctxMenu.entry!);
                   setCtxMenu(null);
                 }}
-                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left font-medium hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-start font-medium hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
               >
                 <Code size={14} style={{ color: 'var(--accent)' }} />
                 <span>
                   {ctxMenu.entry.type === 'dir'
-                    ? 'Open folder'
+                    ? tr(lang, 'open')
                     : isImageFile(ctxMenu.entry.name)
-                      ? 'Preview image'
-                      : `Edit in ${defaultEditorLabel}`}
+                      ? tr(lang, 'previewEditor')
+                      : `${tr(lang, 'edit')} (${defaultEditorLabel})`}
                 </span>
               </button>
 
@@ -2185,10 +2285,10 @@ export function FilePane({ scope }: FilePaneProps) {
                     handleOpenEntry(ctxMenu.entry!, true);
                     setCtxMenu(null);
                   }}
-                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-start hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
                 >
                   <Eye size={14} />
-                  <span>Quick Look / Built-in Editor</span>
+                  <span>{tr(lang, 'quickLook')}</span>
                 </button>
               )}
 
@@ -2199,10 +2299,12 @@ export function FilePane({ scope }: FilePaneProps) {
                     void handleTransferSelected();
                     setCtxMenu(null);
                   }}
-                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-start hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
                 >
                   {isLocal ? <UploadSimple size={14} /> : <DownloadSimple size={14} />}
-                  <span>{isLocal ? 'Upload to remote' : 'Download to local'}</span>
+                  <span>
+                    {isLocal ? tr(lang, 'uploadToRemote') : tr(lang, 'downloadToLocal')}
+                  </span>
                 </button>
               )}
 
@@ -2213,10 +2315,10 @@ export function FilePane({ scope }: FilePaneProps) {
                     void handleBrowserDownload(ctxMenu.entry!);
                     setCtxMenu(null);
                   }}
-                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-start hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
                 >
                   <DownloadSimple size={14} />
-                  <span>Save copy...</span>
+                  <span>{tr(lang, 'saveCopy')}</span>
                 </button>
               )}
 
@@ -2305,7 +2407,7 @@ export function FilePane({ scope }: FilePaneProps) {
                   className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
                 >
                   <PencilSimple size={14} />
-                  <span>Batch rename ({selectedEntries.length})...</span>
+                  <span>{tr(lang, 'batchRename')} ({selectedEntries.length})</span>
                 </button>
               ) : (
                 <button
@@ -2315,10 +2417,10 @@ export function FilePane({ scope }: FilePaneProps) {
                     setCtxMenu(null);
                     void handleRename(target);
                   }}
-                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-start hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
                 >
                   <PencilSimple size={14} />
-                  <span>Rename</span>
+                  <span>{tr(lang, 'rename')}</span>
                 </button>
               )}
 
@@ -2332,10 +2434,10 @@ export function FilePane({ scope }: FilePaneProps) {
                     });
                     setCtxMenu(null);
                   }}
-                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-start hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
                 >
                   <LockKey size={14} />
-                  <span>Permissions (Chmod)</span>
+                  <span>{tr(lang, 'permissions')}</span>
                 </button>
               )}
 
@@ -2347,10 +2449,10 @@ export function FilePane({ scope }: FilePaneProps) {
                     setCtxMenu(null);
                     void handleChecksum(target);
                   }}
-                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-start hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
                 >
                   <Fingerprint size={14} />
-                  <span>Checksum (SHA-256 / MD5)</span>
+                  <span>{tr(lang, 'checksum')}</span>
                 </button>
               )}
 
@@ -2361,10 +2463,10 @@ export function FilePane({ scope }: FilePaneProps) {
                   toast('info', 'Copied path to clipboard');
                   setCtxMenu(null);
                 }}
-                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-start hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
               >
                 <Copy size={14} />
-                <span>Copy full path</span>
+                <span>{tr(lang, 'copyFullPath')}</span>
               </button>
 
               {!isLocal && activeSession && (
@@ -2374,10 +2476,10 @@ export function FilePane({ scope }: FilePaneProps) {
                     handleCopyUrl(ctxMenu.entry!);
                     setCtxMenu(null);
                   }}
-                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-start hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
                 >
                   <LinkSimple size={14} />
-                  <span>Copy SFTP/FTP URL</span>
+                  <span>{tr(lang, 'copyUrl')}</span>
                 </button>
               )}
 
@@ -2550,7 +2652,7 @@ export function FilePane({ scope }: FilePaneProps) {
               </button>
             </>
           )}
-        </div>
+        </FloatingMenu>
       )}
     </section>
   );

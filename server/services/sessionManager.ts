@@ -13,6 +13,7 @@ import { KnownHostsStore } from '../security/knownHosts.js';
 import {
   HostKeyVerificationError,
   RemoteAdapter,
+  SessionDisconnectedError,
   normalizeRemotePath,
 } from '../protocols/adapter.js';
 import { SftpAdapter } from '../protocols/sftpAdapter.js';
@@ -29,6 +30,7 @@ export interface ActiveSession {
   cwd: string;
   connectedAt: number;
   status: 'connected' | 'reconnecting' | 'disconnected';
+  disconnectReason?: string;
 }
 
 export class SessionManager extends EventEmitter {
@@ -73,13 +75,14 @@ export class SessionManager extends EventEmitter {
 
   private buildAdapter(
     site: SiteRecord,
-    acceptHostKey?: boolean
+    acceptHostKey?: boolean,
+    onDisconnect?: (reason: string) => void
   ): RemoteAdapter {
     const onLog = (level: 'info' | 'warn' | 'error', msg: string) =>
       this.log(level, site.name || site.host, msg);
     const proxy = resolveEffectiveProxy(site.proxy, this.vault.getSettings().defaultProxy);
     if (isSshProtocol(site.protocol)) {
-      return new SftpAdapter(site, this.knownHosts, onLog, acceptHostKey, proxy);
+      return new SftpAdapter(site, this.knownHosts, onLog, acceptHostKey, proxy, onDisconnect);
     }
     if (site.protocol === 'webdav' || site.protocol === 'webdavs') {
       return new WebDavAdapter(site, onLog, proxy);
@@ -87,11 +90,17 @@ export class SessionManager extends EventEmitter {
     if (site.protocol === 's3') {
       return new S3Adapter(site, onLog, proxy);
     }
-    return new FtpAdapter(site, onLog, proxy);
+    return new FtpAdapter(site, onLog, proxy, onDisconnect);
   }
 
   toSummary(s: ActiveSession): SessionSummary {
     const proxy = resolveEffectiveProxy(s.site.proxy, this.vault.getSettings().defaultProxy);
+    const liveStatus =
+      s.status === 'reconnecting'
+        ? 'reconnecting'
+        : s.adapter.isConnected()
+          ? s.status
+          : 'disconnected';
     return {
       id: s.id,
       siteId: s.siteId,
@@ -103,7 +112,8 @@ export class SessionManager extends EventEmitter {
       color: s.site.color,
       cwd: s.cwd,
       connectedAt: s.connectedAt,
-      status: s.adapter.isConnected() ? s.status : 'disconnected',
+      status: liveStatus,
+      disconnectReason: liveStatus === 'disconnected' ? s.disconnectReason : undefined,
       serverBanner: s.adapter.serverBanner,
       aiAllowed: s.site.aiAllowed,
       defaultLocalDir: s.site.defaultLocalDir,
@@ -119,14 +129,94 @@ export class SessionManager extends EventEmitter {
     return Array.from(this.sessions.values()).map((s) => this.toSummary(s));
   }
 
+  markDisconnected(sessionId: string, reason?: string): void {
+    const s = this.sessions.get(sessionId);
+    if (!s || s.status === 'reconnecting') return;
+    const changed = s.status !== 'disconnected' || (reason && s.disconnectReason !== reason);
+    s.status = 'disconnected';
+    s.disconnectReason = reason || s.disconnectReason || 'Connection closed by server';
+    if (changed) {
+      this.emit('sessions', this.listSessions());
+    }
+  }
+
   getSession(sessionId: string): ActiveSession {
     const s = this.sessions.get(sessionId);
     if (!s) throw new Error(`Session not found: ${sessionId}`);
     if (!s.adapter.isConnected()) {
-      s.status = 'disconnected';
-      throw new Error(`Session "${s.site.name}" is disconnected`);
+      this.markDisconnected(
+        sessionId,
+        s.disconnectReason || 'Connection expired or closed by server'
+      );
+      throw new SessionDisconnectedError(
+        s.id,
+        s.site.name || s.site.host,
+        s.disconnectReason || 'Connection expired or closed by server'
+      );
     }
     return s;
+  }
+
+  getSessionRaw(sessionId: string): ActiveSession | undefined {
+    return this.sessions.get(sessionId);
+  }
+
+  async reconnectSession(
+    sessionId: string,
+    options?: { acceptHostKey?: boolean }
+  ): Promise<SessionSummary> {
+    const existing = this.sessions.get(sessionId);
+    if (!existing) throw new Error(`Session not found: ${sessionId}`);
+
+    // Refresh latest saved site settings/password from vault if this came from a saved site
+    const freshSite = existing.siteId ? this.vault.getSite(existing.siteId) : undefined;
+    const site = freshSite || existing.site;
+    existing.site = site;
+    const label = site.name || site.host;
+
+    existing.status = 'reconnecting';
+    existing.disconnectReason = undefined;
+    this.emit('sessions', this.listSessions());
+    this.log('info', label, `Reconnecting to ${site.host}:${site.port}...`);
+
+    try {
+      await existing.adapter.disconnect();
+    } catch {
+      // ignore stale socket close error
+    }
+
+    const adapter = this.buildAdapter(site, options?.acceptHostKey, (reason) => {
+      this.markDisconnected(sessionId, reason);
+    });
+
+    try {
+      const initialCwd = await adapter.connect();
+      let cwd = existing.cwd || initialCwd;
+      if (cwd && cwd !== initialCwd) {
+        try {
+          await adapter.list(cwd);
+        } catch {
+          cwd = initialCwd;
+        }
+      }
+      existing.adapter = adapter;
+      existing.cwd = cwd;
+      existing.connectedAt = Date.now();
+      existing.status = 'connected';
+      existing.disconnectReason = undefined;
+      if (existing.siteId) {
+        this.vault.touchSiteConnected(existing.siteId);
+      }
+      this.log('success', label, `Reconnected to ${site.host}:${site.port} (${cwd})`);
+      this.emit('sessions', this.listSessions());
+      return this.toSummary(existing);
+    } catch (err) {
+      await adapter.disconnect().catch(() => {});
+      existing.status = 'disconnected';
+      existing.disconnectReason = err instanceof Error ? err.message : 'Reconnect failed';
+      this.emit('sessions', this.listSessions());
+      throw err;
+    }
   }
 
   setCwd(sessionId: string, cwd: string): void {
@@ -211,7 +301,10 @@ export class SessionManager extends EventEmitter {
       label,
       `Connecting via ${site.protocol.toUpperCase()} to ${site.host}:${site.port}...`
     );
-    const adapter = this.buildAdapter(site, acceptHostKey);
+    const sessionId = crypto.randomUUID();
+    const adapter = this.buildAdapter(site, acceptHostKey, (reason) => {
+      this.markDisconnected(sessionId, reason);
+    });
     const initialCwd = await adapter.connect();
     let cwd = initialCwd;
 
@@ -230,7 +323,7 @@ export class SessionManager extends EventEmitter {
     }
 
     const session: ActiveSession = {
-      id: crypto.randomUUID(),
+      id: sessionId,
       siteId,
       site,
       adapter,

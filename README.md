@@ -15,7 +15,7 @@
 </p>
 
 <p align="center">
-  <img alt="Version" src="https://img.shields.io/badge/version-0.5.1-2F6FED">
+  <img alt="Version" src="https://img.shields.io/badge/version-0.6.0-2F6FED">
   <img alt="Platforms" src="https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-5B6577">
   <img alt="Protocols" src="https://img.shields.io/badge/protocols-SSH%20%7C%20SFTP%20%7C%20SCP%20%7C%20FTP%20%7C%20WebDAV%20%7C%20S3-5B6577">
   <img alt="Languages" src="https://img.shields.io/badge/languages-English%20%7C%20%D9%81%D8%A7%D8%B1%D8%B3%DB%8C-10B981">
@@ -78,9 +78,9 @@ Grab the native desktop build from **[GitHub Releases](https://github.com/mr-sha
 
 | Platform | Packages |
 | --- | --- |
-| **Windows (x64)** | `NeoFTP-Setup-0.5.1.exe` (Installer) · `NeoFTP-0.5.1-Windows-Portable.exe` (Portable) |
-| **macOS (Apple Silicon & Intel)** | `NeoFTP-0.5.1-macOS-arm64.dmg` · `NeoFTP-0.5.1-macOS-x64.dmg` |
-| **Linux (x64)** | `NeoFTP-0.5.1-Linux-x64.AppImage` · `NeoFTP-0.5.1-Linux-x64.deb` |
+| **Windows (x64)** | `NeoFTP-Setup-0.6.0.exe` (Installer) · `NeoFTP-0.6.0-Windows-Portable.exe` (Portable) |
+| **macOS (Apple Silicon & Intel)** | `NeoFTP-0.6.0-macOS-arm64.dmg` · `NeoFTP-0.6.0-macOS-x64.dmg` |
+| **Linux (x64)** | `NeoFTP-0.6.0-Linux-x64.AppImage` · `NeoFTP-0.6.0-Linux-x64.deb` |
 
 ## Run from source
 

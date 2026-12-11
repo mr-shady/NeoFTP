@@ -2,8 +2,10 @@ import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import {
   ArrowClockwise,
   Broom,
+  Columns,
   FolderSimple,
   PaperPlaneRight,
+  Queue,
   SpinnerGap,
   TerminalWindow,
   X,
@@ -16,6 +18,7 @@ import {
 } from '../store/useAppStore.js';
 import { api } from '../lib/api.js';
 import { formatTime } from '../lib/format.js';
+import { tr } from '../lib/i18n.js';
 
 const SshTerminalHost = lazy(() => import('./SshTerminalHost.js'));
 
@@ -35,12 +38,20 @@ export function ConsolePane({ showHeader = true }: { showHeader?: boolean }) {
     activeSessionId,
     remoteCwd,
     themeId,
+    lang,
+    panes,
+    bottomView,
+    setBottomView,
+    setActiveBottomTab,
     consoleTab,
     setConsoleTab,
     terminalRequest,
     setPaneVisible,
     toast,
   } = useAppStore();
+
+  const bothBottom = panes.transfers && panes.console;
+  const isTabbed = bothBottom && bottomView === 'tabs';
 
   const [cmd, setCmd] = useState('');
   const [cmdBusy, setCmdBusy] = useState(false);
@@ -118,9 +129,9 @@ export function ConsolePane({ showHeader = true }: { showHeader?: boolean }) {
   };
 
   const tabs: Array<{ id: ConsoleTab; label: string }> = [
-    { id: 'terminal', label: 'SSH Terminal' },
-    { id: 'logs', label: 'Activity log' },
-    { id: 'command', label: 'Quick command' },
+    { id: 'terminal', label: tr(lang, 'sshTerminal') },
+    { id: 'logs', label: tr(lang, 'activityLog') },
+    { id: 'command', label: tr(lang, 'quickCommand') },
   ];
 
   return (
@@ -136,7 +147,41 @@ export function ConsolePane({ showHeader = true }: { showHeader?: boolean }) {
             borderColor: 'var(--border-subtle)',
           }}
         >
-          <div className="flex items-center gap-1">
+          <div className="flex min-w-0 items-center gap-1.5 overflow-x-auto no-scrollbar">
+            {isTabbed && (
+              <>
+                <div
+                  className="flex shrink-0 items-center gap-0.5 rounded-md border p-0.5"
+                  style={{
+                    backgroundColor: 'var(--bg-canvas)',
+                    borderColor: 'var(--border-subtle)',
+                  }}
+                >
+                  <button
+                    type="button"
+                    onClick={() => setActiveBottomTab('transfers')}
+                    className="neo-transition inline-flex items-center gap-1.5 whitespace-nowrap rounded px-2 py-0.5 text-[11.5px] font-medium cursor-pointer hover:text-[var(--text-primary)]"
+                    style={{ color: 'var(--text-muted)' }}
+                  >
+                    <Queue size={13} />
+                    <span>{tr(lang, 'transferQueue')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveBottomTab('console')}
+                    className="neo-transition inline-flex items-center gap-1.5 whitespace-nowrap rounded px-2 py-0.5 text-[11.5px] font-semibold cursor-pointer"
+                    style={{
+                      backgroundColor: 'var(--bg-surface)',
+                      color: 'var(--text-primary)',
+                    }}
+                  >
+                    <TerminalWindow size={13} weight="duotone" style={{ color: 'var(--accent)' }} />
+                    <span>{tr(lang, 'consoleLog')}</span>
+                  </button>
+                </div>
+                <div className="h-4 w-px shrink-0" style={{ backgroundColor: 'var(--border-subtle)' }} />
+              </>
+            )}
             {tabs.map((t) => (
               <button
                 key={t.id}
@@ -202,6 +247,20 @@ export function ConsolePane({ showHeader = true }: { showHeader?: boolean }) {
                 className="neo-transition rounded p-1 hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
               >
                 <Broom size={13} />
+              </button>
+            )}
+            {bothBottom && (
+              <button
+                type="button"
+                title={bottomView === 'tabs' ? tr(lang, 'sideBySide') : tr(lang, 'tabbedView')}
+                onClick={() => setBottomView(bottomView === 'tabs' ? 'split' : 'tabs')}
+                className="neo-transition inline-flex h-6 items-center gap-1 rounded px-1.5 text-[11px] font-medium hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+                style={{ color: 'var(--text-secondary)' }}
+              >
+                <Columns size={13} />
+                <span className="hidden lg:inline">
+                  {bottomView === 'tabs' ? tr(lang, 'sideBySide') : tr(lang, 'tabbedView')}
+                </span>
               </button>
             )}
             <button

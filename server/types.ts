@@ -173,6 +173,7 @@ export interface SessionSummary {
   cwd: string;
   connectedAt: number;
   status: 'connected' | 'reconnecting' | 'disconnected';
+  disconnectReason?: string;
   serverBanner?: string;
   aiAllowed: boolean;
   defaultLocalDir?: string;
