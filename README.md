@@ -15,7 +15,7 @@
 </p>
 
 <p align="center">
-  <img alt="Version" src="https://img.shields.io/badge/version-0.7.0-2F6FED">
+  <img alt="Version" src="https://img.shields.io/badge/version-0.8.0-2F6FED">
   <img alt="Platforms" src="https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-5B6577">
   <img alt="Protocols" src="https://img.shields.io/badge/protocols-SSH%20%7C%20SFTP%20%7C%20SCP%20%7C%20FTP%20%7C%20WebDAV%20%7C%20S3-5B6577">
   <img alt="Languages" src="https://img.shields.io/badge/languages-English%20%7C%20%D9%81%D8%A7%D8%B1%D8%B3%DB%8C-10B981">
@@ -41,8 +41,8 @@
 ## Features
 
 - **Expanded protocol engine + Live SSH Terminal** — full interactive ANSI-color **SSH PTY terminal** (xterm.js) side-by-side with files, pipelined `fastPut`/`fastGet` **SFTP**, **SCP** shell fallback, **FTP / FTPS** (Explicit & Implicit), **WebDAV / WebDAVS**, and **Amazon S3 / Cloudflare R2 / MinIO / ArvanCloud** (AWS SigV4), plus **SSH Jump Host (Bastion)**, **SSH Agent**, URI paste auto-fill, and `~/.ssh/config` import.
-- **Custom frameless titlebar, Drag-drop Sites & Resizable Tree** — unified theme-matched window titlebar giving maximum room to multi-server tabs, drag-and-drop reordering of sites and folders, ultra-compact site rows, resizable remote directory tree, multi-mode file/folder sorting (`Name`, `Modified`, `Size`, `Type`, `Folders first/last/mixed`), and full empty-space right-click context menus.
-- **Full Transfer Queue visibility** — tracks uploads, downloads, drag-and-drop transfers, inline editor file opens/saves, and VS Code external editor downloads & auto-uploads in real time.
+- **Custom frameless titlebar, Site Favicons, 24 Folder Icons & Resizable Bottom Split** — unified theme-matched window titlebar giving maximum room to multi-server tabs, automatic website favicon fetcher + local icon picker per site, customizable folder icons & names, drag-and-drop reordering of sites, folders, and workspace panes, Keep-Alive & Auto-Reconnect for idle servers, resizable remote directory tree, and draggable Queue/Console split width.
+- **Full Transfer Queue visibility + Taskbar Progress** — tracks uploads, downloads, drag-and-drop transfers, inline editor file opens/saves, and VS Code external editor downloads & auto-uploads in real time, with live progress right on the Windows Taskbar icon and clean green Done / red Error states.
 - **10 color themes, 5 colorful icon packs & Bilingual EN / فارسی (RTL)** — switch instantaneously between **Obsidian Dark**, **OLED Black**, **Dracula**, **Catppuccin**, **Tokyo Night**, **Nord Frost**, **Emerald Carbon**, **Rosé Pine**, **Studio Light**, and **Sandstone Warm**, pick from **5 icon packs** (*Fluent Vivid*, *Material Dev*, *Aqua Glass*, *Cyber Mono*, *Minimal Duotone*), and toggle **English / Persian (RTL)** anytime.
 - **Session Restore, Copy/Cut/Paste & GitHub Auto-Updater** — startup session restore modal reconnects your previous tabs right to their last directories; full `Ctrl+C` / `Ctrl+X` / `Ctrl+V` across local & remote panes; colored initial-letter site avatars with drag-drop placeholders; separate hidden-files & hidden-folders toggles; draggable bookmarks; **About & GitHub Releases auto-update checker**; and 1-click import from **WinSCP.ini (with standard password recovery)**, **FileZilla XML (Base64 passwords)**, **Cyberduck `.duck`**, **MobaXterm `.mxtsessions`**, and **`~/.ssh/config`**.
 - **VS Code live editing & Rich media preview** — auto-detects **VS Code** (default), Cursor, Antigravity IDE, Windsurf, Sublime Text, and Notepad++; saving a remote file in VS Code automatically uploads it back to the server! Press `Space` for instant Quick Look on PNG, JPG, WebP, ICO, GIF, SVG, PDF, audio, video, or code.
@@ -50,7 +50,7 @@
 - **Complete pane control** — independently toggle and resize all 6 panes (**Sites**, **Local**, **Remote**, **Editor & Preview**, **Transfer Queue**, **Console & Log**) or switch layout presets (*Commander*, *Explorer*, *Code Studio*, *Full Ops*).
 - **Advanced Site Manager & per-site proxies** — folder groups, color tags, Password / SSH Private Key auth, bookmarks, connection latency tester, JSON & `WinSCP.ini` import, and dedicated **SOCKS5 / SOCKS4 / HTTP CONNECT proxy** configuration globally or per site.
 - **WinSCP-class operations** — visual 3×3 + octal Chmod editor, local↔remote Directory Compare & Synchronize, drag-and-drop between panes or from OS Explorer, remote SSH/FTP command console, and Command Palette (`Ctrl+K`).
-- **Native AI / MCP Bridge** — connect Claude Desktop, Antigravity, Cursor, or custom AI agents over the built-in stdio MCP server or local REST API with **Disabled / Read-Only / Read & Write** policies, per-site AI allowlists, and rotatable Bearer tokens.
+- **Native AI / MCP Bridge & Security Center** — connect Claude Desktop, Antigravity, Cursor, or custom AI agents over the built-in stdio MCP server (15 tools + 3 resources) or local REST API with **Disabled / Read-Only / Read & Write** policies, max read size guardrails, searchable per-site allowlists with **Select All / Deselect All**, live AI activity audit logs, bridge health test, and rotatable Bearer tokens.
 - **Security by design** — passwords, SSH keys, and proxy credentials are encrypted at rest with **AES-256-GCM** (master key sealed via **Windows DPAPI** on Windows), SFTP host keys are verified via SHA-256 fingerprints (`known_hosts.json`) with mismatch warnings, and the local API binds strictly to `127.0.0.1`.
 
 ## Screenshots
@@ -78,9 +78,9 @@ Grab the native desktop build from **[GitHub Releases](https://github.com/mr-sha
 
 | Platform | Packages |
 | --- | --- |
-| **Windows (x64)** | `NeoFTP-Setup-0.7.0.exe` (Installer) · `NeoFTP-0.7.0-Windows-Portable.exe` (Portable) |
-| **macOS (Apple Silicon & Intel)** | `NeoFTP-0.7.0-macOS-arm64.dmg` · `NeoFTP-0.7.0-macOS-x64.dmg` |
-| **Linux (x64)** | `NeoFTP-0.7.0-Linux-x64.AppImage` · `NeoFTP-0.7.0-Linux-x64.deb` |
+| **Windows (x64)** | `NeoFTP-Setup-0.8.0.exe` (Installer) · `NeoFTP-0.8.0-Windows-Portable.exe` (Portable) |
+| **macOS (Apple Silicon & Intel)** | `NeoFTP-0.8.0-macOS-arm64.dmg` · `NeoFTP-0.8.0-macOS-x64.dmg` |
+| **Linux (x64)** | `NeoFTP-0.8.0-Linux-x64.AppImage` · `NeoFTP-0.8.0-Linux-x64.deb` |
 
 ## Run from source
 

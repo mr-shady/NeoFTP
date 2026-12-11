@@ -616,7 +616,37 @@ async function run() {
     assert.equal(diffRes.status, 200);
     assert.ok(diffRes.json.entries.some((e: any) => e.name === 'welcome.txt' && e.status === 'only-remote'));
 
-    // 7. AI Bridge policy enforcement
+    // 7. AI Bridge policy enforcement & v0.8.0 favicon/icon + bulk AI allowlist tests
+    const tinyPngDataUrl =
+      'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+    const iconUpdateOk = await uiFetch('PUT', `/api/sites/${siteId}`, { iconUrl: tinyPngDataUrl });
+    assert.equal(iconUpdateOk.status, 200);
+    assert.equal(iconUpdateOk.json.site.iconUrl, tinyPngDataUrl, 'Valid data:image/png iconUrl must persist');
+
+    // Reject unsafe non-image iconUrl (keeps previous valid icon or ignores invalid)
+    const iconBad = await uiFetch('PUT', `/api/sites/${siteId}`, { iconUrl: 'javascript:alert(1)' });
+    assert.equal(iconBad.status, 200);
+    assert.equal(iconBad.json.site.iconUrl, tinyPngDataUrl, 'Invalid iconUrl scheme must be rejected');
+
+    // SSRF protection on fetch-favicon (private/loopback hosts blocked with 400)
+    const ssrfLoopback = await uiFetch('POST', '/api/sites/fetch-favicon', { url: 'http://127.0.0.1/favicon.ico' });
+    assert.equal(ssrfLoopback.status, 400, 'Loopback host must be blocked for favicon fetch');
+    const ssrfPrivate = await uiFetch('POST', '/api/sites/fetch-favicon', { url: 'http://192.168.1.1' });
+    assert.equal(ssrfPrivate.status, 400, 'Private LAN host must be blocked for favicon fetch');
+
+    // Bulk AI allowlist: enable all -> verify AI sees all -> disable all -> restore single site
+    const allSitesBeforeBulk = (await uiFetch('GET', '/api/sites')).json.sites as any[];
+    assert.ok(allSitesBeforeBulk.length >= 2, 'Need multiple sites to verify bulk AI allowlist');
+    const bulkAllOn = await uiFetch('POST', '/api/sites/ai-allow-bulk', { aiAllowed: true });
+    assert.equal(bulkAllOn.status, 200);
+    const aiSitesAll = await aiFetch('GET', '/api/sites');
+    assert.equal(aiSitesAll.json.sites.length, allSitesBeforeBulk.length, 'Bulk select-all must expose all sites to AI');
+    const bulkAllOff = await uiFetch('POST', '/api/sites/ai-allow-bulk', { aiAllowed: false });
+    assert.equal(bulkAllOff.status, 200);
+    const aiSitesNone = await aiFetch('GET', '/api/sites');
+    assert.equal(aiSitesNone.json.sites.length, 0, 'Bulk deselect-all must hide all sites from AI');
+    await uiFetch('POST', '/api/sites/ai-allow-bulk', { aiAllowed: true, siteIds: [siteId] });
+
     const aiSites = await aiFetch('GET', '/api/sites');
     assert.equal(aiSites.status, 200);
     // Only sites with aiAllowed=true are exposed (imported Prod/Web01 has aiAllowed=false)

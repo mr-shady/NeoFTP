@@ -167,6 +167,8 @@ export function TopBar() {
         s3ForcePathStyle: site.s3ForcePathStyle,
         webdavBasePath: site.webdavBasePath,
         color: site.color,
+        iconUrl: site.iconUrl,
+        autoReconnect: site.autoReconnect,
         passive: site.passive,
         verifyTls: site.verifyTls,
         aiAllowed: site.aiAllowed,
@@ -294,6 +296,14 @@ export function TopBar() {
                     backgroundColor: 'var(--success)',
                     boxShadow: active ? '0 0 6px rgba(16, 185, 129, 0.75)' : 'none',
                   }}
+                />
+              )}
+              {s.iconUrl && (
+                <img
+                  src={s.iconUrl}
+                  alt=""
+                  className="h-3.5 w-3.5 shrink-0 rounded-[3px] object-contain"
+                  draggable={false}
                 />
               )}
               <span className="truncate font-medium">{s.name}</span>

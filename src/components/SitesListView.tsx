@@ -342,6 +342,8 @@ export function SitesListView({
         s3ForcePathStyle: site.s3ForcePathStyle,
         webdavBasePath: site.webdavBasePath,
         color: site.color,
+        iconUrl: site.iconUrl,
+        autoReconnect: site.autoReconnect,
         passive: site.passive,
         verifyTls: site.verifyTls,
         aiAllowed: site.aiAllowed,
@@ -916,15 +918,19 @@ export function SitesListView({
                                   dragging?.kind === 'site' && dragging.siteId === site.id ? 0.35 : 1,
                               }}
                             >
-                              {/* Colored Initial-Letter Avatar with Live Connected/Disconnected Badge */}
+                              {/* Custom Site Favicon/Icon or Colored Initial-Letter Avatar with Live Badge */}
                               <div className="relative shrink-0">
                                 <div
-                                  className="flex h-[22px] w-[22px] items-center justify-center rounded-md text-[11px] font-bold text-white shadow-xs"
+                                  className="flex h-[22px] w-[22px] items-center justify-center overflow-hidden rounded-md text-[11px] font-bold text-white shadow-xs"
                                   style={{
-                                    backgroundColor: avatarBg,
-                                    border: isDarkAvatar
-                                      ? '1px solid rgba(255,255,255,0.24)'
-                                      : undefined,
+                                    backgroundColor: site.iconUrl
+                                      ? 'var(--bg-elevated)'
+                                      : avatarBg,
+                                    border: site.iconUrl
+                                      ? '1px solid var(--border-subtle)'
+                                      : isDarkAvatar
+                                        ? '1px solid rgba(255,255,255,0.24)'
+                                        : undefined,
                                     boxShadow: isDisconnected
                                       ? '0 0 0 2px var(--danger)'
                                       : isConnected
@@ -932,7 +938,16 @@ export function SitesListView({
                                         : undefined,
                                   }}
                                 >
-                                  {siteInitial(site.name)}
+                                  {site.iconUrl ? (
+                                    <img
+                                      src={site.iconUrl}
+                                      alt=""
+                                      className="h-[18px] w-[18px] rounded-[3px] object-contain"
+                                      draggable={false}
+                                    />
+                                  ) : (
+                                    siteInitial(site.name)
+                                  )}
                                 </div>
                                 {(isConnected || isDisconnected) && (
                                   <span

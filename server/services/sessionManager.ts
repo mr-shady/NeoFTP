@@ -112,6 +112,7 @@ export class SessionManager extends EventEmitter {
       port: s.site.port,
       username: s.site.username,
       color: s.site.color,
+      iconUrl: s.site.iconUrl,
       cwd: s.cwd,
       connectedAt: s.connectedAt,
       status: liveStatus,

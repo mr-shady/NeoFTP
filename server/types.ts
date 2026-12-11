@@ -93,6 +93,7 @@ export interface SiteRecord {
   defaultRemoteDir?: string;
   defaultViewMode?: ViewMode;
   color: SiteColor;
+  iconUrl?: string;
   passive?: boolean;
   verifyTls?: boolean;
   timeoutMs?: number;
@@ -171,6 +172,7 @@ export interface SessionSummary {
   port: number;
   username: string;
   color: SiteColor;
+  iconUrl?: string;
   cwd: string;
   connectedAt: number;
   status: 'connected' | 'reconnecting' | 'disconnected';

@@ -1,10 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   CheckCircle,
   Cloud,
+  CloudArrowDown,
   FolderOpen,
   Globe,
   HardDrives,
+  Image as ImageIcon,
   Key,
   Lightning,
   LinkSimple,
@@ -12,7 +14,9 @@ import {
   Plug,
   Robot,
   Sliders,
+  SpinnerGap,
   TerminalWindow,
+  Trash,
   WarningCircle,
   X,
 } from '@phosphor-icons/react';
@@ -49,7 +53,55 @@ const PROTOCOL_CARDS: Array<{
   { id: 's3', label: 'S3 / R2', desc: 'Object Store', group: 'cloud', icon: Cloud },
 ];
 
-// Uses shared 12-color SITE_COLORS palette from useAppStore
+// Uses shared 22-color SITE_COLORS palette from useAppStore
+
+function guessWebsiteUrl(name: string, host: string): string {
+  const cleanHost = host.trim().replace(/^https?:\/\//i, '').replace(/\/.*$/, '');
+  const isIp = /^\d{1,3}(\.\d{1,3}){3}$/.test(cleanHost) || cleanHost.includes(':');
+  if (cleanHost && !isIp && cleanHost.includes('.')) {
+    const apex = cleanHost.replace(/^(ftp|sftp|ssh|cpanel|webmail)\./i, '');
+    return `https://${apex}`;
+  }
+  const cleanName = name.trim().replace(/^https?:\/\//i, '').replace(/\/.*$/, '');
+  if (cleanName && /^[a-z0-9.-]+\.[a-z]{2,}$/i.test(cleanName)) {
+    return `https://${cleanName.toLowerCase()}`;
+  }
+  return '';
+}
+
+async function readImageFileAsIconDataUrl(file: File): Promise<string> {
+  const rawDataUrl = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(new Error('Failed to read image file'));
+    reader.readAsDataURL(file);
+  });
+  // Keep small PNG/ICO/SVG/WEBP icons verbatim; downscale oversized images cleanly to 128x128 PNG
+  if (rawDataUrl.length <= 160_000 || file.type === 'image/svg+xml' || file.name.toLowerCase().endsWith('.ico')) {
+    return rawDataUrl;
+  }
+  return new Promise<string>((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      const size = 128;
+      const canvas = document.createElement('canvas');
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) {
+        resolve(rawDataUrl);
+        return;
+      }
+      const scale = Math.min(size / img.width, size / img.height);
+      const w = Math.round(img.width * scale);
+      const h = Math.round(img.height * scale);
+      ctx.drawImage(img, Math.round((size - w) / 2), Math.round((size - h) / 2), w, h);
+      resolve(canvas.toDataURL('image/png'));
+    };
+    img.onerror = () => reject(new Error('Unsupported image format'));
+    img.src = rawDataUrl;
+  });
+}
 
 type SiteTab = 'connection' | 'directories' | 'proxy' | 'advanced';
 
@@ -81,6 +133,11 @@ export function SiteModal() {
   const [defaultRemoteDir, setDefaultRemoteDir] = useState('');
   const [defaultViewMode, setDefaultViewMode] = useState<ViewMode | ''>('');
   const [color, setColor] = useState<SiteColor>('blue');
+  const [iconUrl, setIconUrl] = useState<string>('');
+  const [faviconUrlInput, setFaviconUrlInput] = useState<string>('');
+  const [faviconUrlTouched, setFaviconUrlTouched] = useState<boolean>(false);
+  const [fetchingFavicon, setFetchingFavicon] = useState<boolean>(false);
+  const iconFileRef = useRef<HTMLInputElement>(null);
   const [passive, setPassive] = useState(true);
   const [verifyTls, setVerifyTls] = useState(true);
   const [timeoutSec, setTimeoutSec] = useState('15');
@@ -143,6 +200,9 @@ export function SiteModal() {
       setDefaultRemoteDir(editingSite.defaultRemoteDir || '');
       setDefaultViewMode(editingSite.defaultViewMode || '');
       setColor(editingSite.color);
+      setIconUrl(editingSite.iconUrl || '');
+      setFaviconUrlInput(guessWebsiteUrl(editingSite.name, editingSite.host));
+      setFaviconUrlTouched(false);
       setPassive(editingSite.passive ?? true);
       setVerifyTls(editingSite.verifyTls ?? true);
       setTimeoutSec(String(Math.round((editingSite.timeoutMs ?? 15000) / 1000)));
@@ -187,6 +247,9 @@ export function SiteModal() {
       setDefaultRemoteDir('');
       setDefaultViewMode('');
       setColor('blue');
+      setIconUrl('');
+      setFaviconUrlInput('');
+      setFaviconUrlTouched(false);
       setPassive(true);
       setVerifyTls(true);
       setTimeoutSec('15');
@@ -251,6 +314,7 @@ export function SiteModal() {
       defaultRemoteDir: defaultRemoteDir.trim() || undefined,
       defaultViewMode: defaultViewMode || undefined,
       color,
+      iconUrl: iconUrl || '',
       passive,
       verifyTls,
       timeoutMs: Math.max(3, Number(timeoutSec) || 15) * 1000,
@@ -367,6 +431,52 @@ export function SiteModal() {
   const isFtp = protocol === 'ftp' || protocol === 'ftps-explicit' || protocol === 'ftps-implicit';
   const isDav = protocol === 'webdav' || protocol === 'webdavs';
   const isS3 = protocol === 's3';
+
+  const effectiveFaviconUrl = faviconUrlTouched
+    ? faviconUrlInput
+    : guessWebsiteUrl(name, host) || faviconUrlInput;
+
+  const handleFetchFavicon = async () => {
+    const target = effectiveFaviconUrl.trim();
+    if (!target) {
+      toast(
+        'error',
+        lang === 'fa' ? 'ابتدا آدرس وب‌سایت را وارد کنید' : 'Enter a website URL first'
+      );
+      return;
+    }
+    setFetchingFavicon(true);
+    try {
+      const res = await api.fetchFavicon(target);
+      setIconUrl(res.dataUrl);
+      toast(
+        'success',
+        lang === 'fa' ? 'آیکن سایت با موفقیت دریافت شد' : 'Fetched website favicon'
+      );
+    } catch (err) {
+      toast(
+        'error',
+        err instanceof Error ? err.message : 'Could not fetch website favicon'
+      );
+    } finally {
+      setFetchingFavicon(false);
+    }
+  };
+
+  const handleBrowseIcon = async (file: File | undefined) => {
+    if (!file) return;
+    try {
+      const dataUrl = await readImageFileAsIconDataUrl(file);
+      if (dataUrl.length > 230_000) {
+        toast('error', 'Icon file is too large (max ~180 KB)');
+        return;
+      }
+      setIconUrl(dataUrl);
+      toast('success', lang === 'fa' ? 'آیکن انتخاب شد' : 'Custom site icon selected');
+    } catch (err) {
+      toast('error', err instanceof Error ? err.message : 'Failed to load icon file');
+    }
+  };
 
   const applyUriPaste = (raw: string) => {
     setUriDraft(raw);
@@ -848,49 +958,157 @@ export function SiteModal() {
                 )}
               </div>
 
-              <div>
-                <div className="mb-1.5 flex items-center justify-between text-[12px] font-medium" style={{ color: 'var(--text-secondary)' }}>
-                  <span>{tr(lang, 'siteAvatarColor')}</span>
+              {/* Site Icon (Auto Favicon Fetcher / Local Browse) + 22 Avatar Colors */}
+              <div
+                className="space-y-3 rounded-xl border p-3.5"
+                style={{
+                  backgroundColor: 'var(--bg-chrome)',
+                  borderColor: 'var(--border-subtle)',
+                }}
+              >
+                <div className="flex items-center justify-between text-[12px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+                  <span>
+                    {lang === 'fa' ? 'آیکن سایت (Favicon) و رنگ آواتار' : 'Site icon (Favicon) & avatar color'}
+                  </span>
                   <span className="text-[11px] font-normal" style={{ color: 'var(--text-muted)' }}>
-                    {SITE_COLORS.find((c) => c.id === color)?.label || color}
+                    {iconUrl
+                      ? lang === 'fa'
+                        ? 'آیکن اختصاصی فعال'
+                        : 'Custom icon active'
+                      : SITE_COLORS.find((c) => c.id === color)?.label || color}
                   </span>
                 </div>
+
+                {/* Live Preview + Auto Favicon Fetch + Local Browse */}
                 <div className="flex items-center gap-3">
                   <div
-                    className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl text-[18px] font-bold text-white shadow-sm"
+                    className="relative flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl text-[18px] font-bold text-white shadow-sm"
                     style={{
-                      backgroundColor: siteColorHex(color),
+                      backgroundColor: iconUrl ? 'var(--bg-surface)' : siteColorHex(color),
                       border:
-                        color === 'black' || color === 'charcoal'
-                          ? '1px solid rgba(255,255,255,0.24)'
+                        iconUrl || color === 'black' || color === 'charcoal'
+                          ? '1px solid var(--border-strong)'
                           : '1px solid rgba(255,255,255,0.1)',
                     }}
-                    title="Live avatar preview"
+                    title="Live site icon preview"
                   >
-                    {((name || host || 'S').replace(/^[^a-zA-Z0-9\u0600-\u06FF]+/, '')[0] || 'S').toUpperCase()}
-                  </div>
-                  <div className="grid flex-1 grid-cols-11 gap-1.5">
-                    {SITE_COLORS.map((c) => (
-                      <button
-                        key={c.id}
-                        type="button"
-                        title={c.label}
-                        onClick={() => setColor(c.id)}
-                        style={{
-                          backgroundColor: c.hex,
-                          border:
-                            c.id === 'black' || c.id === 'charcoal'
-                              ? '1px solid rgba(255,255,255,0.28)'
-                              : '1px solid rgba(0,0,0,0.12)',
-                        }}
-                        className={`h-6 w-full rounded-md cursor-pointer transition-transform ${
-                          color === c.id
-                            ? 'scale-105 ring-2 ring-offset-1 ring-[var(--accent)] ring-offset-[var(--bg-elevated)]'
-                            : 'opacity-85 hover:opacity-100 hover:scale-105'
-                        }`}
+                    {iconUrl ? (
+                      <img
+                        src={iconUrl}
+                        alt=""
+                        className="h-9 w-9 object-contain"
                       />
-                    ))}
+                    ) : (
+                      ((name || host || 'S').replace(/^[^a-zA-Z0-9\u0600-\u06FF]+/, '')[0] || 'S').toUpperCase()
+                    )}
                   </div>
+
+                  <div className="min-w-0 flex-1 space-y-1.5">
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        dir="ltr"
+                        type="text"
+                        value={effectiveFaviconUrl}
+                        onChange={(e) => {
+                          setFaviconUrlTouched(true);
+                          setFaviconUrlInput(e.target.value);
+                        }}
+                        placeholder="https://example.com"
+                        className="h-8 min-w-0 flex-1 rounded-lg border px-2.5 font-mono text-[11.5px] outline-none focus:border-blue-500"
+                        style={{
+                          backgroundColor: 'var(--bg-input)',
+                          borderColor: 'var(--border-subtle)',
+                        }}
+                      />
+                      <button
+                        type="button"
+                        disabled={fetchingFavicon}
+                        onClick={() => void handleFetchFavicon()}
+                        title={
+                          lang === 'fa'
+                            ? 'دریافت خودکار Favicon از وب‌سایت'
+                            : 'Fetch website favicon automatically'
+                        }
+                        className="neo-transition inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-[11.5px] font-semibold cursor-pointer disabled:opacity-55"
+                        style={{
+                          backgroundColor: 'var(--accent)',
+                          color: 'var(--accent-fg)',
+                        }}
+                      >
+                        {fetchingFavicon ? (
+                          <SpinnerGap size={13} className="animate-spin" />
+                        ) : (
+                          <CloudArrowDown size={14} weight="bold" />
+                        )}
+                        <span>{lang === 'fa' ? 'دریافت آیکن' : 'Fetch icon'}</span>
+                      </button>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <input
+                        ref={iconFileRef}
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp,image/svg+xml,image/x-icon,image/gif,.ico,.png,.svg,.webp,.jpg,.jpeg"
+                        className="hidden"
+                        onChange={(e) => {
+                          void handleBrowseIcon(e.target.files?.[0]);
+                          e.target.value = '';
+                        }}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => iconFileRef.current?.click()}
+                        className="neo-transition inline-flex h-7 items-center gap-1.5 rounded-lg border px-2.5 text-[11.5px] font-medium hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+                        style={{
+                          backgroundColor: 'var(--bg-surface)',
+                          borderColor: 'var(--border-subtle)',
+                          color: 'var(--text-primary)',
+                        }}
+                      >
+                        <ImageIcon size={13} style={{ color: 'var(--accent)' }} />
+                        <span>{lang === 'fa' ? 'انتخاب فایل آیکن...' : 'Browse icon...'}</span>
+                      </button>
+
+                      {iconUrl && (
+                        <button
+                          type="button"
+                          onClick={() => setIconUrl('')}
+                          className="neo-transition inline-flex h-7 items-center gap-1 rounded-lg border px-2 text-[11.5px] font-medium text-red-500 hover:bg-red-500/10 cursor-pointer"
+                          style={{ borderColor: 'var(--border-subtle)' }}
+                        >
+                          <Trash size={12} />
+                          <span>{lang === 'fa' ? 'استفاده از آواتار حروف' : 'Use letter avatar'}</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {/* 22 Full-Width Avatar Colors */}
+                <div className="grid grid-cols-11 gap-1.5">
+                  {SITE_COLORS.map((c) => (
+                    <button
+                      key={c.id}
+                      type="button"
+                      title={c.label}
+                      onClick={() => {
+                        setColor(c.id);
+                        if (iconUrl) setIconUrl('');
+                      }}
+                      style={{
+                        backgroundColor: c.hex,
+                        border:
+                          c.id === 'black' || c.id === 'charcoal'
+                            ? '1px solid rgba(255,255,255,0.28)'
+                            : '1px solid rgba(0,0,0,0.12)',
+                      }}
+                      className={`h-5 w-full rounded-md cursor-pointer transition-transform ${
+                        !iconUrl && color === c.id
+                          ? 'scale-105 ring-2 ring-offset-1 ring-[var(--accent)] ring-offset-[var(--bg-chrome)]'
+                          : 'opacity-85 hover:opacity-100 hover:scale-105'
+                      }`}
+                    />
+                  ))}
                 </div>
               </div>
             </>

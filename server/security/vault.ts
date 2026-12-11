@@ -307,6 +307,20 @@ export class EncryptedVault {
           : existing?.defaultRemoteDir,
       defaultViewMode: input.defaultViewMode ?? existing?.defaultViewMode,
       color: input.color ?? existing?.color ?? 'neutral',
+      iconUrl: (() => {
+        if (input.iconUrl === '') return undefined;
+        if (input.iconUrl === undefined) return existing?.iconUrl;
+        const trimmed = String(input.iconUrl).trim();
+        if (
+          trimmed.length <= 240_000 &&
+          /^data:image\/(png|jpeg|jpg|webp|gif|svg\+xml|x-icon|vnd\.microsoft\.icon);base64,[A-Za-z0-9+/=]+$/i.test(
+            trimmed
+          )
+        ) {
+          return trimmed;
+        }
+        return existing?.iconUrl;
+      })(),
       passive: input.passive ?? existing?.passive ?? true,
       verifyTls: input.verifyTls ?? existing?.verifyTls ?? true,
       timeoutMs: input.timeoutMs ?? existing?.timeoutMs ?? 15000,
@@ -473,6 +487,19 @@ export class EncryptedVault {
       sites: this.listSites(),
       settings: this.getSettings(),
     };
+  }
+
+  bulkSetSiteAi(aiAllowed: boolean, siteIds?: string[]): SiteRecord[] {
+    const idSet = siteIds ? new Set(siteIds) : null;
+    const now = new Date().toISOString();
+    for (const site of this.state.sites) {
+      if (!idSet || idSet.has(site.id)) {
+        site.aiAllowed = aiAllowed;
+        site.updatedAt = now;
+      }
+    }
+    this.persist();
+    return this.listSites();
   }
 
   importSshConfig(rawContent?: string): SiteRecord[] {

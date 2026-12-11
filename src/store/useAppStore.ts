@@ -53,6 +53,7 @@ export interface PaneSizes {
   splitRatio: number;
   editorWidth: number;
   bottomHeight: number;
+  bottomSplitRatio: number;
   remoteTreeWidth: number;
 }
 
@@ -138,6 +139,7 @@ export interface SavedSessionSnapshot {
   host: string;
   cwd: string;
   color: SiteColor;
+  iconUrl?: string;
 }
 
 export interface ConnectionErrorInfo {
@@ -317,6 +319,7 @@ const DEFAULT_SIZES: PaneSizes = {
   splitRatio: 0.48,
   editorWidth: 400,
   bottomHeight: 200,
+  bottomSplitRatio: 0.54,
   remoteTreeWidth: 220,
 };
 
@@ -401,6 +404,7 @@ function saveLastSessionsSnapshot(sessions: SessionSummary[], sessionTabs: Recor
         host: s.host,
         cwd,
         color: s.color,
+        iconUrl: s.iconUrl,
       });
     }
     if (saved.length > 0) {
@@ -679,7 +683,7 @@ export function subscribeWsEvents(
 
 export const useAppStore = create<AppStore>((set, get) => ({
   ready: false,
-  appVersion: '0.7.0',
+  appVersion: '0.8.0',
   themeId: initialThemeId,
   theme: (THEMES.find((t) => t.id === initialThemeId)?.isDark ?? true) ? 'dark' : 'light',
   lang: initialLang,

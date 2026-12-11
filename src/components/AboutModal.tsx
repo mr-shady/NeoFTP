@@ -102,7 +102,7 @@ export function AboutModal() {
               alt="NeoFTP"
               width={56}
               height={56}
-              className="h-14 w-14 shrink-0 rounded-2xl shadow-md"
+              className="h-14 w-14 shrink-0 object-contain drop-shadow-md"
             />
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2">

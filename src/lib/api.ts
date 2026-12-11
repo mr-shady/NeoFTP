@@ -160,6 +160,7 @@ export interface BootstrapPayload {
 }
 
 export const api = {
+  health: () => request<{ ok: boolean; version: string }>('GET', '/api/health'),
   bootstrap: () => request<BootstrapPayload>('GET', '/api/bootstrap'),
 
   updateSettings: (patch: Record<string, unknown>) =>
@@ -222,6 +223,17 @@ export const api = {
       '/api/sites/rename-group',
       { oldName, newName, icon }
     ),
+  fetchFavicon: (url: string) =>
+    request<{ dataUrl: string; sourceUrl: string }>(
+      'POST',
+      '/api/sites/fetch-favicon',
+      { url }
+    ),
+  bulkSetSiteAi: (aiAllowed: boolean, siteIds?: string[]) =>
+    request<{ sites: PublicSite[] }>('POST', '/api/sites/ai-allow-bulk', {
+      aiAllowed,
+      siteIds,
+    }),
   exportSites: () => request<Record<string, unknown>>('GET', '/api/sites/export'),
   testSite: (payload: Record<string, unknown>) =>
     request<{

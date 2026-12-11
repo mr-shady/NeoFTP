@@ -19,6 +19,7 @@ export function PaneLayout() {
   const [dragging, setDragging] = useState<string | null>(null);
   const [paneDropTarget, setPaneDropTarget] = useState<ColumnPaneId | null>(null);
   const centerRef = useRef<HTMLDivElement>(null);
+  const bottomDockRef = useRef<HTMLDivElement>(null);
 
   const startDrag = (
     id: string,
@@ -190,6 +191,7 @@ export function PaneLayout() {
               />
             )}
             <div
+              ref={bottomDockRef}
               style={
                 showFilesRow
                   ? { height: sizes.bottomHeight, borderColor: 'var(--border-subtle)' }
@@ -208,14 +210,37 @@ export function PaneLayout() {
               ) : (
                 <>
                   {panes.transfers && (
-                    <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden">
+                    <div
+                      style={
+                        bothBottom
+                          ? {
+                              width: `${Math.round(
+                                (sizes.bottomSplitRatio ?? 0.54) * 100
+                              )}%`,
+                            }
+                          : undefined
+                      }
+                      className={`flex min-h-0 min-w-0 overflow-hidden ${
+                        bothBottom ? 'shrink-0' : 'flex-1'
+                      }`}
+                    >
                       <TransferQueuePane />
                     </div>
                   )}
                   {bothBottom && (
                     <div
-                      className="w-px shrink-0"
-                      style={{ backgroundColor: 'var(--border-subtle)' }}
+                      className="neo-splitter-h"
+                      data-testid="bottom-split-handle"
+                      data-active={dragging === 'bottom-split'}
+                      title="Drag to resize Queue & Console width"
+                      onPointerDown={startDrag('bottom-split', (ev) => {
+                        const rect = bottomDockRef.current?.getBoundingClientRect();
+                        if (!rect || rect.width <= 0) return;
+                        const ratio = isRtl
+                          ? (rect.right - ev.clientX) / rect.width
+                          : (ev.clientX - rect.left) / rect.width;
+                        setSize('bottomSplitRatio', Math.max(0.22, Math.min(0.78, ratio)));
+                      })}
                     />
                   )}
                   {panes.console && (

@@ -35,7 +35,200 @@ import {
 } from '../protocols/adapter.js';
 import { Protocol, isSshProtocol, toPublicSettings, toPublicSite } from '../types.js';
 
-export const APP_VERSION = '0.7.0';
+export const APP_VERSION = '0.8.0';
+
+function isPrivateOrBlockedHost(hostname: string): boolean {
+  const h = hostname.toLowerCase().replace(/^\[|\]$/g, '');
+  if (
+    !h ||
+    h === 'localhost' ||
+    h.endsWith('.local') ||
+    h.endsWith('.internal') ||
+    h === '0.0.0.0' ||
+    h === '::1' ||
+    h.startsWith('fe80:') ||
+    h.startsWith('fc') ||
+    h.startsWith('fd')
+  ) {
+    return true;
+  }
+  const ipv4 = h.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (ipv4) {
+    const [a, b] = [Number(ipv4[1]), Number(ipv4[2])];
+    if (
+      a === 0 ||
+      a === 10 ||
+      a === 127 ||
+      (a === 169 && b === 254) ||
+      (a === 172 && b >= 16 && b <= 31) ||
+      (a === 192 && b === 168)
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function sniffImageMime(buf: Buffer, headerType: string): string | null {
+  const ct = headerType.split(';')[0].trim().toLowerCase();
+  if (buf.length >= 4 && buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) {
+    return 'image/png';
+  }
+  if (buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) {
+    return 'image/jpeg';
+  }
+  if (buf.length >= 4 && buf.subarray(0, 4).toString('ascii') === 'RIFF' && buf.subarray(8, 12).toString('ascii') === 'WEBP') {
+    return 'image/webp';
+  }
+  if (buf.length >= 4 && buf.subarray(0, 4).toString('ascii') === 'GIF8') {
+    return 'image/gif';
+  }
+  if (buf.length >= 4 && buf[0] === 0x00 && buf[1] === 0x00 && (buf[2] === 0x01 || buf[2] === 0x02) && buf[3] === 0x00) {
+    return 'image/x-icon';
+  }
+  const headText = buf.subarray(0, 256).toString('utf8').trimStart();
+  if (headText.startsWith('<svg') || (headText.startsWith('<?xml') && headText.includes('<svg'))) {
+    return 'image/svg+xml';
+  }
+  if (/^image\/(png|jpeg|jpg|webp|gif|svg\+xml|x-icon|vnd\.microsoft\.icon)$/.test(ct)) {
+    return ct === 'image/jpg' ? 'image/jpeg' : ct;
+  }
+  return null;
+}
+
+async function fetchImageAsDataUrl(targetUrl: string): Promise<string | null> {
+  let parsed: URL;
+  try {
+    parsed = new URL(targetUrl);
+  } catch {
+    return null;
+  }
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null;
+  if (isPrivateOrBlockedHost(parsed.hostname)) return null;
+
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 5500);
+  try {
+    const resp = await fetch(parsed.toString(), {
+      signal: ctrl.signal,
+      redirect: 'follow',
+      headers: { 'User-Agent': 'NeoFTP/0.8 FaviconFetcher' },
+    });
+    if (!resp.ok) return null;
+    const finalUrl = new URL(resp.url);
+    if (isPrivateOrBlockedHost(finalUrl.hostname)) return null;
+    const ab = await resp.arrayBuffer();
+    if (ab.byteLength < 32 || ab.byteLength > 180_000) return null;
+    const buf = Buffer.from(ab);
+    const mime = sniffImageMime(buf, resp.headers.get('content-type') || '');
+    if (!mime) return null;
+    return `data:${mime};base64,${buf.toString('base64')}`;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function discoverAndFetchFavicon(rawInput: string): Promise<{ dataUrl: string; sourceUrl: string }> {
+  const cleaned = rawInput.trim().replace(/^\/+/, '');
+  if (!cleaned) throw new HttpError(400, 'Website URL is required');
+  const normalized = /^https?:\/\//i.test(cleaned) ? cleaned : `https://${cleaned}`;
+  let pageUrl: URL;
+  try {
+    pageUrl = new URL(normalized);
+  } catch {
+    throw new HttpError(400, 'Invalid website URL');
+  }
+  if (pageUrl.protocol !== 'https:' && pageUrl.protocol !== 'http:') {
+    throw new HttpError(400, 'Only http:// and https:// URLs are supported');
+  }
+  if (isPrivateOrBlockedHost(pageUrl.hostname)) {
+    throw new HttpError(400, 'Private or local network hosts are not allowed for favicon fetch');
+  }
+
+  // If user pasted a direct icon image URL, fetch it directly first
+  if (/\.(png|ico|svg|webp|jpe?g|gif)(\?.*)?$/i.test(pageUrl.pathname)) {
+    const direct = await fetchImageAsDataUrl(pageUrl.toString());
+    if (direct) return { dataUrl: direct, sourceUrl: pageUrl.toString() };
+  }
+
+  const candidates: string[] = [];
+  const origin = pageUrl.origin;
+
+  // 1. Parse homepage HTML <link rel="icon" | "apple-touch-icon" | "shortcut icon">
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 5500);
+  try {
+    const resp = await fetch(pageUrl.toString(), {
+      signal: ctrl.signal,
+      redirect: 'follow',
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (compatible; NeoFTP/0.8)',
+        Accept: 'text/html,application/xhtml+xml,*/*;q=0.8',
+      },
+    });
+    if (resp.ok) {
+      const base = new URL(resp.url);
+      if (!isPrivateOrBlockedHost(base.hostname)) {
+        const html = (await resp.text()).slice(0, 120_000);
+        const linkRegex = /<link\b[^>]*>/gi;
+        const found: Array<{ href: string; score: number }> = [];
+        let m: RegExpExecArray | null;
+        while ((m = linkRegex.exec(html)) !== null) {
+          const tag = m[0];
+          const relMatch = tag.match(/\brel\s*=\s*["']([^"']+)["']/i);
+          const hrefMatch = tag.match(/\bhref\s*=\s*["']([^"']+)["']/i);
+          if (!relMatch || !hrefMatch) continue;
+          const rel = relMatch[1].toLowerCase();
+          if (!/\bicon\b|apple-touch-icon/.test(rel)) continue;
+          try {
+            const abs = new URL(hrefMatch[1].trim(), base).toString();
+            let score = 10;
+            if (rel.includes('apple-touch-icon')) score += 20;
+            if (/\.png(\?|$)/i.test(abs)) score += 15;
+            if (/\.svg(\?|$)/i.test(abs)) score += 12;
+            if (/\.webp(\?|$)/i.test(abs)) score += 10;
+            if (/32|48|64|96|128|180|192/.test(tag)) score += 8;
+            found.push({ href: abs, score });
+          } catch {
+            // skip malformed href
+          }
+        }
+        found.sort((a, b) => b.score - a.score);
+        for (const item of found.slice(0, 6)) {
+          candidates.push(item.href);
+        }
+      }
+    }
+  } catch {
+    // homepage fetch failed — proceed to standard favicon paths
+  } finally {
+    clearTimeout(timer);
+  }
+
+  candidates.push(`${origin}/favicon.png`, `${origin}/favicon.ico`, `${origin}/apple-touch-icon.png`);
+  // Strip ftp./sftp./ssh. prefix if present and try apex domain
+  const strippedHost = pageUrl.hostname.replace(/^(ftp|sftp|ssh|cpanel|webmail)\./i, '');
+  if (strippedHost && strippedHost !== pageUrl.hostname) {
+    candidates.push(`https://${strippedHost}/favicon.png`, `https://${strippedHost}/favicon.ico`);
+  }
+  candidates.push(
+    `https://www.google.com/s2/favicons?domain=${encodeURIComponent(strippedHost || pageUrl.hostname)}&sz=64`
+  );
+
+  const tried = new Set<string>();
+  for (const urlCandidate of candidates) {
+    if (tried.has(urlCandidate)) continue;
+    tried.add(urlCandidate);
+    const dataUrl = await fetchImageAsDataUrl(urlCandidate);
+    if (dataUrl) {
+      return { dataUrl, sourceUrl: urlCandidate };
+    }
+  }
+
+  throw new HttpError(404, `Could not find a valid favicon for ${pageUrl.hostname}`);
+}
 const GITHUB_REPO = 'mr-shady/NeoFTP';
 
 function compareSemver(a: string, b: string): number {
@@ -496,6 +689,20 @@ export async function handleApiRequest(
         note: 'Secrets (passwords, private keys, passphrases) are omitted for safety.',
         sites: ctx.vault.listSites().map(toPublicSite),
       });
+    }
+
+    if (method === 'POST' && pathname === '/api/sites/fetch-favicon') {
+      if (role !== 'ui') throw new HttpError(403, 'UI-only endpoint');
+      const body = await readJsonBody<{ url?: string }>(req);
+      const result = await discoverAndFetchFavicon(body.url || '');
+      return sendJson(res, 200, result);
+    }
+
+    if (method === 'POST' && pathname === '/api/sites/ai-allow-bulk') {
+      if (role !== 'ui') throw new HttpError(403, 'UI-only endpoint');
+      const body = await readJsonBody<{ aiAllowed: boolean; siteIds?: string[] }>(req);
+      const updated = ctx.vault.bulkSetSiteAi(Boolean(body.aiAllowed), body.siteIds);
+      return sendJson(res, 200, { sites: updated.map(toPublicSite) });
     }
 
     if (method === 'POST' && pathname === '/api/sites/rename-group') {

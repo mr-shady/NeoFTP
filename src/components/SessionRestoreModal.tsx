@@ -114,16 +114,28 @@ export function SessionRestoreModal() {
                   {checked && <Check size={12} weight="bold" />}
                 </div>
                 <div
-                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[12px] font-bold text-white"
+                  className="flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-lg text-[12px] font-bold text-white"
                   style={{
-                    backgroundColor: siteColorHex(snap.color),
-                    border:
-                      snap.color === 'black' || snap.color === 'charcoal'
+                    backgroundColor: snap.iconUrl
+                      ? 'var(--bg-elevated)'
+                      : siteColorHex(snap.color),
+                    border: snap.iconUrl
+                      ? '1px solid var(--border-subtle)'
+                      : snap.color === 'black' || snap.color === 'charcoal'
                         ? '1px solid rgba(255,255,255,0.24)'
                         : undefined,
                   }}
                 >
-                  {initial}
+                  {snap.iconUrl ? (
+                    <img
+                      src={snap.iconUrl}
+                      alt=""
+                      className="h-5 w-5 rounded object-contain"
+                      draggable={false}
+                    />
+                  ) : (
+                    initial
+                  )}
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-1.5">
