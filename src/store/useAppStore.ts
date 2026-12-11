@@ -676,7 +676,7 @@ export function subscribeWsEvents(
 
 export const useAppStore = create<AppStore>((set, get) => ({
   ready: false,
-  appVersion: '0.6.0',
+  appVersion: '0.6.1',
   themeId: initialThemeId,
   theme: (THEMES.find((t) => t.id === initialThemeId)?.isDark ?? true) ? 'dark' : 'light',
   lang: initialLang,

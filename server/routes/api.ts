@@ -35,7 +35,7 @@ import {
 } from '../protocols/adapter.js';
 import { Protocol, isSshProtocol, toPublicSettings, toPublicSite } from '../types.js';
 
-export const APP_VERSION = '0.6.0';
+export const APP_VERSION = '0.6.1';
 const GITHUB_REPO = 'mr-shady/NeoFTP';
 
 function compareSemver(a: string, b: string): number {
