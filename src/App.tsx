@@ -1,8 +1,9 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { CheckCircle, Info, WarningCircle, X } from '@phosphor-icons/react';
 import { useAppStore } from './store/useAppStore.js';
 import { TopBar } from './components/TopBar.js';
 import { PaneLayout } from './components/PaneLayout.js';
+import { MobileWorkspace } from './components/MobileWorkspace.js';
 import { SiteModal } from './components/SiteModal.js';
 import { SitesManagerModal } from './components/SitesManagerModal.js';
 import { AiBridgeModal } from './components/AiBridgeModal.js';
@@ -17,8 +18,25 @@ import { AboutModal } from './components/AboutModal.js';
 import { ConnectionErrorModal } from './components/ConnectionErrorModal.js';
 import { TransferProgressModal } from './components/TransferProgressModal.js';
 
+function useIsMobileViewport(): boolean {
+  const [isMobile, setIsMobile] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 768 : false
+  );
+
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 767px)');
+    const onChange = () => setIsMobile(mq.matches);
+    onChange();
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+
+  return isMobile;
+}
+
 export function App() {
   const { init, lang, toasts, dismissToast, clearToasts } = useAppStore();
+  const isMobile = useIsMobileViewport();
 
   useEffect(() => {
     void init();
@@ -27,7 +45,7 @@ export function App() {
   return (
     <div className="flex h-full w-full flex-col overflow-hidden">
       <TopBar />
-      <PaneLayout />
+      {isMobile ? <MobileWorkspace /> : <PaneLayout />}
 
       {/* Modals */}
       <SitesManagerModal />
@@ -46,7 +64,7 @@ export function App() {
 
       {/* Uniformly Aligned Toast Stack */}
       {toasts.length > 0 && (
-        <div className="pointer-events-none fixed bottom-4 end-4 z-50 flex w-[390px] max-w-[calc(100vw-32px)] flex-col gap-2">
+        <div className="pointer-events-none fixed bottom-16 md:bottom-4 end-4 z-50 flex w-[390px] max-w-[calc(100vw-32px)] flex-col gap-2">
           {toasts.length > 1 && (
             <div className="flex justify-end">
               <button

@@ -11,6 +11,7 @@ import {
   Code,
   Copy,
   Database,
+  DotsThreeVertical,
   DownloadSimple,
   FileArrowUp,
   FilmStrip,
@@ -1006,6 +1007,20 @@ export function SitesListView({
                                   {protocolShortLabel(site.protocol)}
                                 </span>
                               )}
+
+                              {/* Touch Context Trigger (<md) */}
+                              <button
+                                type="button"
+                                aria-label="Site actions"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  const r = e.currentTarget.getBoundingClientRect();
+                                  setCtx({ x: r.left, y: r.bottom, site });
+                                }}
+                                className="md:hidden flex h-6 w-6 shrink-0 items-center justify-center rounded-md opacity-70 hover:opacity-100 hover:bg-black/5 dark:hover:bg-white/10"
+                              >
+                                <DotsThreeVertical size={13} weight="bold" />
+                              </button>
 
                               {/* Play / Pause / Reconnect / Spinner */}
                               <button

@@ -546,7 +546,7 @@ interface AppStore {
   editors: DetectedEditor[];
   knownHosts: HostKeyRecord[];
   security: {
-    keyProtection: 'dpapi' | 'local-file';
+    keyProtection: 'dpapi' | 'local-file' | 'android-keystore';
     dataDir: string;
     aiToken: string;
     apiBaseUrl: string;

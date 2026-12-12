@@ -25,7 +25,7 @@ export function QuickEditorPane({
   width,
   side = 'trailing',
 }: {
-  width: number;
+  width: number | string;
   side?: 'leading' | 'trailing';
 }) {
   const {

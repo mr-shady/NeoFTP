@@ -17,7 +17,7 @@ export function SiteSidebar({
   width,
   side = 'leading',
 }: {
-  width: number;
+  width: number | string;
   side?: 'leading' | 'trailing';
 }) {
   const {

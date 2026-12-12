@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">NeoFTP</string>
+    <color name="neoftp_bg">#090B0F</color>
+    <color name="neoftp_chrome">#0F1218</color>
+</resources>

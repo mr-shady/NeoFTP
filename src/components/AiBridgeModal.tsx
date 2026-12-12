@@ -1050,7 +1050,9 @@ curl -H "Authorization: Bearer ${maskedToken}" \\
                     <div dir="ltr" className="mt-0.5 font-mono font-medium">
                       {security.keyProtection === 'dpapi'
                         ? 'Windows DPAPI (CurrentUser)'
-                        : 'Local 0600 key file'}
+                        : security.keyProtection === 'android-keystore'
+                          ? 'Android Keystore (Hardware AES-256-GCM)'
+                          : 'Local 0600 key file'}
                     </div>
                   </div>
                   <div className="flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-[11.5px]" style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}>

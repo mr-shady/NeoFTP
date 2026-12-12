@@ -14,6 +14,7 @@ import {
   Code,
   Copy,
   DotsSixVertical,
+  DotsThreeVertical,
   DownloadSimple,
   Eye,
   EyeSlash,
@@ -423,6 +424,11 @@ export function FilePane({ scope }: FilePaneProps) {
     }
   };
 
+  const isTouchMobile =
+    typeof window !== 'undefined' &&
+    (Boolean(window.neoftpAndroid?.isAndroid) ||
+      Boolean(window.matchMedia?.('(pointer: coarse)')?.matches));
+
   const handleRowClick = (entry: FileEntry, e: React.MouseEvent) => {
     setActivePane(scope);
     setInspectedEntry({ scope, entry });
@@ -442,6 +448,9 @@ export function FilePane({ scope }: FilePaneProps) {
       }
     } else {
       setSelected([entry.path]);
+      if (isTouchMobile && entry.type === 'dir') {
+        navigateTo(entry.path);
+      }
     }
   };
 
@@ -1293,6 +1302,24 @@ export function FilePane({ scope }: FilePaneProps) {
           </select>
         )}
 
+        {/* Android All-Files Permission helper when sandboxed */}
+        {isLocal &&
+          window.neoftpAndroid?.requestAllFilesAccess &&
+          !localRoots.some((r) => r.startsWith('/storage/')) && (
+            <button
+              type="button"
+              onClick={() => window.neoftpAndroid?.requestAllFilesAccess?.()}
+              className="neo-transition h-8 shrink-0 rounded-lg border px-2 text-[11px] font-medium cursor-pointer"
+              style={{
+                backgroundColor: 'var(--accent-soft)',
+                borderColor: 'var(--accent)',
+                color: 'var(--accent)',
+              }}
+            >
+              {lang === 'fa' ? 'دسترسی حافظه' : 'Storage'}
+            </button>
+          )}
+
         {/* Windows File Explorer-style Breadcrumb Address Bar */}
         {editingPath ? (
           <form
@@ -1993,6 +2020,9 @@ export function FilePane({ scope }: FilePaneProps) {
                 {!atRoot && !filter && !deepSearchResults && (
                   <div
                     data-file-item="true"
+                    onClick={() => {
+                      if (isTouchMobile) navigateTo(parentPath(cwd, isWindowsPath));
+                    }}
                     onDoubleClick={() => navigateTo(parentPath(cwd, isWindowsPath))}
                     title="Go up to parent folder (Backspace)"
                     className="flex cursor-pointer items-center gap-2.5 border-b px-3 py-1.5 text-[13px] select-none hover:bg-[var(--bg-hover)]"
@@ -2071,6 +2101,19 @@ export function FilePane({ scope }: FilePaneProps) {
                             </div>
                           )}
                         </div>
+                        <button
+                          type="button"
+                          aria-label="Actions"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            const r = e.currentTarget.getBoundingClientRect();
+                            if (!selected.includes(entry.path)) setSelected([entry.path]);
+                            setCtxMenu({ x: r.left, y: r.bottom, entry });
+                          }}
+                          className="md:hidden flex h-7 w-7 shrink-0 items-center justify-center rounded-md opacity-70 hover:opacity-100 hover:bg-black/5 dark:hover:bg-white/10"
+                        >
+                          <DotsThreeVertical size={15} weight="bold" />
+                        </button>
                       </div>
                       <div
                         className="whitespace-nowrap text-right font-mono text-[12px] tabular-nums"
@@ -2101,6 +2144,9 @@ export function FilePane({ scope }: FilePaneProps) {
                 {!atRoot && !filter && !deepSearchResults && (
                   <div
                     data-file-item="true"
+                    onClick={() => {
+                      if (isTouchMobile) navigateTo(parentPath(cwd, isWindowsPath));
+                    }}
                     onDoubleClick={() => navigateTo(parentPath(cwd, isWindowsPath))}
                     title="Go up to parent folder (Backspace)"
                     className="flex cursor-pointer items-center gap-2 rounded-lg border px-2.5 py-2 text-[12.5px] select-none hover:bg-[var(--bg-hover)]"
@@ -2153,6 +2199,9 @@ export function FilePane({ scope }: FilePaneProps) {
                 {!atRoot && !filter && !deepSearchResults && (
                   <div
                     data-file-item="true"
+                    onClick={() => {
+                      if (isTouchMobile) navigateTo(parentPath(cwd, isWindowsPath));
+                    }}
                     onDoubleClick={() => navigateTo(parentPath(cwd, isWindowsPath))}
                     title="Go up to parent folder (Backspace)"
                     className="neo-transition flex cursor-pointer flex-col items-center rounded-xl border p-2.5 text-center select-none hover:bg-[var(--bg-hover)]"

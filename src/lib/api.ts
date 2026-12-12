@@ -28,6 +28,14 @@ declare global {
       launchInstallerAndQuit?: (filePath: string) => Promise<boolean>;
       getPathForFile?: (file: File) => string;
     };
+    neoftpAndroid?: {
+      isAndroid: boolean;
+      platform: 'android';
+      openExternal?: (url: string) => void;
+      requestAllFilesAccess?: () => void;
+      pickFile?: () => Promise<string | null>;
+      pickFolder?: () => Promise<string | null>;
+    };
   }
 }
 
@@ -151,7 +159,7 @@ export interface BootstrapPayload {
   localRoots: string[];
   editors: DetectedEditor[];
   security: {
-    keyProtection: 'dpapi' | 'local-file';
+    keyProtection: 'dpapi' | 'local-file' | 'android-keystore';
     dataDir: string;
     aiToken: string;
     apiBaseUrl: string;

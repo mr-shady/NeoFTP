@@ -34,6 +34,8 @@ export function AboutModal() {
   const openLink = (url: string) => {
     if (window.neoftpDesktop?.openExternal) {
       void window.neoftpDesktop.openExternal(url);
+    } else if (window.neoftpAndroid?.openExternal) {
+      window.neoftpAndroid.openExternal(url);
     } else {
       window.open(url, '_blank', 'noopener,noreferrer');
     }
@@ -42,7 +44,11 @@ export function AboutModal() {
   const handleInstallUpdate = async () => {
     if (!updateInfo) return;
     if (!updateInfo.downloadUrl || !window.neoftpDesktop?.launchInstallerAndQuit) {
-      openLink(updateInfo.releaseUrl);
+      openLink(
+        window.neoftpAndroid?.isAndroid && updateInfo.downloadUrl
+          ? updateInfo.downloadUrl
+          : updateInfo.releaseUrl
+      );
       return;
     }
     setDownloading(true);

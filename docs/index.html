@@ -29,8 +29,8 @@
   "name": "NeoFTP",
   "alternateName": ["NeoFTP Client", "برنامه مدیریت FTP NeoFTP"],
   "applicationCategory": "DeveloperApplication",
-  "operatingSystem": "Windows, macOS, Linux",
-  "softwareVersion": "0.9.2",
+  "operatingSystem": "Windows, macOS, Linux, Android",
+  "softwareVersion": "0.9.3",
   "url": "https://mr-shady.github.io/NeoFTP/",
   "downloadUrl": "https://github.com/mr-shady/NeoFTP/releases/latest",
   "screenshot": "https://mr-shady.github.io/NeoFTP/assets/shots/dark.png",
@@ -217,7 +217,7 @@ table.compare tr:last-child td { border-bottom: 0; }
 .no { color: var(--muted); opacity: 0.65; }
 .part { color: var(--warn); font-weight: 600; }
 
-.platforms { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+.platforms { display: grid; grid-template-columns: repeat(2, 1fr); gap: 18px; }
 .plat { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 24px; display: flex; flex-direction: column; justify-content: space-between; gap: 18px; }
 .plat-head { display: flex; align-items: flex-start; gap: 13px; margin-bottom: 14px; }
 .plat-icon {
@@ -228,6 +228,7 @@ table.compare tr:last-child td { border-bottom: 0; }
 .plat-icon.win { color: #0078D4; background: rgba(0, 120, 212, 0.1); border-color: rgba(0, 120, 212, 0.22); }
 .plat-icon.mac { color: var(--ink); background: var(--bg); }
 .plat-icon.lin { color: #E95420; background: rgba(233, 84, 32, 0.1); border-color: rgba(233, 84, 32, 0.22); }
+.plat-icon.and { color: #3DDC84; background: rgba(61, 220, 132, 0.12); border-color: rgba(61, 220, 132, 0.25); }
 .plat h3 { margin: 0 0 4px; font-size: 17px; font-weight: 700; line-height: 1.3; }
 .plat p { margin: 0; color: var(--muted); font-size: 13.5px; line-height: 1.55; }
 .plat .files { display: flex; flex-direction: column; gap: 7px; direction: ltr; }
@@ -637,17 +638,17 @@ footer { border-top: 1px solid var(--line); padding: 34px 0 48px; margin-top: 32
               </div>
             </div>
             <div class="files">
-              <a class="file-row" href="https://github.com/mr-shady/NeoFTP/releases/download/v0.9.2/NeoFTP-Setup-0.9.2.exe">
-                <span class="file-name">NeoFTP-Setup-0.9.2.exe</span>
+              <a class="file-row" href="https://github.com/mr-shady/NeoFTP/releases/download/v0.9.3/NeoFTP-Setup-0.9.3.exe">
+                <span class="file-name">NeoFTP-Setup-0.9.3.exe</span>
                 <span class="file-size">123.8 MB</span>
               </a>
-              <a class="file-row" href="https://github.com/mr-shady/NeoFTP/releases/download/v0.9.2/NeoFTP-0.9.2-Windows-Portable.exe">
-                <span class="file-name">NeoFTP-0.9.2-Windows-Portable.exe</span>
+              <a class="file-row" href="https://github.com/mr-shady/NeoFTP/releases/download/v0.9.3/NeoFTP-0.9.3-Windows-Portable.exe">
+                <span class="file-name">NeoFTP-0.9.3-Windows-Portable.exe</span>
                 <span class="file-size">110.1 MB</span>
               </a>
             </div>
           </div>
-          <a class="btn primary small" href="https://github.com/mr-shady/NeoFTP/releases/download/v0.9.2/NeoFTP-Setup-0.9.2.exe" data-i18n="dlWinBtn">Download for Windows</a>
+          <a class="btn primary small" href="https://github.com/mr-shady/NeoFTP/releases/download/v0.9.3/NeoFTP-Setup-0.9.3.exe" data-i18n="dlWinBtn">Download for Windows</a>
         </div>
         <div class="plat">
           <div>
@@ -663,12 +664,12 @@ footer { border-top: 1px solid var(--line); padding: 34px 0 48px; margin-top: 32
               </div>
             </div>
             <div class="files">
-              <a class="file-row" href="https://github.com/mr-shady/NeoFTP/releases/download/v0.9.2/NeoFTP-0.9.2-macOS-arm64.dmg">
-                <span class="file-name">NeoFTP-0.9.2-macOS-arm64.dmg</span>
+              <a class="file-row" href="https://github.com/mr-shady/NeoFTP/releases/download/v0.9.3/NeoFTP-0.9.3-macOS-arm64.dmg">
+                <span class="file-name">NeoFTP-0.9.3-macOS-arm64.dmg</span>
                 <span class="file-size">126.2 MB</span>
               </a>
-              <a class="file-row" href="https://github.com/mr-shady/NeoFTP/releases/download/v0.9.2/NeoFTP-0.9.2-macOS-x64.dmg">
-                <span class="file-name">NeoFTP-0.9.2-macOS-x64.dmg</span>
+              <a class="file-row" href="https://github.com/mr-shady/NeoFTP/releases/download/v0.9.3/NeoFTP-0.9.3-macOS-x64.dmg">
+                <span class="file-name">NeoFTP-0.9.3-macOS-x64.dmg</span>
                 <span class="file-size">130.2 MB</span>
               </a>
             </div>
@@ -694,17 +695,39 @@ footer { border-top: 1px solid var(--line); padding: 34px 0 48px; margin-top: 32
               </div>
             </div>
             <div class="files">
-              <a class="file-row" href="https://github.com/mr-shady/NeoFTP/releases/download/v0.9.2/NeoFTP-0.9.2-Linux-x86_64.AppImage">
-                <span class="file-name">NeoFTP-0.9.2-Linux-x86_64.AppImage</span>
+              <a class="file-row" href="https://github.com/mr-shady/NeoFTP/releases/download/v0.9.3/NeoFTP-0.9.3-Linux-x86_64.AppImage">
+                <span class="file-name">NeoFTP-0.9.3-Linux-x86_64.AppImage</span>
                 <span class="file-size">130.0 MB</span>
               </a>
-              <a class="file-row" href="https://github.com/mr-shady/NeoFTP/releases/download/v0.9.2/NeoFTP-0.9.2-Linux-amd64.deb">
-                <span class="file-name">NeoFTP-0.9.2-Linux-amd64.deb</span>
+              <a class="file-row" href="https://github.com/mr-shady/NeoFTP/releases/download/v0.9.3/NeoFTP-0.9.3-Linux-amd64.deb">
+                <span class="file-name">NeoFTP-0.9.3-Linux-amd64.deb</span>
                 <span class="file-size">104.1 MB</span>
               </a>
             </div>
           </div>
           <a class="btn small" href="https://github.com/mr-shady/NeoFTP/releases/latest" data-i18n="dlLinBtn">Download for Linux</a>
+        </div>
+        <div class="plat">
+          <div>
+            <div class="plat-head">
+              <div class="plat-icon and" aria-hidden="true">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor">
+                  <path d="M17.6 9.48l1.84-3.18a.44.44 0 0 0-.16-.6.44.44 0 0 0-.6.16l-1.86 3.22a11.34 11.34 0 0 0-9.64 0L5.32 5.86a.44.44 0 0 0-.6-.16.44.44 0 0 0-.16.6l1.84 3.18C3.58 11.02 1.72 13.86 1.5 17.2h21c-.22-3.34-2.08-6.18-4.9-7.72ZM7.5 14.3a.95.95 0 1 1 0-1.9.95.95 0 0 1 0 1.9Zm9 0a.95.95 0 1 1 0-1.9.95.95 0 0 1 0 1.9Z"/>
+                </svg>
+              </div>
+              <div>
+                <h3>Android (8.0+)</h3>
+                <p data-i18n="dlAndDesc">Native Kotlin APK with Android Keystore AES-256-GCM vault, SSH terminal &amp; all protocols.</p>
+              </div>
+            </div>
+            <div class="files">
+              <a class="file-row" href="https://github.com/mr-shady/NeoFTP/releases/download/v0.9.3/NeoFTP-0.9.3-android.apk">
+                <span class="file-name">NeoFTP-0.9.3-android.apk</span>
+                <span class="file-size">2.4 MB</span>
+              </a>
+            </div>
+          </div>
+          <a class="btn small" href="https://github.com/mr-shady/NeoFTP/releases/download/v0.9.3/NeoFTP-0.9.3-android.apk" data-i18n="dlAndBtn">Download for Android</a>
         </div>
       </div>
     </section>
@@ -748,7 +771,7 @@ footer { border-top: 1px solid var(--line); padding: 34px 0 48px; margin-top: 32
 </div>
 
 <script>
-const APP_VER = '0.9.2';
+const APP_VER = '0.9.3';
 
 const AGENT_GUIDES = {
   claudeDesktop: {
@@ -977,7 +1000,7 @@ const I18N = {
     heroTitle: 'A fast desktop client for <em>FTP, SFTP, SSH &amp; S3</em>',
     heroLead: 'Manage remote files on Windows, macOS, and Linux with a built-in SSH terminal, live VS Code editing, per-site proxies, automatic site favicons, and a local MCP server for AI coding agents. Free under the MIT license, with no bundled ads.',
     downloadCta: `Download NeoFTP v${APP_VER}`, githubCta: 'View on GitHub',
-    heroMeta: `Version <span class="mono">${APP_VER}</span> · MIT License · Windows, macOS &amp; Linux · EN / فارسی`,
+    heroMeta: `Version <span class="mono">${APP_VER}</span> · MIT License · Windows, macOS, Linux &amp; Android · EN / فارسی`,
     shotDark: 'Dark + SSH Terminal', shotLight: 'Studio Light', shotPreview: 'Thumbnails & Preview', shotSettings: 'Themes & Icon Packs',
     featHeading: 'What NeoFTP includes',
     featSub: 'Built for people who work with Linux servers, client hosting panels, and S3 buckets every day.',
@@ -996,7 +1019,7 @@ const I18N = {
     cmpHeading: 'NeoFTP vs WinSCP, FileZilla, Cyberduck & Commander One',
     cmpSub: 'A direct comparison of what comes out of the box in each client.',
     cmpFeature: 'Feature',
-    c1: 'Windows, macOS & Linux native', c2: 'Free, open source & no bundled ads', c3: 'Built-in interactive SSH terminal',
+    c1: 'Windows, macOS, Linux & Android', c2: 'Free, open source & no bundled ads', c3: 'Built-in interactive SSH terminal',
     c4: 'AI agent / MCP server bridge', c5: 'S3 / R2 / MinIO / WebDAV included free', c6: '10 themes (OLED/Dracula) & 5 icon packs',
     c7: 'VS Code auto-detect & upload on save', c8: 'Dual-pane + resizable tree + thumbnails',
     c9: 'Per-site SOCKS5/HTTP proxy + Jump Host', c10: 'Session restore + English & Persian (RTL)',
@@ -1014,10 +1037,11 @@ const I18N = {
     prompt1: '"List my NeoFTP sites, connect to Production Web, and read the last 80 lines of /var/log/nginx/error.log."',
     prompt2: '"Compare my local ./dist folder against /public_html on Staging and list every file that differs."',
     prompt3: '"Search /var/www/app/config on the server to see which Redis host is configured, without modifying anything."',
-    dlHeading: 'Download NeoFTP', dlSub: 'Standalone desktop builds for Windows, macOS, and Linux. Built via GitHub Actions with update checks built into the app.',
+    dlHeading: 'Download NeoFTP', dlSub: 'Standalone builds for Windows, macOS, Linux, and Android. Built via GitHub Actions with update checks built into the app.',
     dlWinDesc: 'Standard NSIS installer or a single portable .exe you can run anywhere.', dlWinBtn: 'Download for Windows',
     dlMacDesc: 'Native DMG packages for M1–M4 (arm64) and Intel Macs.', dlMacBtn: 'Download for macOS',
     dlLinDesc: 'AppImage for any distro, plus a .deb package for Debian and Ubuntu.', dlLinBtn: 'Download for Linux',
+    dlAndDesc: 'Native Kotlin APK with Android Keystore AES-256-GCM vault, SSH terminal & all protocols.', dlAndBtn: 'Download for Android',
     faqHeading: 'Frequently asked questions',
     q1: 'Can I import both sites and passwords from WinSCP or FileZilla?',
     a1: 'Yes. NeoFTP imports WinSCP.ini (decoding standard WinSCP INI passwords automatically if you did not set a WinSCP Master Password), FileZilla sitemanager.xml (including Base64 passwords and folder structure), Cyberduck .duck files, MobaXterm .mxtsessions, and ~/.ssh/config. Imported credentials are encrypted right away with AES-256-GCM.',
@@ -1042,7 +1066,7 @@ const I18N = {
     heroTitle: 'کلاینت دسکتاپ سریع برای <em>FTP، SFTP، SSH و S3</em>',
     heroLead: 'فایل‌های سرور را روی ویندوز، مک و لینوکس با ترمینال داخلی SSH، ویرایش مستقیم در VS Code، پروکسی جداگانه برای هر سایت، دریافت خودکار آیکن سایت‌ها و سرور محلی MCP برای دستیارهای هوش مصنوعی مدیریت کنید. رایگان و متن‌باز (MIT) بدون تبلیغات.',
     downloadCta: `دانلود NeoFTP v${APP_VER}`, githubCta: 'گیتهاب پروژه',
-    heroMeta: `نسخه <span class="mono">${APP_VER}</span> · لایسنس MIT · ویندوز، مک و لینوکس · فارسی و انگلیسی`,
+    heroMeta: `نسخه <span class="mono">${APP_VER}</span> · لایسنس MIT · ویندوز، مک، لینوکس و اندروید · فارسی و انگلیسی`,
     shotDark: 'حالت تاریک + ترمینال SSH', shotLight: 'حالت روشن', shotPreview: 'تامبنیل و پیش‌نمایش', shotSettings: 'تم‌ها و آیکن‌پک‌ها',
     featHeading: 'NeoFTP چه امکاناتی دارد؟',
     featSub: 'ساخته‌شده برای کارهای روزمره با سرورهای لینوکس، هاست سایت‌ها و فضای ابری S3.',
@@ -1061,7 +1085,7 @@ const I18N = {
     cmpHeading: 'مقایسه NeoFTP با WinSCP، FileZilla، Cyberduck و Commander One',
     cmpSub: 'نگاهی سریع به امکانات پایه هر برنامه بدون پلاگین یا نسخه پولی.',
     cmpFeature: 'ویژگی',
-    c1: 'اجرا روی ویندوز، مک و لینوکس', c2: 'رایگان، متن‌باز و بدون تبلیغات نصبی', c3: 'ترمینال داخلی SSH کنار فایل‌ها',
+    c1: 'اجرا روی ویندوز، مک، لینوکس و اندروید', c2: 'رایگان، متن‌باز و بدون تبلیغات نصبی', c3: 'ترمینال داخلی SSH کنار فایل‌ها',
     c4: 'سرور MCP برای اتصال به هوش مصنوعی', c5: 'پشتیبانی رایگان از S3 / R2 / ابرآروان / WebDAV', c6: '۱۰ تم (OLED و Dracula) و ۵ آیکن‌پک',
     c7: 'تشخیص خودکار VS Code و آپلود با ذخیره', c8: 'دو پنله + درخت پوشه قابل تنظیم + تامبنیل',
     c9: 'پروکسی SOCKS5/HTTP مجزا برای هر سایت + Jump Host', c10: 'بازیابی نشست قبلی + رابط فارسی (RTL)',
@@ -1079,10 +1103,11 @@ const I18N = {
     prompt1: '«لیست سایت‌های NeoFTP رو ببین، به سرور Production وصل شو و ۸۰ خط آخر فایل /var/log/nginx/error.log رو بخون و بگو خطا چیه.»',
     prompt2: '«پوشه dist روی سیستمم رو با /public_html روی سرور Staging مقایسه کن و بگو کدوم فایل‌ها تغییر کردن.»',
     prompt3: '«توی پوشه /var/www/app/config چک کن تنظیمات دیتابیس یا ردیس روی چه آدرسی ست شده، بدون اینکه چیزی تغییر بدی.»',
-    dlHeading: 'دانلود NeoFTP', dlSub: 'فایل‌های مستقل برای ویندوز، مک و لینوکس. با سیستم بررسی خودکار آپدیت از گیتهاب.',
+    dlHeading: 'دانلود NeoFTP', dlSub: 'نسخه‌های مستقل برای ویندوز، مک، لینوکس و اندروید. همراه با بررسی خودکار آپدیت از گیتهاب.',
     dlWinDesc: 'فایل نصبی استاندارد (NSIS) به همراه نسخه پرتابل تک‌فایل.', dlWinBtn: 'دانلود برای ویندوز',
     dlMacDesc: 'پکیج DMG برای مک‌های اپل سیلیکون (M1 تا M4) و اینتل.', dlMacBtn: 'دانلود برای مک',
     dlLinDesc: 'فایل AppImage برای تمام توزیع‌ها به همراه بسته .deb برای دبیان و اوبونتو.', dlLinBtn: 'دانلود برای لینوکس',
+    dlAndDesc: 'فایل نصبی APK اندروید با خزانه رمزنگاری Android Keystore، ترمینال SSH و تمام پروتکل‌ها.', dlAndBtn: 'دانلود برای اندروید',
     faqHeading: 'سوالات متداول',
     q1: 'آیا پسوردها هم هنگام ایمپورت از WinSCP و FileZilla منتقل می‌شوند؟',
     a1: 'بله. هنگام ورود فایل WinSCP.ini (اگر در WinSCP گزینه Master Password نگذاشته باشید) و فایل FileZilla sitemanager.xml (پسوردهای Base64 و پوشه‌ها)، پسوردها خودکار استخراج شده و بلافاصله با AES-256-GCM رمزنگاری می‌شوند.',

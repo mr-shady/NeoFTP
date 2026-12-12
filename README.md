@@ -5,18 +5,18 @@
 <h1 align="center">NeoFTP</h1>
 
 <p align="center">
-  <b>Modern, high-speed cross-platform SFTP, FTP &amp; FTPS desktop client with full pane control, per-site proxies, live media preview, and native AI / MCP integration.</b><br>
-  کلاینت دسکتاپ مدرن و پرسرعت مدیریت SFTP / FTP / FTPS برای ویندوز، مک و لینوکس
+  <b>Modern, high-speed cross-platform SFTP, SSH, FTP, FTPS, WebDAV &amp; S3 client for Windows, macOS, Linux &amp; Android — with full pane control, per-site proxies, live media preview, and native AI / MCP integration.</b><br>
+  کلاینت مدرن و پرسرعت مدیریت SFTP / SSH / FTP / FTPS برای ویندوز، مک، لینوکس و اندروید
 </p>
 
 <p align="center">
-  <a href="https://github.com/mr-shady/NeoFTP/releases/latest"><img alt="Download" src="https://img.shields.io/badge/Download-Win%20%7C%20macOS%20%7C%20Linux-2F6FED?style=for-the-badge"></a>
+  <a href="https://github.com/mr-shady/NeoFTP/releases/latest"><img alt="Download" src="https://img.shields.io/badge/Download-Win%20%7C%20macOS%20%7C%20Linux%20%7C%20Android-2F6FED?style=for-the-badge"></a>
   <a href="https://mr-shady.github.io/NeoFTP/"><img alt="Website" src="https://img.shields.io/badge/Website-mr--shady.github.io-10141C?style=for-the-badge"></a>
 </p>
 
 <p align="center">
-  <img alt="Version" src="https://img.shields.io/badge/version-0.9.2-2F6FED">
-  <img alt="Platforms" src="https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-5B6577">
+  <img alt="Version" src="https://img.shields.io/badge/version-0.9.3-2F6FED">
+  <img alt="Platforms" src="https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux%20%7C%20Android-5B6577">
   <img alt="Protocols" src="https://img.shields.io/badge/protocols-SSH%20%7C%20SFTP%20%7C%20SCP%20%7C%20FTP%20%7C%20WebDAV%20%7C%20S3-5B6577">
   <img alt="Languages" src="https://img.shields.io/badge/languages-English%20%7C%20%D9%81%D8%A7%D8%B1%D8%B3%DB%8C-10B981">
   <img alt="MCP Ready" src="https://img.shields.io/badge/AI%20Bridge-MCP%20%2B%20REST-10B981">
@@ -78,9 +78,10 @@ Grab the native desktop build from **[GitHub Releases](https://github.com/mr-sha
 
 | Platform | Packages |
 | --- | --- |
-| **Windows (x64)** | `NeoFTP-Setup-0.9.2.exe` (Installer) · `NeoFTP-0.9.2-Windows-Portable.exe` (Portable) |
-| **macOS (Apple Silicon & Intel)** | `NeoFTP-0.9.2-macOS-arm64.dmg` · `NeoFTP-0.9.2-macOS-x64.dmg` |
-| **Linux (x64)** | `NeoFTP-0.9.2-Linux-x86_64.AppImage` · `NeoFTP-0.9.2-Linux-amd64.deb` |
+| **Windows (x64)** | `NeoFTP-Setup-0.9.3.exe` (Installer) · `NeoFTP-0.9.3-Windows-Portable.exe` (Portable) |
+| **macOS (Apple Silicon & Intel)** | `NeoFTP-0.9.3-macOS-arm64.dmg` · `NeoFTP-0.9.3-macOS-x64.dmg` |
+| **Linux (x64)** | `NeoFTP-0.9.3-Linux-x86_64.AppImage` · `NeoFTP-0.9.3-Linux-amd64.deb` |
+| **Android (APK, arm64/x86_64)** | `NeoFTP-0.9.3-android.apk` (~2.4 MB native Kotlin/JVM + Android Keystore vault) |
 
 ## Run from source
 
@@ -98,9 +99,10 @@ npm run desktop
 **Package native installers:**
 
 ```bash
-npm run dist:win    # Windows NSIS installer + Portable .exe
-npm run dist:mac    # macOS DMG + ZIP
-npm run dist:linux  # Linux AppImage + deb
+npm run dist:win      # Windows NSIS installer + Portable .exe
+npm run dist:mac      # macOS DMG + ZIP
+npm run dist:linux    # Linux AppImage + deb
+npm run dist:android  # Android signed APK (requires JDK 17 + Android SDK 35)
 ```
 
 **Run end-to-end automated self-tests** (vault crypto, real SFTP TOFU + fastPut + PNG media streaming, AI policy isolation, MCP stdio server):
