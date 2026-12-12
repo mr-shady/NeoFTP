@@ -188,6 +188,33 @@ code {
   box-shadow: 0 40px 80px -40px rgba(10,20,40,.55), inset 0 0 0 1px rgba(255,255,255,.07);
 }
 .stage img { border-radius: 10px 10px 0 0; box-shadow: 0 20px 50px -18px rgba(0,0,0,.75); width: 100%; height: auto; }
+.shot-wrap { position: relative; overflow: hidden; border-radius: 10px; }
+.stage .shot-wrap { border-radius: 10px 10px 0 0; box-shadow: 0 20px 50px -18px rgba(0,0,0,.75); }
+.stage .shot-wrap img { box-shadow: none; }
+.shot-wrap img {
+  display: block; width: 100%; height: auto;
+  transition: opacity .28s cubic-bezier(.22,1,.36,1), transform .28s cubic-bezier(.22,1,.36,1), filter .28s ease;
+  will-change: opacity, transform;
+}
+.shot-wrap.is-entering img { opacity: 0.55; transform: translateY(7px) scale(0.99); transition: none; }
+.shot-wrap.is-loading img { opacity: 0.34; filter: blur(4px); transform: scale(1.012); }
+.shot-loader {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  opacity: 0; pointer-events: none; transition: opacity .18s ease; z-index: 2;
+}
+.shot-wrap.is-loading .shot-loader { opacity: 1; }
+.shot-pill {
+  display: inline-flex; align-items: center; gap: 9px; padding: 9px 16px; border-radius: 999px;
+  background: rgba(15, 23, 42, 0.84); color: #F8FAFC; font-size: 13px; font-weight: 600;
+  border: 1px solid rgba(255,255,255,.16); backdrop-filter: blur(8px);
+  box-shadow: 0 12px 28px -8px rgba(0,0,0,.5);
+}
+.shot-spin {
+  width: 15px; height: 15px; border-radius: 50%;
+  border: 2px solid rgba(255,255,255,.28); border-top-color: #60A5FA;
+  animation: neoSpin .7s linear infinite;
+}
+@keyframes neoSpin { to { transform: rotate(360deg); } }
 .view-switch { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
 .chip {
   font-family: inherit; font-weight: 600; font-size: 12.5px; padding: 6px 13px; border-radius: 999px; cursor: pointer;
@@ -434,7 +461,12 @@ footer { border-top: 1px solid var(--line); padding: 34px 0 48px; margin-top: 32
 
       <div>
         <div class="stage">
-          <img id="heroShot" src="assets/shots/dark.png" alt="NeoFTP dark workspace with local pane, remote directory tree, and SSH terminal">
+          <div class="shot-wrap">
+            <img id="heroShot" src="assets/shots/dark.png" alt="NeoFTP dark workspace with local pane, remote directory tree, and SSH terminal">
+            <div class="shot-loader" aria-hidden="true">
+              <div class="shot-pill"><span class="shot-spin"></span><span data-i18n="shotLoading">Loading preview…</span></div>
+            </div>
+          </div>
         </div>
         <div class="view-switch" role="group" aria-label="Switch preview screenshot">
           <button class="chip" type="button" data-shot="assets/shots/dark.png" aria-pressed="true" data-i18n="shotDark">Dark + SSH Terminal</button>
@@ -587,7 +619,12 @@ footer { border-top: 1px solid var(--line); padding: 34px 0 48px; margin-top: 32
         <button class="tab" type="button" role="tab" aria-selected="false" data-gallery="3" data-i18n="g3">Themes, Icon Packs &amp; Language</button>
       </div>
       <div class="shot">
-        <img id="galleryImg" src="assets/shots/dark.png" alt="NeoFTP dark workspace with SSH terminal">
+        <div class="shot-wrap">
+          <img id="galleryImg" src="assets/shots/dark.png" alt="NeoFTP dark workspace with SSH terminal">
+          <div class="shot-loader" aria-hidden="true">
+            <div class="shot-pill"><span class="shot-spin"></span><span data-i18n="shotLoading">Loading preview…</span></div>
+          </div>
+        </div>
         <p class="caption" id="galleryCaption">Dark workspace showing folder grouping, remote directory tree, and the SSH terminal side by side.</p>
       </div>
     </section>
@@ -1076,6 +1113,7 @@ const I18N = {
     downloadCta: `Download NeoFTP v${APP_VER}`, githubCta: 'View on GitHub',
     heroMeta: `Version <span class="mono">${APP_VER}</span> · MIT License · Windows, macOS, Linux &amp; Android · EN / فارسی`,
     shotDark: 'Dark + SSH Terminal', shotLight: 'Studio Light', shotPreview: 'Thumbnails & Preview', shotSettings: 'Themes & Icon Packs',
+    shotLoading: 'Loading preview…',
     featHeading: 'What NeoFTP includes',
     featSub: 'Built for people who work with Linux servers, client hosting panels, and S3 buckets every day.',
     f1t: '9 protocols + built-in SSH terminal',
@@ -1154,6 +1192,7 @@ const I18N = {
     downloadCta: `دانلود NeoFTP v${APP_VER}`, githubCta: 'گیتهاب پروژه',
     heroMeta: `نسخه <span class="mono">${APP_VER}</span> · لایسنس MIT · ویندوز، مک، لینوکس و اندروید · فارسی و انگلیسی`,
     shotDark: 'حالت تاریک + ترمینال SSH', shotLight: 'حالت روشن', shotPreview: 'تامبنیل و پیش‌نمایش', shotSettings: 'تم‌ها و آیکن‌پک‌ها',
+    shotLoading: 'در حال بارگذاری تصویر…',
     featHeading: 'NeoFTP چه امکاناتی دارد؟',
     featSub: 'ساخته‌شده برای کارهای روزمره با سرورهای لینوکس، هاست سایت‌ها و فضای ابری S3.',
     f1t: '۹ پروتکل اتصال + ترمینال داخلی SSH',
@@ -1296,10 +1335,49 @@ document.getElementById('langBtn').addEventListener('click', () => {
 });
 applyLang(currentLang);
 
+let swapSeq = 0;
+function swapPreviewImage(imgEl, nextSrc) {
+  const wrap = imgEl.closest('.shot-wrap');
+  if (!wrap) { imgEl.src = nextSrc; return; }
+  if (imgEl.getAttribute('src') === nextSrc && !wrap.classList.contains('is-loading')) return;
+
+  const reqId = String(++swapSeq);
+  wrap.dataset.reqId = reqId;
+
+  const finishSwap = () => {
+    if (wrap.dataset.reqId !== reqId) return;
+    wrap.classList.remove('is-loading');
+    wrap.classList.add('is-entering');
+    imgEl.src = nextSrc;
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        if (wrap.dataset.reqId === reqId) wrap.classList.remove('is-entering');
+      });
+    });
+  };
+
+  const preloader = new Image();
+  preloader.src = nextSrc;
+  if (preloader.complete && preloader.naturalWidth > 0) {
+    finishSwap();
+    return;
+  }
+
+  wrap.classList.add('is-loading');
+  preloader.onload = () => {
+    if (typeof preloader.decode === 'function') {
+      preloader.decode().catch(() => {}).finally(finishSwap);
+    } else {
+      finishSwap();
+    }
+  };
+  preloader.onerror = finishSwap;
+}
+
 const heroShot = document.getElementById('heroShot');
 document.querySelectorAll('.chip').forEach(btn => {
   btn.addEventListener('click', () => {
-    heroShot.src = btn.dataset.shot;
+    swapPreviewImage(heroShot, btn.dataset.shot);
     document.querySelectorAll('.chip').forEach(b => b.setAttribute('aria-pressed', String(b === btn)));
   });
 });
@@ -1309,7 +1387,7 @@ const galleryCaption = document.getElementById('galleryCaption');
 document.querySelectorAll('[data-gallery]').forEach(btn => {
   btn.addEventListener('click', () => {
     activeGalleryIdx = Number(btn.dataset.gallery);
-    galleryImg.src = galleryShots[activeGalleryIdx];
+    swapPreviewImage(galleryImg, galleryShots[activeGalleryIdx]);
     galleryCaption.textContent = I18N[currentLang].captions[activeGalleryIdx];
     document.querySelectorAll('[data-gallery]').forEach(b => b.setAttribute('aria-selected', String(b === btn)));
   });
