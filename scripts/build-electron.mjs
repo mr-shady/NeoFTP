@@ -1,6 +1,11 @@
 import { build } from 'esbuild';
 import fs from 'node:fs';
 
+const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+const buildDefines = {
+  'process.env.NEOFTP_BUILD_VERSION': JSON.stringify(String(pkg.version || '0.9.5')),
+};
+
 fs.mkdirSync('dist/electron', { recursive: true });
 fs.mkdirSync('dist/mcp', { recursive: true });
 
@@ -12,6 +17,7 @@ await Promise.all([
     platform: 'node',
     format: 'cjs',
     target: 'node20',
+    define: buildDefines,
     external: ['electron', 'ssh2', 'basic-ftp', 'ws'],
     sourcemap: false,
   }),
@@ -32,6 +38,7 @@ await Promise.all([
     platform: 'node',
     format: 'esm',
     target: 'node20',
+    define: buildDefines,
     sourcemap: false,
   }),
 ]);

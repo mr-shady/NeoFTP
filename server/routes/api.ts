@@ -35,7 +35,19 @@ import {
 } from '../protocols/adapter.js';
 import { Protocol, isSshProtocol, toPublicSettings, toPublicSite } from '../types.js';
 
-export const APP_VERSION = '0.9.2';
+function resolveAppVersion(): string {
+  if (process.env.NEOFTP_BUILD_VERSION) return process.env.NEOFTP_BUILD_VERSION;
+  try {
+    const raw = fs.readFileSync(path.join(process.cwd(), 'package.json'), 'utf8');
+    const pkg = JSON.parse(raw) as { name?: string; version?: string };
+    if (pkg.name === 'neoftp' && pkg.version) return pkg.version;
+  } catch {
+    // ignore outside repo cwd
+  }
+  return '0.9.5';
+}
+
+export const APP_VERSION = resolveAppVersion();
 
 function isPrivateOrBlockedHost(hostname: string): boolean {
   const h = hostname.toLowerCase().replace(/^\[|\]$/g, '');

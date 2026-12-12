@@ -608,8 +608,10 @@ async function run() {
     assert.equal(write.status, 200);
     assert.equal(fs.readFileSync(path.join(remoteRoot, 'edited.txt'), 'utf8'), 'Edited inline in NeoFTP');
 
-    // Verify both read (edit download) and write (file save) appeared in Transfer Queue!
+    // Verify both read (edit download) and write (file save) appeared in Transfer Queue + exact version sync
     const bootAfterEdit = await uiFetch('GET', '/api/bootstrap');
+    const expectedVer = (JSON.parse(fs.readFileSync('package.json', 'utf8')) as { version: string }).version;
+    assert.equal(bootAfterEdit.json.version, expectedVer, 'Bootstrap version must stay synced with package.json');
     const qItems = bootAfterEdit.json.transfers as Array<{ direction: string; fileName: string; status: string }>;
     assert.ok(
       qItems.some((t) => t.direction === 'download' && t.fileName === 'welcome.txt' && t.status === 'completed'),
