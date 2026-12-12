@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>NeoFTP — Free Open-Source FTP, SFTP, SSH &amp; S3 Client (WinSCP &amp; FileZilla Alternative)</title>
-<meta name="description" content="NeoFTP is a free, open-source FTP, SFTP, SSH terminal, SCP, WebDAV, and S3 desktop client for Windows, macOS, and Linux. Alternative to WinSCP, FileZilla, Cyberduck, and Commander One with VS Code auto-upload editing, 10 themes, per-site proxies, and an MCP bridge for AI agents. برنامه رایگان مدیریت FTP و اتصال به سرور برای ویندوز، مک و لینوکس.">
-<meta name="keywords" content="NeoFTP, FTP client, SFTP client, SSH client, WinSCP alternative, FileZilla alternative, Cyberduck alternative, Commander One alternative, free FTP client Windows macOS Linux, S3 R2 MinIO client, WebDAV client, MCP FTP server, Claude Desktop MCP FTP, Cursor MCP SFTP, برنامه مدیریت FTP, نرم افزار FTP, اتصال به FTP, جایگزین WinSCP, جایگزین FileZilla, دانلود برنامه FTP رایگان">
+<meta name="description" content="NeoFTP is a free, open-source FTP, SFTP, SSH terminal, SCP, WebDAV, and S3 client for Windows, macOS, Linux, and Android. Alternative to WinSCP, FileZilla, Cyberduck, and Commander One with VS Code auto-upload editing, 10 themes, per-site proxies, and an MCP bridge for AI agents. برنامه رایگان مدیریت FTP و اتصال به سرور برای ویندوز، مک، لینوکس و اندروید.">
+<meta name="keywords" content="NeoFTP, FTP client, SFTP client, SSH client, Android SFTP FTP app, WinSCP alternative, FileZilla alternative, Cyberduck alternative, Commander One alternative, free FTP client Windows macOS Linux Android, S3 R2 MinIO client, WebDAV client, MCP FTP server, برنامه مدیریت FTP, نرم افزار FTP اندروید, اتصال به FTP, جایگزین WinSCP, جایگزین FileZilla, دانلود برنامه FTP رایگان">
 <meta name="author" content="Reza Nemati">
 <meta name="robots" content="index, follow, max-image-preview:large">
 <link rel="canonical" href="https://mr-shady.github.io/NeoFTP/">
@@ -263,6 +263,22 @@ table.compare tr:last-child td { border-bottom: 0; }
 .shot img { border-radius: 10px; width: 100%; height: auto; }
 .caption { color: var(--muted); font-size: 14px; margin: 14px 4px 0; }
 
+/* Android Showcase */
+.android-grid { display: grid; grid-template-columns: 0.92fr 1.08fr; gap: 36px; align-items: center; }
+.android-points { list-style: none; padding: 0; margin: 20px 0 24px; display: grid; gap: 11px; }
+.android-points li {
+  background: var(--surface); border: 1px solid var(--line); border-radius: 12px;
+  padding: 13px 16px; font-size: 13.5px; color: var(--muted); line-height: 1.65;
+}
+.android-points li strong { display: block; color: var(--ink); font-size: 14px; margin-bottom: 3px; }
+.phone-trio { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; align-items: start; }
+.phone-frame {
+  background: var(--surface); border: 1px solid var(--line); border-radius: 18px;
+  padding: 8px; box-shadow: 0 24px 48px -30px rgba(16,20,28,.42);
+}
+.phone-frame img { width: 100%; height: auto; border-radius: 12px; display: block; }
+.phone-cap { text-align: center; font-size: 12px; font-weight: 600; color: var(--muted); margin: 8px 0 2px; }
+
 /* AI & MCP Setup Guide */
 .mcp-prereqs {
   display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-bottom: 26px;
@@ -335,9 +351,20 @@ footer { border-top: 1px solid var(--line); padding: 34px 0 48px; margin-top: 32
 .foot nav a:hover { color: var(--ink); }
 
 @media (max-width: 920px) {
-  .hero, .agent-panel { grid-template-columns: 1fr; gap: 28px; }
+  .hero, .agent-panel, .android-grid { grid-template-columns: 1fr; gap: 28px; }
   .features, .platforms, .mcp-prereqs, .prompt-list { grid-template-columns: 1fr; }
   .top nav { display: none; }
+}
+@media (max-width: 600px) {
+  .phone-trio {
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: 74%;
+    overflow-x: auto;
+    padding-bottom: 6px;
+    scroll-snap-type: x mandatory;
+  }
+  .phone-frame { scroll-snap-align: start; }
 }
 </style>
 </head>
@@ -352,6 +379,7 @@ footer { border-top: 1px solid var(--line); padding: 34px 0 48px; margin-top: 32
       <a href="#features" data-i18n="navFeatures">Features</a>
       <a href="#compare" data-i18n="navCompare">Compare</a>
       <a href="#screens" data-i18n="navScreens">Screenshots</a>
+      <a href="#android" data-i18n="navAndroid">Android</a>
       <a href="#mcp" data-i18n="navMcp">AI Agents &amp; MCP</a>
       <a href="#download" data-i18n="navDownload">Download</a>
       <a href="https://github.com/mr-shady/NeoFTP">GitHub</a>
@@ -398,10 +426,10 @@ footer { border-top: 1px solid var(--line); padding: 34px 0 48px; margin-top: 32
           Manage remote files on Windows, macOS, and Linux with a built-in SSH terminal, live VS Code editing, per-site proxies, automatic site favicons, and a local MCP server for AI coding agents. Free under the MIT license, with no bundled ads.
         </p>
         <div class="cta">
-          <a class="btn primary" href="https://github.com/mr-shady/NeoFTP/releases/latest" data-i18n="downloadCta">Download NeoFTP v0.9.2</a>
+          <a class="btn primary" href="https://github.com/mr-shady/NeoFTP/releases/latest" data-i18n="downloadCta">Download NeoFTP v0.9.3</a>
           <a class="btn" href="https://github.com/mr-shady/NeoFTP" data-i18n="githubCta">View on GitHub</a>
         </div>
-        <div class="meta" data-i18n-html="heroMeta">Version <span class="mono">0.9.2</span> · MIT License · Windows, macOS &amp; Linux · EN / فارسی</div>
+        <div class="meta" data-i18n-html="heroMeta">Version <span class="mono">0.9.3</span> · MIT License · Windows, macOS, Linux &amp; Android · EN / فارسی</div>
       </div>
 
       <div>
@@ -465,8 +493,8 @@ footer { border-top: 1px solid var(--line); padding: 34px 0 48px; margin-top: 32
           </thead>
           <tbody>
             <tr>
-              <td data-i18n="c1">Windows, macOS &amp; Linux native</td>
-              <td class="neo-col"><span class="yes">✓ All 3 OS</span></td>
+              <td data-i18n="c1">Windows, macOS, Linux &amp; Android</td>
+              <td class="neo-col"><span class="yes">✓ Win · Mac · Linux · Android</span></td>
               <td><span class="no">Windows only</span></td>
               <td><span class="yes">✓ All 3 OS</span></td>
               <td><span class="part">Win / macOS</span></td>
@@ -561,6 +589,52 @@ footer { border-top: 1px solid var(--line); padding: 34px 0 48px; margin-top: 32
       <div class="shot">
         <img id="galleryImg" src="assets/shots/dark.png" alt="NeoFTP dark workspace with SSH terminal">
         <p class="caption" id="galleryCaption">Dark workspace showing folder grouping, remote directory tree, and the SSH terminal side by side.</p>
+      </div>
+    </section>
+
+    <section id="android">
+      <div class="hero-kicker" data-i18n="andKicker">Android 8.0+ · Native Kotlin Engine · 2.4 MB APK</div>
+      <h2 data-i18n="andHeading">NeoFTP on Android</h2>
+      <p class="sub" data-i18n="andSub">Manage your SSH servers, SFTP directories, FTP hosts, and S3 buckets straight from your phone without Electron overhead. Built on a native Kotlin/JVM core with hardware-backed Android Keystore encryption and a touch-first mobile workspace.</p>
+      <div class="android-grid">
+        <div>
+          <ul class="android-points">
+            <li>
+              <strong data-i18n="ap1t">All 9 protocols in a compact 2.4 MB APK</strong>
+              <span data-i18n="ap1d">Runs native JSch (SSH terminal, SFTP, SCP, Jump Host, SOCKS5/HTTP proxy), Apache Commons Net (FTP &amp; FTPS), and OkHttp3 (WebDAV &amp; AWS SigV4 S3) locally on Android 8.0+.</span>
+            </li>
+            <li>
+              <strong data-i18n="ap2t">Hardware-backed Android Keystore vault</strong>
+              <span data-i18n="ap2d">Passwords, private key passphrases, and proxy credentials stay encrypted in AES-256-GCM sealed inside Android Keystore, alongside SHA-256 host key verification.</span>
+            </li>
+            <li>
+              <strong data-i18n="ap3t">One-handed touch navigation &amp; file picker</strong>
+              <span data-i18n="ap3d">Bottom tab switcher for Sites, Local storage, Remote files, Transfer Queue, SSH Console, and Code Editor—plus single-tap folders, quick action (⋮) menus, and saves to Downloads/NeoFTP.</span>
+            </li>
+            <li>
+              <strong data-i18n="ap4t">Import sites &amp; switch themes on the go</strong>
+              <span data-i18n="ap4d">Bring over connections from WinSCP.ini, FileZilla XML, Cyberduck, or OpenSSH config, and switch cleanly between all 10 dark/light themes and English or Persian (RTL).</span>
+            </li>
+          </ul>
+          <div class="cta">
+            <a class="btn primary" href="https://github.com/mr-shady/NeoFTP/releases/download/v0.9.3/NeoFTP-0.9.3-android.apk" data-i18n="dlAndBtn">Download for Android</a>
+            <a class="btn" href="#download" data-i18n="andAllBtn">All Platforms</a>
+          </div>
+        </div>
+        <div class="phone-trio">
+          <div class="phone-frame">
+            <img src="assets/shots/android-sites.png" alt="NeoFTP Android Sites manager tab with mobile bottom navigation" loading="lazy">
+            <div class="phone-cap" data-i18n="ac1">Saved Sites &amp; Groups</div>
+          </div>
+          <div class="phone-frame">
+            <img src="assets/shots/android-local.png" alt="NeoFTP Android local phone storage browser under /storage/emulated/0" loading="lazy">
+            <div class="phone-cap" data-i18n="ac2">Local Phone Storage</div>
+          </div>
+          <div class="phone-frame">
+            <img src="assets/shots/android-remote.png" alt="NeoFTP Android Remote quick connect screen for SFTP, SSH, FTP, WebDAV, and S3" loading="lazy">
+            <div class="phone-cap" data-i18n="ac3">Quick Connect &amp; Remote</div>
+          </div>
+        </div>
       </div>
     </section>
 
@@ -994,11 +1068,11 @@ curl -H "Authorization: Bearer <NEOFTP_API_TOKEN>" \\
 
 const I18N = {
   en: {
-    navFeatures: 'Features', navCompare: 'Compare', navScreens: 'Screenshots', navMcp: 'AI Agents & MCP', navDownload: 'Download',
+    navFeatures: 'Features', navCompare: 'Compare', navScreens: 'Screenshots', navAndroid: 'Android', navMcp: 'AI Agents & MCP', navDownload: 'Download',
     copySnippet: 'Copy snippet', agentRestTab: 'REST API / Python / n8n',
     kicker: 'Open-source alternative to WinSCP, FileZilla & Cyberduck',
-    heroTitle: 'A fast desktop client for <em>FTP, SFTP, SSH &amp; S3</em>',
-    heroLead: 'Manage remote files on Windows, macOS, and Linux with a built-in SSH terminal, live VS Code editing, per-site proxies, automatic site favicons, and a local MCP server for AI coding agents. Free under the MIT license, with no bundled ads.',
+    heroTitle: 'A fast client for <em>FTP, SFTP, SSH &amp; S3</em> on Desktop &amp; Android',
+    heroLead: 'Manage remote files on Windows, macOS, Linux, and Android with a built-in SSH terminal, live VS Code editing, per-site proxies, automatic site favicons, and a local MCP server for AI coding agents. Free under the MIT license, with no bundled ads.',
     downloadCta: `Download NeoFTP v${APP_VER}`, githubCta: 'View on GitHub',
     heroMeta: `Version <span class="mono">${APP_VER}</span> · MIT License · Windows, macOS, Linux &amp; Android · EN / فارسی`,
     shotDark: 'Dark + SSH Terminal', shotLight: 'Studio Light', shotPreview: 'Thumbnails & Preview', shotSettings: 'Themes & Icon Packs',
@@ -1025,6 +1099,18 @@ const I18N = {
     c9: 'Per-site SOCKS5/HTTP proxy + Jump Host', c10: 'Session restore + English & Persian (RTL)',
     scrHeading: `Inside NeoFTP v${APP_VER}`, scrSub: `Actual screenshots from the v${APP_VER} desktop build with dotfiles hidden.`,
     g0: 'Dark Workspace & SSH Terminal', g1: 'Thumbnails & Image Preview', g2: 'Studio Light Mode', g3: 'Themes, Icon Packs & Language',
+    andKicker: 'Android 8.0+ · Native Kotlin Engine · 2.4 MB APK',
+    andHeading: 'NeoFTP on Android',
+    andSub: 'Manage your SSH servers, SFTP directories, FTP hosts, and S3 buckets straight from your phone without Electron overhead. Built on a native Kotlin/JVM core with hardware-backed Android Keystore encryption and a touch-first mobile workspace.',
+    ap1t: 'All 9 protocols in a compact 2.4 MB APK',
+    ap1d: 'Runs native JSch (SSH terminal, SFTP, SCP, Jump Host, SOCKS5/HTTP proxy), Apache Commons Net (FTP & FTPS), and OkHttp3 (WebDAV & AWS SigV4 S3) locally on Android 8.0+.',
+    ap2t: 'Hardware-backed Android Keystore vault',
+    ap2d: 'Passwords, private key passphrases, and proxy credentials stay encrypted in AES-256-GCM sealed inside Android Keystore, alongside SHA-256 host key verification.',
+    ap3t: 'One-handed touch navigation & file picker',
+    ap3d: 'Bottom tab switcher for Sites, Local storage, Remote files, Transfer Queue, SSH Console, and Code Editor—plus single-tap folders, quick action (⋮) menus, and saves to Downloads/NeoFTP.',
+    ap4t: 'Import sites & switch themes on the go',
+    ap4d: 'Bring over connections from WinSCP.ini, FileZilla XML, Cyberduck, or OpenSSH config, and switch cleanly between all 10 dark/light themes and English or Persian (RTL).',
+    ac1: 'Saved Sites & Groups', ac2: 'Local Phone Storage', ac3: 'Quick Connect & Remote', andAllBtn: 'All Platforms',
     mcpHeading: 'Connect AI agents to your servers (MCP & REST API)',
     mcpSub: 'NeoFTP includes a local Model Context Protocol (MCP) server with 15 tools and a localhost REST API. Your AI assistant can inspect logs, read remote configs, compare folders, or upload fixes while your passwords and SSH keys stay locked inside the encrypted vault.',
     pre1t: 'Enable AI Bridge in NeoFTP',
@@ -1060,11 +1146,11 @@ const I18N = {
     ]
   },
   fa: {
-    navFeatures: 'امکانات', navCompare: 'مقایسه', navScreens: 'اسکرین‌شات‌ها', navMcp: 'اتصال به هوش مصنوعی', navDownload: 'دانلود',
+    navFeatures: 'امکانات', navCompare: 'مقایسه', navScreens: 'اسکرین‌شات‌ها', navAndroid: 'نسخه اندروید', navMcp: 'اتصال به هوش مصنوعی', navDownload: 'دانلود',
     copySnippet: 'کپی کد', agentRestTab: 'REST API / پایتون / n8n',
     kicker: 'جایگزین رایگان و متن‌باز WinSCP، FileZilla و Cyberduck',
-    heroTitle: 'کلاینت دسکتاپ سریع برای <em>FTP، SFTP، SSH و S3</em>',
-    heroLead: 'فایل‌های سرور را روی ویندوز، مک و لینوکس با ترمینال داخلی SSH، ویرایش مستقیم در VS Code، پروکسی جداگانه برای هر سایت، دریافت خودکار آیکن سایت‌ها و سرور محلی MCP برای دستیارهای هوش مصنوعی مدیریت کنید. رایگان و متن‌باز (MIT) بدون تبلیغات.',
+    heroTitle: 'کلاینت سریع برای <em>FTP، SFTP، SSH و S3</em> در دسکتاپ و اندروید',
+    heroLead: 'فایل‌های سرور را روی ویندوز، مک، لینوکس و اندروید با ترمینال داخلی SSH، ویرایش مستقیم در VS Code، پروکسی جداگانه برای هر سایت، دریافت خودکار آیکن سایت‌ها و سرور محلی MCP برای دستیارهای هوش مصنوعی مدیریت کنید. رایگان و متن‌باز (MIT) بدون تبلیغات.',
     downloadCta: `دانلود NeoFTP v${APP_VER}`, githubCta: 'گیتهاب پروژه',
     heroMeta: `نسخه <span class="mono">${APP_VER}</span> · لایسنس MIT · ویندوز، مک، لینوکس و اندروید · فارسی و انگلیسی`,
     shotDark: 'حالت تاریک + ترمینال SSH', shotLight: 'حالت روشن', shotPreview: 'تامبنیل و پیش‌نمایش', shotSettings: 'تم‌ها و آیکن‌پک‌ها',
@@ -1091,6 +1177,18 @@ const I18N = {
     c9: 'پروکسی SOCKS5/HTTP مجزا برای هر سایت + Jump Host', c10: 'بازیابی نشست قبلی + رابط فارسی (RTL)',
     scrHeading: `تصاویری از NeoFTP v${APP_VER}`, scrSub: `اسکرین‌شات‌های واقعی از نسخه دسکتاپ v${APP_VER} بدون نمایش فایل‌های مخفی.`,
     g0: 'حالت تاریک و ترمینال SSH', g1: 'گالری تامبنیل و پیش‌نمایش', g2: 'حالت روشن استودیویی', g3: 'تنظیمات تم، آیکن‌پک و زبان',
+    andKicker: 'اندروید ۸ به بالا · هسته بومی کاتلین · حجم ۲.۴ مگابایت',
+    andHeading: 'NeoFTP روی گوشی اندروید',
+    andSub: 'بدون نیاز به کامپیوتر و مستقیم از داخل گوشی به سرورهای SSH، پوشه‌های SFTP، هاست‌های FTP و فضای ابری S3 وصل شوید. ساخته‌شده با هسته بومی Kotlin/JVM، رمزنگاری سخت‌افزاری Android Keystore و چیدمان لمسی سبک.',
+    ap1t: 'هر ۹ پروتکل در یک فایل APK کم‌حجم (۲.۴ مگابایت)',
+    ap1d: 'اجرای بومی JSch (ترمینال SSH، SFTP، SCP، سرور واسط و پروکسی SOCKS5/HTTP)، کتابخانه Apache Commons Net (FTP/FTPS) و OkHttp3 (WebDAV و S3) بدون هیچ‌گونه اضافه‌بار مرورگر دسکتاپ.',
+    ap2t: 'خزانه رمزنگاری‌شده با Android Keystore',
+    ap2d: 'تمام رمزهای عبور، کلیدهای SSH و مشخصات پروکسی با AES-256-GCM و قفل سخت‌افزاری Android Keystore روی گوشی ذخیره می‌شوند و اثرانگشت SHA-256 سرور نیز بررسی می‌گردد.',
+    ap3t: 'کاربری تک‌دست با منوهای لمسی و انتخاب‌گر فایل بومی',
+    ap3d: 'جابه‌جایی سریع با نوار پایین بین بخش‌های سایت‌ها، حافظه گوشی، فایل‌های سرور، صف انتقال، کنسول SSH و ادیتور؛ همراه با ورود تک‌ضرب به پوشه‌ها، منوی سه نقطه (⋮) در هر ردیف و ذخیره فایل‌ها در Downloads/NeoFTP.',
+    ap4t: 'ایمپورت سایت‌ها و ۱۰ تم کامل در موبایل',
+    ap4d: 'فهرست سرورهای خود را از WinSCP.ini، فایل XML فایل‌زیلا، Cyberduck یا ssh config وارد کنید و بین هر ۱۰ تم تاریک/روشن و زبان فارسی (راست‌به‌چپ) یا انگلیسی تغییر دهید.',
+    ac1: 'لیست سایت‌ها و دسته‌بندی', ac2: 'مرورگر حافظه گوشی (Local)', ac3: 'اتصال سریع و سرور (Remote)', andAllBtn: 'سایر سیستم‌عامل‌ها',
     mcpHeading: 'اتصال دستیارهای هوش مصنوعی به سرور (MCP و REST API)',
     mcpSub: 'NeoFTP یک سرور محلی MCP با ۱۵ ابزار و یک REST API داخلی دارد. دستیار هوش مصنوعی شما می‌تواند لاگ‌ها را بررسی کند، فایل‌های کانفیگ را بخواند، پوشه‌ها را مقایسه کند یا با اجازه شما فایل آپلود کند، بدون اینکه رمز عبور یا کلید SSH شما را ببیند.',
     pre1t: 'فعال‌سازی پل هوش مصنوعی در NeoFTP',
