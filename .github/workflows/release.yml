@@ -127,24 +127,23 @@ jobs:
             exit 1
           fi
 
-          cat > release-notes.md <<EOF
-## NeoFTP $TAG
-
-Cross-platform **SSH Terminal, SFTP, SCP, FTP/FTPS, WebDAV, and S3** client for **Windows, macOS, Linux, and Android** — featuring parallel transfers, encrypted AES-256-GCM vault (Windows DPAPI / Android Keystore), VS Code live upload, 10 themes, Bilingual English & Persian (RTL), and a local AI / MCP Bridge.
-
-### Packages
-- **Windows (x64):** Installer (\`.exe\`) and single-file Portable (\`.exe\`)
-- **macOS (arm64 & x64):** Native Apple Silicon & Intel \`.dmg\` and \`.zip\`
-- **Linux (x64):** Universal \`.AppImage\` and Debian/Ubuntu \`.deb\`
-- **Android (8.0+):** Signed native Kotlin \`.apk\`
-
-### Links
-- Website: https://mr-shady.github.io/NeoFTP/
-- Documentation & MCP Setup: https://github.com/$GH_REPO#readme
-
----
-
-EOF
+          printf '%s\n' \
+            "## NeoFTP $TAG" \
+            "" \
+            "Cross-platform **SSH Terminal, SFTP, SCP, FTP/FTPS, WebDAV, and S3** client for **Windows, macOS, Linux, and Android** — featuring parallel transfers, encrypted AES-256-GCM vault (Windows DPAPI / Android Keystore), VS Code live upload, 10 themes, Bilingual English & Persian (RTL), and a local AI / MCP Bridge." \
+            "" \
+            "### Packages" \
+            "- **Windows (x64):** Installer (\`.exe\`) and single-file Portable (\`.exe\`)" \
+            "- **macOS (arm64 & x64):** Native Apple Silicon & Intel \`.dmg\` and \`.zip\`" \
+            "- **Linux (x64):** Universal \`.AppImage\` and Debian/Ubuntu \`.deb\`" \
+            "- **Android (8.0+):** Signed native Kotlin \`.apk\`" \
+            "" \
+            "### Links" \
+            "- Website: https://mr-shady.github.io/NeoFTP/" \
+            "- Documentation & MCP Setup: https://github.com/$GH_REPO#readme" \
+            "" \
+            "---" \
+            "" > release-notes.md
           gh api "repos/$GH_REPO/releases/generate-notes" -f tag_name="$TAG" -q .body >> release-notes.md || true
 
           if ! gh release view "$TAG" >/dev/null 2>&1; then
