@@ -760,7 +760,7 @@ export function subscribeWsEvents(
 
 export const useAppStore = create<AppStore>((set, get) => ({
   ready: false,
-  appVersion: '0.9.1',
+  appVersion: '0.9.2',
   themeId: initialThemeId,
   theme: (THEMES.find((t) => t.id === initialThemeId)?.isDark ?? true) ? 'dark' : 'light',
   lang: initialLang,
@@ -1403,7 +1403,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
 
       set({
         ready: true,
-        appVersion: boot.version || '0.9.1',
+        appVersion: boot.version || '0.9.2',
         sites: boot.sites,
         sessions: boot.sessions,
         activeSessionId: firstSession?.id || null,
