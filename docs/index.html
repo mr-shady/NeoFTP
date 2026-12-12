@@ -218,10 +218,34 @@ table.compare tr:last-child td { border-bottom: 0; }
 .part { color: var(--warn); font-weight: 600; }
 
 .platforms { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
-.plat { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 24px; display: flex; flex-direction: column; justify-content: space-between; gap: 16px; }
-.plat h3 { margin: 0 0 6px; font-size: 17px; font-weight: 700; }
-.plat p { margin: 0; color: var(--muted); font-size: 14px; }
-.plat .files { font: 500 12px var(--mono); color: var(--muted); margin-top: 10px; line-height: 1.75; direction: ltr; text-align: start; }
+.plat { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 24px; display: flex; flex-direction: column; justify-content: space-between; gap: 18px; }
+.plat-head { display: flex; align-items: flex-start; gap: 13px; margin-bottom: 14px; }
+.plat-icon {
+  width: 44px; height: 44px; border-radius: 12px; flex-shrink: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--bg); border: 1px solid var(--line); color: var(--ink);
+}
+.plat-icon.win { color: #0078D4; background: rgba(0, 120, 212, 0.1); border-color: rgba(0, 120, 212, 0.22); }
+.plat-icon.mac { color: var(--ink); background: var(--bg); }
+.plat-icon.lin { color: #E95420; background: rgba(233, 84, 32, 0.1); border-color: rgba(233, 84, 32, 0.22); }
+.plat h3 { margin: 0 0 4px; font-size: 17px; font-weight: 700; line-height: 1.3; }
+.plat p { margin: 0; color: var(--muted); font-size: 13.5px; line-height: 1.55; }
+.plat .files { display: flex; flex-direction: column; gap: 7px; direction: ltr; }
+.plat .btn { justify-content: center; gap: 8px; }
+.file-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 7px 9px; border-radius: 9px; text-decoration: none;
+  background: var(--bg); border: 1px solid var(--line);
+  font: 500 11px var(--mono); color: var(--ink);
+  transition: border-color .15s ease, background .15s ease;
+}
+.file-row:hover { border-color: var(--accent); background: var(--accent-soft); }
+.file-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.file-size {
+  flex-shrink: 0; padding: 2px 6px; border-radius: 999px;
+  background: var(--surface); border: 1px solid var(--line);
+  color: var(--muted); font-size: 10px; font-weight: 600;
+}
 
 .tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
 .tab {
@@ -601,25 +625,84 @@ footer { border-top: 1px solid var(--line); padding: 34px 0 48px; margin-top: 32
       <div class="platforms">
         <div class="plat">
           <div>
-            <h3>Windows (x64)</h3>
-            <p data-i18n="dlWinDesc">Standard NSIS installer or a single portable .exe you can run anywhere.</p>
-            <div class="files">NeoFTP-Setup-0.9.2.exe<br>NeoFTP-0.9.2-Windows-Portable.exe</div>
+            <div class="plat-head">
+              <div class="plat-icon win" aria-hidden="true">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor">
+                  <path d="M3 5.5L10.5 4.4V11.3H3V5.5ZM11.5 4.25L21 2.9V11.3H11.5V4.25ZM3 12.4H10.5V19.35L3 18.25V12.4ZM11.5 12.4H21V20.85L11.5 19.5V12.4Z"/>
+                </svg>
+              </div>
+              <div>
+                <h3>Windows (x64)</h3>
+                <p data-i18n="dlWinDesc">Standard NSIS installer or a single portable .exe you can run anywhere.</p>
+              </div>
+            </div>
+            <div class="files">
+              <a class="file-row" href="https://github.com/mr-shady/NeoFTP/releases/download/v0.9.2/NeoFTP-Setup-0.9.2.exe">
+                <span class="file-name">NeoFTP-Setup-0.9.2.exe</span>
+                <span class="file-size">123.8 MB</span>
+              </a>
+              <a class="file-row" href="https://github.com/mr-shady/NeoFTP/releases/download/v0.9.2/NeoFTP-0.9.2-Windows-Portable.exe">
+                <span class="file-name">NeoFTP-0.9.2-Windows-Portable.exe</span>
+                <span class="file-size">110.1 MB</span>
+              </a>
+            </div>
           </div>
-          <a class="btn primary small" href="https://github.com/mr-shady/NeoFTP/releases/latest" data-i18n="dlWinBtn">Download for Windows</a>
+          <a class="btn primary small" href="https://github.com/mr-shady/NeoFTP/releases/download/v0.9.2/NeoFTP-Setup-0.9.2.exe" data-i18n="dlWinBtn">Download for Windows</a>
         </div>
         <div class="plat">
           <div>
-            <h3>macOS (Apple Silicon &amp; Intel)</h3>
-            <p data-i18n="dlMacDesc">Native DMG packages for M1–M4 (arm64) and Intel Macs.</p>
-            <div class="files">NeoFTP-0.9.2-macOS-arm64.dmg<br>NeoFTP-0.9.2-macOS-x64.dmg</div>
+            <div class="plat-head">
+              <div class="plat-icon mac" aria-hidden="true">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor">
+                  <path d="M16.52 12.46c-.02-2.25 1.84-3.34 1.92-3.39-1.05-1.53-2.68-1.74-3.25-1.77-1.37-.14-2.7.82-3.4.82-.71 0-1.78-.81-2.94-.79-1.5.02-2.9.88-3.67 2.22-1.58 2.74-.4 6.79 1.11 9.01.75 1.09 1.63 2.31 2.79 2.27 1.13-.05 1.56-.73 2.93-.73 1.36 0 1.76.73 2.95.7 1.21-.02 1.98-1.1 2.71-2.19.86-1.26 1.21-2.49 1.23-2.55-.03-.01-2.36-.91-2.38-3.6ZM14.28 5.83c.62-.76 1.04-1.8.93-2.85-.9.04-2 .6-2.64 1.35-.57.66-1.08 1.73-.95 2.75 1 .08 2.03-.5 2.66-1.25Z"/>
+                </svg>
+              </div>
+              <div>
+                <h3>macOS (Apple Silicon &amp; Intel)</h3>
+                <p data-i18n="dlMacDesc">Native DMG packages for M1–M4 (arm64) and Intel Macs.</p>
+              </div>
+            </div>
+            <div class="files">
+              <a class="file-row" href="https://github.com/mr-shady/NeoFTP/releases/download/v0.9.2/NeoFTP-0.9.2-macOS-arm64.dmg">
+                <span class="file-name">NeoFTP-0.9.2-macOS-arm64.dmg</span>
+                <span class="file-size">126.2 MB</span>
+              </a>
+              <a class="file-row" href="https://github.com/mr-shady/NeoFTP/releases/download/v0.9.2/NeoFTP-0.9.2-macOS-x64.dmg">
+                <span class="file-name">NeoFTP-0.9.2-macOS-x64.dmg</span>
+                <span class="file-size">130.2 MB</span>
+              </a>
+            </div>
           </div>
           <a class="btn small" href="https://github.com/mr-shady/NeoFTP/releases/latest" data-i18n="dlMacBtn">Download for macOS</a>
         </div>
         <div class="plat">
           <div>
-            <h3>Linux (x64)</h3>
-            <p data-i18n="dlLinDesc">AppImage for any distro, plus a .deb package for Debian and Ubuntu.</p>
-            <div class="files">NeoFTP-0.9.2-Linux-x86_64.AppImage<br>NeoFTP-0.9.2-Linux-amd64.deb</div>
+            <div class="plat-head">
+              <div class="plat-icon lin" aria-hidden="true">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 3c-2.6 0-4.2 1.8-4.2 4.6 0 1.4-.4 2.7-1.4 4.1-1.1 1.5-1.7 3-1.7 4.4 0 2.3 1.7 3.9 4.2 4.3h6.2c2.5-.4 4.2-2 4.2-4.3 0-1.4-.6-2.9-1.7-4.4-1-1.4-1.4-2.7-1.4-4.1C16.2 4.8 14.6 3 12 3Z"/>
+                  <circle cx="10.2" cy="7.3" r=".7" fill="currentColor" stroke="none"/>
+                  <circle cx="13.8" cy="7.3" r=".7" fill="currentColor" stroke="none"/>
+                  <path d="M10.4 9.6c.5.5 1.1.7 1.6.7s1.1-.2 1.6-.7"/>
+                  <path d="M7.5 20.5c-.6.3-1.3.5-2 .3-.5-.2-.8-.7-.6-1.2.3-.7 1.2-1 2-.9"/>
+                  <path d="M16.5 20.5c.6.3 1.3.5 2 .3.5-.2.8-.7.6-1.2-.3-.7-1.2-1-2-.9"/>
+                </svg>
+              </div>
+              <div>
+                <h3>Linux (x64)</h3>
+                <p data-i18n="dlLinDesc">AppImage for any distro, plus a .deb package for Debian and Ubuntu.</p>
+              </div>
+            </div>
+            <div class="files">
+              <a class="file-row" href="https://github.com/mr-shady/NeoFTP/releases/download/v0.9.2/NeoFTP-0.9.2-Linux-x86_64.AppImage">
+                <span class="file-name">NeoFTP-0.9.2-Linux-x86_64.AppImage</span>
+                <span class="file-size">130.0 MB</span>
+              </a>
+              <a class="file-row" href="https://github.com/mr-shady/NeoFTP/releases/download/v0.9.2/NeoFTP-0.9.2-Linux-amd64.deb">
+                <span class="file-name">NeoFTP-0.9.2-Linux-amd64.deb</span>
+                <span class="file-size">104.1 MB</span>
+              </a>
+            </div>
           </div>
           <a class="btn small" href="https://github.com/mr-shady/NeoFTP/releases/latest" data-i18n="dlLinBtn">Download for Linux</a>
         </div>
