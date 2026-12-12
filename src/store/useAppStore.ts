@@ -588,6 +588,12 @@ interface AppStore {
   clipboard: FileClipboard | null;
   pendingRestore: SavedSessionSnapshot[];
   updateInfo: UpdateCheckResult | null;
+  updateDownloadProgress: {
+    received: number;
+    total: number;
+    speedBps: number;
+    status: 'downloading' | 'completed' | 'failed';
+  } | null;
   checkingUpdate: boolean;
   chmodTarget: { sessionId: string; entry: FileEntry } | null;
   hostKeyPrompt: PendingHostKeyRetry | null;
@@ -825,6 +831,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
   clipboard: null,
   pendingRestore: [],
   updateInfo: null,
+  updateDownloadProgress: null,
   checkingUpdate: false,
   chmodTarget: null,
   hostKeyPrompt: null,
@@ -1506,6 +1513,16 @@ export const useAppStore = create<AppStore>((set, get) => ({
           if (info.sessionId === get().activeSessionId) {
             void get().loadRemote(get().remoteCwd, info.sessionId, { recordHistory: false });
           }
+        } else if (event === 'update:download') {
+          const prog = data as {
+            received: number;
+            total: number;
+            speedBps: number;
+            status: 'downloading' | 'completed' | 'failed';
+          };
+          set({
+            updateDownloadProgress: prog.status === 'downloading' ? prog : null,
+          });
         }
       });
     } catch (err) {

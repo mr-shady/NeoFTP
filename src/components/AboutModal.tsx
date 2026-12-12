@@ -22,6 +22,7 @@ export function AboutModal() {
     appVersion,
     lang,
     updateInfo,
+    updateDownloadProgress,
     checkingUpdate,
     checkForUpdates,
     toast,
@@ -30,6 +31,11 @@ export function AboutModal() {
   const [downloading, setDownloading] = useState(false);
 
   if (!aboutModalOpen) return null;
+
+  const dlTotal = updateDownloadProgress?.total || updateInfo?.assetSize || 0;
+  const dlReceived = updateDownloadProgress?.received || 0;
+  const dlPct = dlTotal > 0 ? Math.min(100, Math.round((dlReceived / dlTotal) * 100)) : 0;
+  const dlSpeed = updateDownloadProgress?.speedBps || 0;
 
   const openLink = (url: string) => {
     if (window.neoftpDesktop?.openExternal) {
@@ -223,22 +229,57 @@ export function AboutModal() {
             </div>
 
             {updateInfo?.hasUpdate ? (
-              <button
-                type="button"
-                disabled={downloading}
-                onClick={() => void handleInstallUpdate()}
-                className="neo-transition flex h-9.5 w-full items-center justify-center gap-2 rounded-xl text-[13px] font-semibold text-white cursor-pointer disabled:opacity-60"
-                style={{ backgroundColor: 'var(--success)' }}
-              >
-                {downloading ? (
-                  <SpinnerGap size={15} className="animate-spin" />
-                ) : (
-                  <CloudArrowDown size={16} weight="bold" />
+              <div className="space-y-2">
+                <button
+                  type="button"
+                  disabled={downloading}
+                  onClick={() => void handleInstallUpdate()}
+                  className="neo-transition flex h-9.5 w-full items-center justify-center gap-2 rounded-xl text-[13px] font-semibold text-white cursor-pointer disabled:opacity-80"
+                  style={{ backgroundColor: 'var(--success)' }}
+                >
+                  {downloading ? (
+                    <SpinnerGap size={15} className="animate-spin" />
+                  ) : (
+                    <CloudArrowDown size={16} weight="bold" />
+                  )}
+                  <span>
+                    {downloading
+                      ? lang === 'fa'
+                        ? `در حال دانلود آپدیت (${dlPct}%)...`
+                        : `Downloading update (${dlPct}%)...`
+                      : tr(lang, 'installUpdate')}
+                  </span>
+                </button>
+                {downloading && (
+                  <div className="space-y-1.5">
+                    <div
+                      className="h-2 w-full overflow-hidden rounded-full"
+                      style={{ backgroundColor: 'var(--bg-surface)' }}
+                    >
+                      <div
+                        className="h-full rounded-full transition-[width] duration-150"
+                        style={{
+                          width: `${Math.max(4, dlPct)}%`,
+                          backgroundColor: 'var(--success)',
+                        }}
+                      />
+                    </div>
+                    <div
+                      className="flex items-center justify-between font-mono text-[11px] tabular-nums"
+                      style={{ color: 'var(--text-secondary)' }}
+                    >
+                      <span>
+                        {dlTotal > 0
+                          ? `${formatBytes(dlReceived)} / ${formatBytes(dlTotal)}`
+                          : formatBytes(dlReceived)}
+                      </span>
+                      <span>
+                        {dlSpeed > 0 ? `${formatBytes(dlSpeed)}/s` : `${dlPct}%`}
+                      </span>
+                    </div>
+                  </div>
                 )}
-                <span>
-                  {downloading ? tr(lang, 'downloadingUpdate') : tr(lang, 'installUpdate')}
-                </span>
-              </button>
+              </div>
             ) : (
               updateInfo &&
               !updateInfo.error && (

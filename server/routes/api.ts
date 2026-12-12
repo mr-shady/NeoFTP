@@ -547,20 +547,45 @@ export async function handleApiRequest(
       if (!resp.ok || !resp.body) {
         throw new HttpError(502, `Download failed (HTTP ${resp.status})`);
       }
+      const total = Number(resp.headers.get('content-length') || 0);
+      const startedAt = Date.now();
+      let received = 0;
+      let lastEmit = 0;
+      const emitProgress = (status: 'downloading' | 'completed' | 'failed', force = false) => {
+        const now = Date.now();
+        if (!force && now - lastEmit < 120) return;
+        lastEmit = now;
+        const elapsedSec = Math.max(0.05, (now - startedAt) / 1000);
+        ctx.broadcast?.('update:download', {
+          fileName: safeName,
+          received,
+          total,
+          speedBps: Math.round(received / elapsedSec),
+          status,
+        });
+      };
+
       const ws = fs.createWriteStream(outFile);
       const reader = resp.body.getReader();
+      emitProgress('downloading', true);
       try {
         while (true) {
           const { done, value } = await reader.read();
           if (done) break;
-          if (value) ws.write(Buffer.from(value));
+          if (value) {
+            ws.write(Buffer.from(value));
+            received += value.length;
+            emitProgress('downloading');
+          }
         }
         await new Promise<void>((resolve, reject) => {
           ws.on('finish', resolve);
           ws.on('error', reject);
           ws.end();
         });
+        emitProgress('completed', true);
       } catch (err) {
+        emitProgress('failed', true);
         ws.destroy();
         await fs.promises.unlink(outFile).catch(() => {});
         throw err;

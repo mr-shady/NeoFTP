@@ -28,6 +28,7 @@ win:
   icon: build/icon.ico
 nsis:
   oneClick: false
+  perMachine: true
   allowToChangeInstallationDirectory: true
   createDesktopShortcut: true
   createStartMenuShortcut: true
