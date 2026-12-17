@@ -1,9 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
-  Cloud,
   DownloadSimple,
-  Globe,
-  HardDrives,
   Lightning,
   LinkSimple,
   Plug,
@@ -23,24 +20,8 @@ import { useAppStore } from '../store/useAppStore.js';
 import { api } from '../lib/api.js';
 import { parseConnectionUri } from '../lib/format.js';
 import { tr } from '../lib/i18n.js';
+import { ProtocolSelect } from './ProtocolSelect.js';
 import { SitesListView, exportSitesJson } from './SitesListView.js';
-
-const QUICK_PROTOCOLS: Array<{
-  id: Protocol;
-  label: string;
-  desc: string;
-  icon: typeof TerminalWindow;
-}> = [
-  { id: 'ssh', label: 'SSH', desc: 'Terminal + Files', icon: TerminalWindow },
-  { id: 'sftp', label: 'SFTP', desc: 'SSH Transfer', icon: HardDrives },
-  { id: 'scp', label: 'SCP', desc: 'SSH Shell FS', icon: TerminalWindow },
-  { id: 'ftps-explicit', label: 'FTPS', desc: 'Explicit TLS', icon: Plug },
-  { id: 'ftps-implicit', label: 'FTPS 990', desc: 'Implicit TLS', icon: Plug },
-  { id: 'ftp', label: 'FTP', desc: 'Plain FTP', icon: Plug },
-  { id: 'webdavs', label: 'WebDAVS', desc: 'HTTPS DAV', icon: Globe },
-  { id: 'webdav', label: 'WebDAV', desc: 'HTTP DAV', icon: Globe },
-  { id: 's3', label: 'S3 / R2', desc: 'Object Storage', icon: Cloud },
-];
 
 export function SitesManagerModal() {
   const {
@@ -58,9 +39,9 @@ export function SitesManagerModal() {
   const [importOpen, setImportOpen] = useState(false);
 
   const [uriInput, setUriInput] = useState('');
-  const [qcProto, setQcProto] = useState<Protocol>('ssh');
+  const [qcProto, setQcProto] = useState<Protocol>('ftp');
   const [qcHost, setQcHost] = useState('');
-  const [qcPort, setQcPort] = useState('22');
+  const [qcPort, setQcPort] = useState('21');
   const [qcAuth, setQcAuth] = useState<AuthType>('password');
   const [qcUser, setQcUser] = useState('');
   const [qcPass, setQcPass] = useState('');
@@ -278,59 +259,28 @@ export function SitesManagerModal() {
               />
             </div>
 
-            {/* Visual Protocol Selector Grid */}
-            <div>
-              <div className="mb-1.5 text-[11.5px] font-medium" style={{ color: 'var(--text-secondary)' }}>
-                Connection type
+            {/* Connection Type + Host + Port */}
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-12">
+              <div className="sm:col-span-4">
+                <label className="mb-1 block text-[11.5px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+                  {tr(lang, 'siteConnectionType')}
+                </label>
+                <ProtocolSelect
+                  value={qcProto}
+                  lang={lang}
+                  onChange={(nextProto) => {
+                    setQcProto(nextProto);
+                    setQcPort(String(defaultPortForProtocol(nextProto)));
+                    if (isSshProtocol(nextProto) && qcAuth === 'anonymous') setQcAuth('password');
+                    if (!isSshProtocol(nextProto) && (qcAuth === 'key' || qcAuth === 'agent')) {
+                      setQcAuth('password');
+                    }
+                  }}
+                />
               </div>
-              <div className="grid grid-cols-3 gap-1.5">
-                {QUICK_PROTOCOLS.map((p) => {
-                  const Icon = p.icon;
-                  const active = qcProto === p.id;
-                  return (
-                    <button
-                      key={p.id}
-                      type="button"
-                      onClick={() => {
-                        setQcProto(p.id);
-                        setQcPort(String(defaultPortForProtocol(p.id)));
-                        if (isSshProtocol(p.id) && qcAuth === 'anonymous') setQcAuth('password');
-                        if (!isSshProtocol(p.id) && (qcAuth === 'key' || qcAuth === 'agent')) {
-                          setQcAuth('password');
-                        }
-                      }}
-                      className="neo-transition flex items-center gap-2 rounded-xl border px-2.5 py-2 text-left cursor-pointer"
-                      style={{
-                        backgroundColor: active ? 'var(--accent-soft)' : 'var(--bg-surface)',
-                        borderColor: active ? 'var(--accent)' : 'var(--border-subtle)',
-                      }}
-                    >
-                      <Icon
-                        size={16}
-                        weight="duotone"
-                        style={{ color: active ? 'var(--accent)' : 'var(--text-muted)' }}
-                      />
-                      <div className="min-w-0">
-                        <div
-                          className="text-[12px] font-semibold leading-tight"
-                          style={{ color: active ? 'var(--accent)' : 'var(--text-primary)' }}
-                        >
-                          {p.label}
-                        </div>
-                        <div className="truncate text-[10px]" style={{ color: 'var(--text-muted)' }}>
-                          {p.desc}
-                        </div>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="grid grid-cols-12 gap-2.5">
-              <div className="col-span-9">
-                <label className="mb-1 block text-[12px] font-medium" style={{ color: 'var(--text-secondary)' }}>
-                  {qcProto === 's3' ? 'S3 Endpoint Host' : 'Host / IP'}
+              <div className="sm:col-span-6">
+                <label className="mb-1 block text-[11.5px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+                  {qcProto === 's3' ? 'S3 Endpoint Host' : tr(lang, 'siteHost')}
                 </label>
                 <input
                   required
@@ -341,9 +291,9 @@ export function SitesManagerModal() {
                   style={{ backgroundColor: 'var(--bg-input)', borderColor: 'var(--border-subtle)' }}
                 />
               </div>
-              <div className="col-span-3">
-                <label className="mb-1 block text-[12px] font-medium" style={{ color: 'var(--text-secondary)' }}>
-                  Port
+              <div className="sm:col-span-2">
+                <label className="mb-1 block text-[11.5px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+                  {tr(lang, 'sitePort')}
                 </label>
                 <input
                   type="number"

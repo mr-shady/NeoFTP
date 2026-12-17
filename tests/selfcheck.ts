@@ -10,6 +10,11 @@ import ssh2 from 'ssh2';
 import { WebSocket } from 'ws';
 import { createNeoFtpServer } from '../server/index.js';
 import { EncryptedVault } from '../server/security/vault.js';
+import {
+  compareSemver,
+  getReleaseNotesSince,
+  resolvePostUpdateNotes,
+} from '../src/lib/releaseNotes.js';
 
 const { Server: SshServer, utils: sshUtils } = ssh2;
 
@@ -1071,6 +1076,38 @@ async function run() {
     } finally {
       ftpSrv.server.close();
     }
+
+    // 10. Multi-version What's New release notes range logic
+    assert.ok(compareSemver('0.9.10', '0.9.5') > 0, '0.9.10 must be greater than 0.9.5');
+    assert.ok(compareSemver('0.10.0', '0.9.10') > 0, '0.10.0 must be greater than 0.9.10');
+    const sampleNotes = [
+      { version: '0.9.10', title: { en: 't10', fa: 't10' }, items: { en: ['a'], fa: ['a'] } },
+      { version: '0.9.5', title: { en: 't5', fa: 't5' }, items: { en: ['b'], fa: ['b'] } },
+      { version: '0.9.1', title: { en: 't1', fa: 't1' }, items: { en: ['c'], fa: ['c'] } },
+      { version: '0.9.0', title: { en: 't0', fa: 't0' }, items: { en: ['d'], fa: ['d'] } },
+    ];
+    const skipped = getReleaseNotesSince('0.9.0', '0.9.10', sampleNotes);
+    assert.deepEqual(
+      skipped.map((x) => x.version),
+      ['0.9.10', '0.9.5', '0.9.1'],
+      'Must include all intermediate versions from >0.9.0 through 0.9.10 in newest-first order'
+    );
+    const upg = resolvePostUpdateNotes({
+      currentVersion: '0.10.0',
+      lastSeenVersion: '0.9.0',
+      isExistingUser: true,
+    });
+    assert.ok(upg && upg.entries.length >= 6 && upg.entries[0].version === '0.10.0');
+    assert.equal(
+      resolvePostUpdateNotes({ currentVersion: '0.10.0', lastSeenVersion: '0.10.0', isExistingUser: true }),
+      null,
+      'Must not show What’s New when already on currentVersion'
+    );
+    assert.equal(
+      resolvePostUpdateNotes({ currentVersion: '0.10.0', lastSeenVersion: null, isExistingUser: false }),
+      null,
+      'Must not show What’s New on fresh first install'
+    );
 
     console.log('ALL NEOFTP SELF-CHECKS PASSED:');
     console.log('  - AES-256-GCM encrypted vault + WinSCP .ini import');

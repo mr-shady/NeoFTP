@@ -15,6 +15,7 @@ import { CommandPalette } from './components/CommandPalette.js';
 import { ActionDialogModal } from './components/ActionDialogModal.js';
 import { SessionRestoreModal } from './components/SessionRestoreModal.js';
 import { AboutModal } from './components/AboutModal.js';
+import { WhatsNewModal } from './components/WhatsNewModal.js';
 import { ConnectionErrorModal } from './components/ConnectionErrorModal.js';
 import { TransferProgressModal } from './components/TransferProgressModal.js';
 
@@ -59,12 +60,13 @@ export function App() {
       <ActionDialogModal />
       <SessionRestoreModal />
       <AboutModal />
+      <WhatsNewModal />
       <ConnectionErrorModal />
       <TransferProgressModal />
 
       {/* Uniformly Aligned Toast Stack */}
       {toasts.length > 0 && (
-        <div className="pointer-events-none fixed bottom-16 md:bottom-4 end-4 z-50 flex w-[390px] max-w-[calc(100vw-32px)] flex-col gap-2">
+        <div className="pointer-events-none fixed bottom-16 md:bottom-4 end-4 z-[80] flex w-[390px] max-w-[calc(100vw-32px)] flex-col gap-2">
           {toasts.length > 1 && (
             <div className="flex justify-end">
               <button

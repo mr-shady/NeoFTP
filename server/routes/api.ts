@@ -44,7 +44,7 @@ function resolveAppVersion(): string {
   } catch {
     // ignore outside repo cwd
   }
-  return '0.9.5';
+  return '0.10.0';
 }
 
 export const APP_VERSION = resolveAppVersion();

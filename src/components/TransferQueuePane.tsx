@@ -1,10 +1,12 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   ArrowClockwise,
   ArrowDown,
   ArrowUp,
   ArrowsOutSimple,
   Broom,
+  CaretDown,
+  Check,
   CheckCircle,
   Columns,
   EyeSlash,
@@ -19,6 +21,100 @@ import { useAppStore } from '../store/useAppStore.js';
 import { api } from '../lib/api.js';
 import { formatBytes, formatEta, formatSpeed } from '../lib/format.js';
 import { tr } from '../lib/i18n.js';
+import { useAnchoredPopoverStyle, useDismissPopover } from './ProtocolSelect.js';
+
+const WORKER_OPTIONS = [1, 2, 4, 6, 8, 12];
+
+function WorkersSelect({
+  value,
+  onChange,
+  label,
+}: {
+  value: number;
+  onChange: (n: number) => void;
+  label: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const popoverRef = useRef<HTMLDivElement>(null);
+  useDismissPopover(open, rootRef, () => setOpen(false));
+  const popoverPos = useAnchoredPopoverStyle(open, triggerRef, popoverRef, {
+    placement: 'top',
+    align: 'end',
+    minWidth: 112,
+  });
+
+  return (
+    <div ref={rootRef} className="relative flex items-center gap-1.5 text-[11px]" style={{ color: 'var(--text-muted)' }}>
+      <span className="hidden md:inline">{label}</span>
+      <button
+        ref={triggerRef}
+        type="button"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        title={label}
+        onClick={() => setOpen((o) => !o)}
+        className="neo-transition inline-flex h-6 items-center gap-1.5 rounded-md border px-2 font-mono text-[11px] font-semibold tabular-nums cursor-pointer hover:bg-black/5 dark:hover:bg-white/10"
+        style={{
+          backgroundColor: open ? 'var(--accent-soft)' : 'var(--bg-surface)',
+          borderColor: open ? 'var(--accent)' : 'var(--border-subtle)',
+          color: open ? 'var(--accent)' : 'var(--text-primary)',
+        }}
+      >
+        <span>{value}</span>
+        <CaretDown
+          size={10}
+          weight="bold"
+          className={`transition-transform ${open ? 'rotate-180' : ''}`}
+          style={{ color: open ? 'var(--accent)' : 'var(--text-muted)' }}
+        />
+      </button>
+
+      {open && (
+        <div
+          ref={popoverRef}
+          role="listbox"
+          className="rounded-xl border p-1"
+          style={{
+            ...popoverPos,
+            backgroundColor: 'var(--bg-elevated)',
+            borderColor: 'var(--border-strong)',
+            boxShadow: 'var(--shadow-popover)',
+          }}
+        >
+          <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+            {label}
+          </div>
+          {WORKER_OPTIONS.map((n) => {
+            const active = n === value;
+            return (
+              <button
+                key={n}
+                type="button"
+                role="option"
+                aria-selected={active}
+                onClick={() => {
+                  onChange(n);
+                  setOpen(false);
+                }}
+                className="neo-transition flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1 font-mono text-[11.5px] tabular-nums cursor-pointer hover:bg-black/5 dark:hover:bg-white/10"
+                style={{
+                  backgroundColor: active ? 'var(--accent-soft)' : 'transparent',
+                  color: active ? 'var(--accent)' : 'var(--text-primary)',
+                  fontWeight: active ? 600 : 450,
+                }}
+              >
+                <span>{n}</span>
+                {active && <Check size={12} weight="bold" />}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
 
 type QueueFilter = 'all' | 'active' | 'done' | 'failed';
 
@@ -178,28 +274,11 @@ export function TransferQueuePane({ showHeader = true }: { showHeader?: boolean 
           </div>
 
           <div className="flex shrink-0 items-center gap-1.5">
-            <label
-              className="flex items-center gap-1 text-[11px]"
-              style={{ color: 'var(--text-muted)' }}
-            >
-              <span className="hidden md:inline">{tr(lang, 'workers')}</span>
-              <select
-                value={settings.maxConcurrentTransfers}
-                onChange={(e) => void handleConcurrency(Number(e.target.value))}
-                className="h-6 rounded border px-1 font-mono text-[11px] outline-none cursor-pointer"
-                style={{
-                  backgroundColor: 'var(--bg-surface)',
-                  borderColor: 'var(--border-subtle)',
-                  color: 'var(--text-primary)',
-                }}
-              >
-                {[1, 2, 4, 6, 8, 12].map((n) => (
-                  <option key={n} value={n}>
-                    {n}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <WorkersSelect
+              value={settings.maxConcurrentTransfers}
+              onChange={(val) => void handleConcurrency(val)}
+              label={tr(lang, 'workers')}
+            />
             <button
               type="button"
               title={tr(lang, 'pauseAll')}

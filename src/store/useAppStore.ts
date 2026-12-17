@@ -26,6 +26,12 @@ import {
 } from '../lib/api.js';
 import { getExtension } from '../lib/format.js';
 import { applyLangDom } from '../lib/i18n.js';
+import {
+  RELEASE_NOTES,
+  compareSemver,
+  resolvePostUpdateNotes,
+  type WhatsNewState,
+} from '../lib/releaseNotes.js';
 
 export type PaneId =
   | 'sites'
@@ -161,7 +167,7 @@ export interface ConnectionErrorInfo {
   retry?: () => Promise<void>;
 }
 
-function explainConnectionError(rawMessage: string, lang: AppLang): string | undefined {
+export function explainConnectionError(rawMessage: string, lang: AppLang): string | undefined {
   const m = rawMessage.toLowerCase();
   if (m.includes('econnrefused')) {
     return lang === 'fa'
@@ -213,7 +219,9 @@ function explainConnectionError(rawMessage: string, lang: AppLang): string | und
 export const SITE_COLORS: Array<{ id: SiteColor; hex: string; label: string }> = [
   { id: 'black', hex: '#090a0d', label: 'Black' },
   { id: 'charcoal', hex: '#27272a', label: 'Charcoal' },
+  { id: 'zinc', hex: '#52525b', label: 'Zinc' },
   { id: 'neutral', hex: '#64748b', label: 'Slate' },
+  { id: 'crimson', hex: '#9f1239', label: 'Crimson' },
   { id: 'red', hex: '#dc2626', label: 'Red' },
   { id: 'rose', hex: '#f43f5e', label: 'Rose' },
   { id: 'pink', hex: '#ec4899', label: 'Pink' },
@@ -294,6 +302,7 @@ const STORAGE_COLLAPSED_GROUPS = 'neoftp.collapsedGroups';
 const STORAGE_HIDDEN_PREFS = 'neoftp.hiddenPrefs';
 const STORAGE_LOCAL_CWD = 'neoftp.localCwd';
 const STORAGE_LAST_SESSIONS = 'neoftp.lastSessions';
+const STORAGE_LAST_SEEN_VERSION = 'neoftp.lastSeenVersion';
 
 export interface HiddenPrefs {
   localFiles: boolean;
@@ -595,6 +604,7 @@ interface AppStore {
     status: 'downloading' | 'completed' | 'failed';
   } | null;
   checkingUpdate: boolean;
+  whatsNew: WhatsNewState | null;
   chmodTarget: { sessionId: string; entry: FileEntry } | null;
   hostKeyPrompt: PendingHostKeyRetry | null;
   connectionError: ConnectionErrorInfo | null;
@@ -624,6 +634,8 @@ interface AppStore {
   restorePreviousSessions: (selected: SavedSessionSnapshot[]) => Promise<void>;
   checkForUpdates: (silent?: boolean) => Promise<void>;
   setAboutModalOpen: (open: boolean) => void;
+  dismissWhatsNew: () => void;
+  openWhatsNew: () => void;
   togglePane: (pane: PaneId) => void;
   setPaneVisible: (pane: PaneId, visible: boolean) => void;
   requestHidePane: (pane: PaneId) => Promise<void>;
@@ -766,7 +778,7 @@ export function subscribeWsEvents(
 
 export const useAppStore = create<AppStore>((set, get) => ({
   ready: false,
-  appVersion: import.meta.env.VITE_APP_VERSION || '0.9.5',
+  appVersion: import.meta.env.VITE_APP_VERSION || '0.10.0',
   themeId: initialThemeId,
   theme: (THEMES.find((t) => t.id === initialThemeId)?.isDark ?? true) ? 'dark' : 'light',
   lang: initialLang,
@@ -833,6 +845,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
   updateInfo: null,
   updateDownloadProgress: null,
   checkingUpdate: false,
+  whatsNew: null,
   chmodTarget: null,
   hostKeyPrompt: null,
   connectionError: null,
@@ -1016,6 +1029,27 @@ export const useAppStore = create<AppStore>((set, get) => ({
   },
 
   setAboutModalOpen: (aboutModalOpen) => set({ aboutModalOpen }),
+
+  dismissWhatsNew: () => {
+    const ver = get().appVersion;
+    if (ver) {
+      localStorage.setItem(STORAGE_LAST_SEEN_VERSION, ver);
+      syncUiPrefs({ lastSeenVersion: ver }, true);
+    }
+    set({ whatsNew: null });
+  },
+
+  openWhatsNew: () => {
+    const ver = get().appVersion;
+    const entries = RELEASE_NOTES.filter((e) => compareSemver(e.version, ver) <= 0);
+    set({
+      whatsNew: {
+        fromVersion: null,
+        toVersion: ver,
+        entries: entries.length > 0 ? entries : RELEASE_NOTES,
+      },
+    });
+  },
 
   togglePane: (pane) => {
     const next = { ...get().panes, [pane]: !get().panes[pane] };
@@ -1408,9 +1442,33 @@ export const useAppStore = create<AppStore>((set, get) => ({
         (typeof uiPrefs.localCwd === 'string' && uiPrefs.localCwd.trim() ? uiPrefs.localCwd : '');
       const initialLocalDir = savedLocalCwd || boot.localHome;
 
+      const currentVersion = boot.version || import.meta.env.VITE_APP_VERSION || '0.10.0';
+      const storedSeen =
+        localStorage.getItem(STORAGE_LAST_SEEN_VERSION) ||
+        (typeof uiPrefs.lastSeenVersion === 'string' && uiPrefs.lastSeenVersion.trim()
+          ? uiPrefs.lastSeenVersion.trim()
+          : null);
+      const isExistingUser =
+        boot.sites.length > 0 ||
+        Boolean(
+          localStorage.getItem(STORAGE_THEME) ||
+            localStorage.getItem(STORAGE_LANG) ||
+            localStorage.getItem(STORAGE_PANES)
+        );
+      const whatsNew = resolvePostUpdateNotes({
+        currentVersion,
+        lastSeenVersion: storedSeen,
+        isExistingUser,
+      });
+      if (!whatsNew && storedSeen !== currentVersion) {
+        localStorage.setItem(STORAGE_LAST_SEEN_VERSION, currentVersion);
+        syncUiPrefs({ lastSeenVersion: currentVersion }, true);
+      }
+
       set({
         ready: true,
-        appVersion: boot.version || import.meta.env.VITE_APP_VERSION || '0.9.5',
+        appVersion: currentVersion,
+        whatsNew,
         sites: boot.sites,
         sessions: boot.sessions,
         activeSessionId: firstSession?.id || null,

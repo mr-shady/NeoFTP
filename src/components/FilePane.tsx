@@ -158,7 +158,6 @@ export function FilePane({ scope }: FilePaneProps) {
     sessions,
     activeSessionId,
     connectingSiteId,
-    activePane,
     setActivePane,
     settings,
     lang,
@@ -236,7 +235,6 @@ export function FilePane({ scope }: FilePaneProps) {
   const canForward = isLocal
     ? localHistoryIdx < localHistory.length - 1
     : remoteHistoryIdx < remoteHistory.length - 1;
-  const isFocusedPane = activePane === scope;
 
   const isWindowsPath = isLocal && /^[A-Za-z]:/.test(cwd);
   const atRoot = isWindowsPath
@@ -262,9 +260,9 @@ export function FilePane({ scope }: FilePaneProps) {
   } | null>(null);
 
   // Quick Connect form state (shown when Remote has no active session)
-  const [qcProto, setQcProto] = useState<Protocol>('sftp');
+  const [qcProto, setQcProto] = useState<Protocol>('ftp');
   const [qcHost, setQcHost] = useState('');
-  const [qcPort, setQcPort] = useState('22');
+  const [qcPort, setQcPort] = useState('21');
   const [qcUser, setQcUser] = useState('');
   const [qcPass, setQcPass] = useState('');
   const [qcBucket, setQcBucket] = useState('');
@@ -1201,12 +1199,6 @@ export function FilePane({ scope }: FilePaneProps) {
       className="@container relative flex h-full min-w-0 flex-1 flex-col overflow-hidden outline-none"
       style={{ backgroundColor: 'var(--bg-surface)' }}
     >
-      {/* Active focus indicator bar */}
-      <div
-        className="h-[2px] w-full shrink-0 neo-transition"
-        style={{ backgroundColor: isFocusedPane ? 'var(--accent)' : 'transparent' }}
-      />
-
       {/* Row 1: Larger Explorer Navigation Bar (h-11 + draggable pane grip + bigger nav buttons) */}
       <div
         className="flex h-11 shrink-0 items-center gap-1.5 border-b px-2 select-none"

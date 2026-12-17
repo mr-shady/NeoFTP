@@ -51,7 +51,7 @@ import { FolderSvg } from './FileIcons.js';
 import { FloatingMenu } from './FloatingMenu.js';
 import type { PublicSite } from '../../server/types.js';
 
-const FOLDER_ICON_OPTIONS: Array<{
+export const FOLDER_ICON_OPTIONS: Array<{
   id: string;
   label: string;
   color: string;

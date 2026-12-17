@@ -1,21 +1,23 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  CaretDown,
+  Check,
   CheckCircle,
-  Cloud,
   CloudArrowDown,
   FolderOpen,
+  FolderPlus,
+  FolderSimple,
   Globe,
-  HardDrives,
   Image as ImageIcon,
   Key,
   Lightning,
   LinkSimple,
   Lock,
+  MagnifyingGlass,
   Plug,
   Robot,
   Sliders,
   SpinnerGap,
-  TerminalWindow,
   Trash,
   WarningCircle,
   X,
@@ -30,30 +32,21 @@ import {
   type TransferMode,
   type ViewMode,
 } from '../../server/types.js';
-import { SITE_COLORS, siteColorHex, useAppStore } from '../store/useAppStore.js';
+import {
+  explainConnectionError,
+  SITE_COLORS,
+  siteColorHex,
+  useAppStore,
+} from '../store/useAppStore.js';
 import { api } from '../lib/api.js';
-import { parseConnectionUri } from '../lib/format.js';
+import { parseConnectionUri, type ParsedConnectionUri } from '../lib/format.js';
 import { tr } from '../lib/i18n.js';
-
-const PROTOCOL_CARDS: Array<{
-  id: Protocol;
-  label: string;
-  desc: string;
-  group: 'ssh' | 'ftp' | 'cloud';
-  icon: typeof TerminalWindow;
-}> = [
-  { id: 'ssh', label: 'SSH', desc: 'Terminal + SFTP', group: 'ssh', icon: TerminalWindow },
-  { id: 'sftp', label: 'SFTP', desc: 'SSH Files', group: 'ssh', icon: HardDrives },
-  { id: 'scp', label: 'SCP', desc: 'Shell FS', group: 'ssh', icon: TerminalWindow },
-  { id: 'ftps-explicit', label: 'FTPS', desc: 'Explicit TLS', group: 'ftp', icon: Lock },
-  { id: 'ftps-implicit', label: 'FTPS 990', desc: 'Implicit TLS', group: 'ftp', icon: Lock },
-  { id: 'ftp', label: 'FTP', desc: 'Plain FTP', group: 'ftp', icon: Plug },
-  { id: 'webdavs', label: 'WebDAVS', desc: 'HTTPS DAV', group: 'cloud', icon: Globe },
-  { id: 'webdav', label: 'WebDAV', desc: 'HTTP DAV', group: 'cloud', icon: Globe },
-  { id: 's3', label: 'S3 / R2', desc: 'Object Store', group: 'cloud', icon: Cloud },
-];
-
-// Uses shared 22-color SITE_COLORS palette from useAppStore
+import {
+  ProtocolSelect,
+  useAnchoredPopoverStyle,
+  useDismissPopover,
+} from './ProtocolSelect.js';
+import { FOLDER_ICON_OPTIONS } from './SitesListView.js';
 
 function guessWebsiteUrl(name: string, host: string): string {
   const cleanHost = host.trim().replace(/^https?:\/\//i, '').replace(/\/.*$/, '');
@@ -103,12 +96,444 @@ async function readImageFileAsIconDataUrl(file: File): Promise<string> {
   });
 }
 
+function FolderIconBadge({
+  groupName,
+  iconMap,
+}: {
+  groupName: string;
+  iconMap?: Record<string, string>;
+}) {
+  const customId = iconMap?.[groupName];
+  const meta = customId
+    ? FOLDER_ICON_OPTIONS.find((o) => o.id === customId && o.id !== 'default')
+    : undefined;
+  if (meta) {
+    const CustomIcon = meta.icon;
+    return <CustomIcon size={14} weight="duotone" className="shrink-0" style={{ color: meta.color }} />;
+  }
+  return <FolderSimple size={14} weight="duotone" className="shrink-0" style={{ color: '#f59e0b' }} />;
+}
+
+interface GroupOption {
+  name: string;
+  count: number;
+}
+
+function GroupSelect({
+  value,
+  onChange,
+  options,
+  iconMap,
+  lang,
+}: {
+  value: string;
+  onChange: (group: string) => void;
+  options: GroupOption[];
+  iconMap?: Record<string, string>;
+  lang: 'en' | 'fa';
+}) {
+  const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState('');
+  const rootRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const popoverRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  useDismissPopover(open, rootRef, () => setOpen(false));
+  const popoverPos = useAnchoredPopoverStyle(open, triggerRef, popoverRef, {
+    placement: 'bottom',
+    align: 'end',
+    minWidth: 235,
+  });
+
+  useEffect(() => {
+    if (open) {
+      setDraft('');
+      setTimeout(() => inputRef.current?.focus(), 0);
+    }
+  }, [open]);
+
+  const currentName = value.trim() || 'General';
+  const query = draft.trim().toLowerCase();
+  const filtered = query
+    ? options.filter((o) => o.name.toLowerCase().includes(query))
+    : options;
+  const trimmedDraft = draft.trim();
+  const hasExact = options.some((o) => o.name.toLowerCase() === query);
+  const canCreate = Boolean(trimmedDraft) && !hasExact && query !== 'general';
+
+  const commitGroup = (name: string) => {
+    onChange(name === 'General' ? '' : name.trim());
+    setOpen(false);
+  };
+
+  return (
+    <div ref={rootRef} className="relative">
+      <button
+        ref={triggerRef}
+        type="button"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+        className="neo-transition flex h-9 w-full items-center justify-between gap-2 rounded-lg border px-2.5 text-start outline-none focus:border-blue-500 cursor-pointer"
+        style={{
+          backgroundColor: 'var(--bg-input)',
+          borderColor: open ? 'var(--accent)' : 'var(--border-subtle)',
+        }}
+      >
+        <span className="flex min-w-0 items-center gap-2">
+          <FolderIconBadge groupName={currentName} iconMap={iconMap} />
+          <span
+            className="truncate text-[12.5px] font-medium"
+            style={{ color: value.trim() ? 'var(--text-primary)' : 'var(--text-secondary)' }}
+          >
+            {currentName}
+          </span>
+        </span>
+        <CaretDown
+          size={13}
+          weight="bold"
+          className={`shrink-0 transition-transform ${open ? 'rotate-180' : ''}`}
+          style={{ color: 'var(--text-muted)' }}
+        />
+      </button>
+
+      {open && (
+        <div
+          ref={popoverRef}
+          className="flex flex-col overflow-hidden rounded-xl border p-1.5"
+          style={{
+            ...popoverPos,
+            backgroundColor: 'var(--bg-elevated)',
+            borderColor: 'var(--border-strong)',
+            boxShadow: 'var(--shadow-popover)',
+          }}
+        >
+          <div
+            className="mb-1 flex items-center gap-1.5 rounded-lg border px-2 py-1"
+            style={{
+              backgroundColor: 'var(--bg-input)',
+              borderColor: 'var(--border-subtle)',
+            }}
+          >
+            <MagnifyingGlass size={12} className="shrink-0" style={{ color: 'var(--text-muted)' }} />
+            <input
+              ref={inputRef}
+              type="text"
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  if (canCreate) commitGroup(trimmedDraft);
+                  else if (filtered.length > 0) commitGroup(filtered[0].name);
+                }
+              }}
+              placeholder={lang === 'fa' ? 'انتخاب یا نام دسته جدید...' : 'Search or add category...'}
+              className="w-full bg-transparent text-[12px] outline-none placeholder:text-[var(--text-muted)]"
+            />
+            {draft && (
+              <button
+                type="button"
+                onClick={() => setDraft('')}
+                className="opacity-60 hover:opacity-100 cursor-pointer"
+              >
+                <X size={11} />
+              </button>
+            )}
+          </div>
+
+          {canCreate && (
+            <button
+              type="button"
+              onClick={() => commitGroup(trimmedDraft)}
+              className="neo-transition mb-1 flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-start text-[12px] font-semibold cursor-pointer"
+              style={{
+                backgroundColor: 'var(--accent-soft)',
+                color: 'var(--accent)',
+              }}
+            >
+              <FolderPlus size={14} weight="duotone" className="shrink-0" />
+              <span className="truncate">
+                {lang === 'fa' ? `ایجاد دسته «${trimmedDraft}»` : `Create "${trimmedDraft}"`}
+              </span>
+            </button>
+          )}
+
+          <div role="listbox" className="max-h-48 space-y-0.5 overflow-y-auto">
+            {filtered.map((opt) => {
+              const active = currentName.toLowerCase() === opt.name.toLowerCase();
+              return (
+                <button
+                  key={opt.name}
+                  type="button"
+                  role="option"
+                  aria-selected={active}
+                  onClick={() => commitGroup(opt.name)}
+                  className="neo-transition flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-start text-[12px] cursor-pointer hover:bg-black/5 dark:hover:bg-white/10"
+                  style={{
+                    backgroundColor: active ? 'var(--accent-soft)' : 'transparent',
+                  }}
+                >
+                  <FolderIconBadge groupName={opt.name} iconMap={iconMap} />
+                  <span
+                    className="min-w-0 flex-1 truncate"
+                    style={{
+                      color: active ? 'var(--accent)' : 'var(--text-primary)',
+                      fontWeight: active ? 600 : 450,
+                    }}
+                  >
+                    {opt.name}
+                  </span>
+                  {opt.count > 0 && (
+                    <span
+                      className="rounded px-1.5 py-0.5 font-mono text-[10px]"
+                      style={{
+                        backgroundColor: 'var(--bg-chrome)',
+                        color: 'var(--text-muted)',
+                      }}
+                    >
+                      {opt.count}
+                    </span>
+                  )}
+                  {active && <Check size={12} weight="bold" className="shrink-0" style={{ color: 'var(--accent)' }} />}
+                </button>
+              );
+            })}
+            {filtered.length === 0 && !canCreate && (
+              <div className="px-2 py-2 text-center text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
+                {lang === 'fa' ? 'موردی یافت نشد' : 'No matching categories'}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function AvatarColorSelect({
+  color,
+  iconUrl,
+  onSelect,
+  lang,
+}: {
+  color: SiteColor;
+  iconUrl: string;
+  onSelect: (c: SiteColor) => void;
+  lang: 'en' | 'fa';
+}) {
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const popoverRef = useRef<HTMLDivElement>(null);
+  useDismissPopover(open, rootRef, () => setOpen(false));
+  const popoverPos = useAnchoredPopoverStyle(open, triggerRef, popoverRef, {
+    placement: 'top',
+    align: 'start',
+    minWidth: 208,
+  });
+
+  const current = SITE_COLORS.find((c) => c.id === color) || SITE_COLORS.find((c) => c.id === 'blue')!;
+
+  return (
+    <div ref={rootRef} className="relative">
+      <button
+        ref={triggerRef}
+        type="button"
+        aria-haspopup="true"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+        className="neo-transition inline-flex h-7 items-center gap-1.5 rounded-lg border px-2.5 text-[11.5px] font-medium hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+        style={{
+          backgroundColor: 'var(--bg-surface)',
+          borderColor: open ? 'var(--accent)' : 'var(--border-subtle)',
+          color: 'var(--text-primary)',
+        }}
+      >
+        <span
+          className="h-3 w-3 shrink-0 rounded-full border border-black/20 dark:border-white/25"
+          style={{ backgroundColor: current.hex }}
+        />
+        <span>{lang === 'fa' ? 'رنگ آواتار' : current.label}</span>
+        <CaretDown
+          size={11}
+          weight="bold"
+          className={`transition-transform ${open ? 'rotate-180' : ''}`}
+          style={{ color: 'var(--text-muted)' }}
+        />
+      </button>
+
+      {open && (
+        <div
+          ref={popoverRef}
+          className="w-52 rounded-xl border p-2.5"
+          style={{
+            ...popoverPos,
+            backgroundColor: 'var(--bg-elevated)',
+            borderColor: 'var(--border-strong)',
+            boxShadow: 'var(--shadow-popover)',
+          }}
+        >
+          <div className="mb-2 flex items-center justify-between text-[11px]" style={{ color: 'var(--text-muted)' }}>
+            <span>{lang === 'fa' ? 'انتخاب رنگ آواتار' : 'Avatar color'}</span>
+            {iconUrl && (
+              <span className="text-[10px]" style={{ color: 'var(--accent)' }}>
+                {lang === 'fa' ? 'جایگزین آیکن' : 'Uses letter'}
+              </span>
+            )}
+          </div>
+          <div className="grid grid-cols-6 gap-1.5">
+            {SITE_COLORS.map((c) => {
+              const selected = !iconUrl && color === c.id;
+              return (
+                <button
+                  key={c.id}
+                  type="button"
+                  title={c.label}
+                  onClick={() => {
+                    onSelect(c.id);
+                    setOpen(false);
+                  }}
+                  style={{
+                    backgroundColor: c.hex,
+                    border:
+                      c.id === 'black' || c.id === 'charcoal'
+                        ? '1px solid rgba(255,255,255,0.28)'
+                        : '1px solid rgba(0,0,0,0.14)',
+                  }}
+                  className={`h-6 w-6 rounded-full cursor-pointer transition-transform ${
+                    selected
+                      ? 'scale-110 ring-2 ring-offset-2 ring-[var(--accent)] ring-offset-[var(--bg-elevated)]'
+                      : 'opacity-85 hover:opacity-100 hover:scale-110'
+                  }`}
+                />
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function UriImportPopover({
+  onApply,
+  lang,
+}: {
+  onApply: (parsed: ParsedConnectionUri) => void;
+  lang: 'en' | 'fa';
+}) {
+  const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState('');
+  const rootRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const popoverRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  useDismissPopover(open, rootRef, () => setOpen(false));
+  const popoverPos = useAnchoredPopoverStyle(open, triggerRef, popoverRef, {
+    placement: 'bottom',
+    align: 'end',
+    minWidth: 340,
+  });
+
+  useEffect(() => {
+    if (open) {
+      setDraft('');
+      setTimeout(() => inputRef.current?.focus(), 0);
+    }
+  }, [open]);
+
+  const parsed = useMemo(() => parseConnectionUri(draft), [draft]);
+
+  const handleApply = () => {
+    if (!parsed) return;
+    onApply(parsed);
+    setOpen(false);
+  };
+
+  return (
+    <div ref={rootRef} className="relative">
+      <button
+        ref={triggerRef}
+        type="button"
+        title={lang === 'fa' ? 'پر کردن خودکار فرم از لینک یا دستور URI' : 'Auto-fill fields from connection URI'}
+        onClick={() => setOpen((o) => !o)}
+        className="neo-transition inline-flex h-7 items-center gap-1.5 rounded-lg border px-2 text-[11.5px] font-medium hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+        style={{
+          backgroundColor: open ? 'var(--accent-soft)' : 'var(--bg-surface)',
+          borderColor: open ? 'var(--accent)' : 'var(--border-subtle)',
+          color: open ? 'var(--accent)' : 'var(--text-secondary)',
+        }}
+      >
+        <LinkSimple size={13} weight="bold" style={{ color: 'var(--accent)' }} />
+        <span>{lang === 'fa' ? 'وارد کردن URI' : 'Paste URI'}</span>
+      </button>
+
+      {open && (
+        <div
+          ref={popoverRef}
+          className="w-[360px] max-w-[90vw] space-y-2.5 rounded-xl border p-3"
+          style={{
+            ...popoverPos,
+            backgroundColor: 'var(--bg-elevated)',
+            borderColor: 'var(--border-strong)',
+            boxShadow: 'var(--shadow-popover)',
+          }}
+        >
+          <div className="text-[12px] font-medium" style={{ color: 'var(--text-primary)' }}>
+            {lang === 'fa' ? 'پر کردن سریع از لینک یا دستور اتصال' : 'Auto-fill from URI or SSH command'}
+          </div>
+          <div className="flex gap-1.5">
+            <input
+              ref={inputRef}
+              dir="ltr"
+              type="text"
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && parsed) {
+                  e.preventDefault();
+                  handleApply();
+                }
+              }}
+              placeholder="ftp://user:pass@host/dir  or  ssh root@1.2.3.4"
+              className="h-8.5 min-w-0 flex-1 rounded-lg border px-2.5 font-mono text-[11.5px] outline-none focus:border-blue-500"
+              style={{
+                backgroundColor: 'var(--bg-input)',
+                borderColor: 'var(--border-subtle)',
+              }}
+            />
+            <button
+              type="button"
+              disabled={!parsed}
+              onClick={handleApply}
+              className="neo-transition h-8.5 shrink-0 rounded-lg px-3 text-[12px] font-semibold cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+              style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-fg)' }}
+            >
+              {lang === 'fa' ? 'اعمال' : 'Fill'}
+            </button>
+          </div>
+          <div className="text-[11px]" style={{ color: parsed ? 'var(--success)' : 'var(--text-muted)' }}>
+            {parsed
+              ? `${parsed.protocol.toUpperCase()} · ${parsed.username ? `${parsed.username}@` : ''}${parsed.host}:${parsed.port}`
+              : lang === 'fa'
+                ? 'پشتیبانی از ftp://، ftps://، sftp://، ssh، webdav:// و s3://'
+                : 'Supports ftp://, ftps://, sftp://, ssh user@host, webdav://, s3://'}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 type SiteTab = 'connection' | 'directories' | 'proxy' | 'advanced';
 
 export function SiteModal() {
   const {
     siteModalOpen,
     editingSite,
+    sites,
+    settings,
     lang,
     closeSiteModal,
     refreshSites,
@@ -120,9 +545,9 @@ export function SiteModal() {
   const [tab, setTab] = useState<SiteTab>('connection');
   const [name, setName] = useState('');
   const [group, setGroup] = useState('');
-  const [protocol, setProtocol] = useState<Protocol>('sftp');
+  const [protocol, setProtocol] = useState<Protocol>('ftp');
   const [host, setHost] = useState('');
-  const [port, setPort] = useState('22');
+  const [port, setPort] = useState('21');
   const [username, setUsername] = useState('');
   const [authType, setAuthType] = useState<AuthType>('password');
   const [password, setPassword] = useState('');
@@ -171,19 +596,53 @@ export function SiteModal() {
   const [s3ForcePathStyle, setS3ForcePathStyle] = useState(true);
   const [webdavBasePath, setWebdavBasePath] = useState('');
   const [startupCommand, setStartupCommand] = useState('');
-  const [uriDraft, setUriDraft] = useState('');
 
+  const hostInputRef = useRef<HTMLInputElement>(null);
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
-  const [testResult, setTestResult] = useState<{
+  const [feedback, setFeedback] = useState<{
     ok: boolean;
     message: string;
+    hint?: string;
   } | null>(null);
+
+  const groupOptions = useMemo<GroupOption[]>(() => {
+    const counts = new Map<string, number>();
+    for (const s of sites) {
+      const g = s.group.trim() || 'General';
+      counts.set(g, (counts.get(g) ?? 0) + 1);
+    }
+    const ordered: string[] = [];
+    const seen = new Set<string>();
+    for (const g of settings.siteGroupOrder || []) {
+      const name = g.trim() || 'General';
+      if (!seen.has(name) && counts.has(name)) {
+        seen.add(name);
+        ordered.push(name);
+      }
+    }
+    const rest = Array.from(counts.keys())
+      .filter((g) => !seen.has(g))
+      .sort((a, b) => a.localeCompare(b));
+    for (const g of rest) {
+      seen.add(g);
+      ordered.push(g);
+    }
+    const activeName = group.trim() || 'General';
+    if (!seen.has(activeName)) {
+      seen.add(activeName);
+      ordered.unshift(activeName);
+    }
+    if (!seen.has('General')) {
+      ordered.push('General');
+    }
+    return ordered.map((name) => ({ name, count: counts.get(name) ?? 0 }));
+  }, [sites, settings.siteGroupOrder, group]);
 
   useEffect(() => {
     if (!siteModalOpen) return;
     setTab('connection');
-    setTestResult(null);
+    setFeedback(null);
     if (editingSite) {
       setName(editingSite.name);
       setGroup(editingSite.group);
@@ -230,13 +689,12 @@ export function SiteModal() {
       setS3ForcePathStyle(editingSite.s3ForcePathStyle ?? true);
       setWebdavBasePath(editingSite.webdavBasePath || '');
       setStartupCommand(editingSite.startupCommand || '');
-      setUriDraft('');
     } else {
       setName('');
-      setGroup('Production');
-      setProtocol('sftp');
+      setGroup('');
+      setProtocol('ftp');
       setHost('');
-      setPort('22');
+      setPort('21');
       setUsername('');
       setAuthType('password');
       setPassword('');
@@ -277,7 +735,6 @@ export function SiteModal() {
       setS3ForcePathStyle(true);
       setWebdavBasePath('');
       setStartupCommand('');
-      setUriDraft('');
     }
   }, [siteModalOpen, editingSite]);
 
@@ -345,11 +802,19 @@ export function SiteModal() {
 
   const runTest = async (acceptHostKey = false) => {
     if (!host.trim()) {
-      setTestResult({ ok: false, message: 'Host is required to test connection.' });
+      setTab('connection');
+      setFeedback({
+        ok: false,
+        message:
+          lang === 'fa'
+            ? 'برای تست اتصال، وارد کردن آدرس سرور (Host) الزامی است.'
+            : 'Host is required to test connection.',
+      });
+      setTimeout(() => hostInputRef.current?.focus(), 0);
       return;
     }
     setTesting(true);
-    setTestResult(null);
+    setFeedback(null);
     try {
       const res = await api.testSite({
         ...buildPayload(),
@@ -365,20 +830,27 @@ export function SiteModal() {
         return;
       }
       if (res.ok) {
-        setTestResult({
+        setFeedback({
           ok: true,
-          message: `Connected in ${res.latencyMs}ms · Remote directory: ${res.cwd || '/'}`,
+          message:
+            lang === 'fa'
+              ? `اتصال موفق (${res.latencyMs}ms) · مسیر: ${res.cwd || '/'}`
+              : `Connected in ${res.latencyMs}ms · Remote directory: ${res.cwd || '/'}`,
         });
       } else {
-        setTestResult({
+        const msg = res.error || (lang === 'fa' ? 'تست اتصال ناموفق بود' : 'Connection test failed');
+        setFeedback({
           ok: false,
-          message: res.error || 'Connection test failed',
+          message: msg,
+          hint: explainConnectionError(msg, lang),
         });
       }
     } catch (err) {
-      setTestResult({
+      const msg = err instanceof Error ? err.message : 'Test failed';
+      setFeedback({
         ok: false,
-        message: err instanceof Error ? err.message : 'Test failed',
+        message: msg,
+        hint: explainConnectionError(msg, lang),
       });
     } finally {
       setTesting(false);
@@ -387,11 +859,24 @@ export function SiteModal() {
 
   const handleSubmit = async (connectAfter: boolean) => {
     if (!host.trim()) {
-      toast('error', 'Host is required');
       setTab('connection');
+      setFeedback({
+        ok: false,
+        message: lang === 'fa' ? 'وارد کردن آدرس سرور (Host) الزامی است.' : 'Host is required.',
+      });
+      setTimeout(() => hostInputRef.current?.focus(), 0);
+      return;
+    }
+    if (protocol === 's3' && !s3Bucket.trim()) {
+      setTab('connection');
+      setFeedback({
+        ok: false,
+        message: lang === 'fa' ? 'برای S3 / R2 وارد کردن نام Bucket الزامی است.' : 'Bucket name is required for S3.',
+      });
       return;
     }
     setSaving(true);
+    setFeedback(null);
     try {
       const payload = buildPayload();
       const res = editingSite
@@ -404,7 +889,12 @@ export function SiteModal() {
         await connectToSite(res.site.id);
       }
     } catch (err) {
-      toast('error', err instanceof Error ? err.message : 'Failed to save site');
+      const msg = err instanceof Error ? err.message : 'Failed to save site';
+      setFeedback({
+        ok: false,
+        message: msg,
+        hint: explainConnectionError(msg, lang),
+      });
     } finally {
       setSaving(false);
     }
@@ -439,10 +929,10 @@ export function SiteModal() {
   const handleFetchFavicon = async () => {
     const target = effectiveFaviconUrl.trim();
     if (!target) {
-      toast(
-        'error',
-        lang === 'fa' ? 'ابتدا آدرس وب‌سایت را وارد کنید' : 'Enter a website URL first'
-      );
+      setFeedback({
+        ok: false,
+        message: lang === 'fa' ? 'ابتدا آدرس وب‌سایت را وارد کنید.' : 'Enter a website URL first.',
+      });
       return;
     }
     setFetchingFavicon(true);
@@ -454,10 +944,10 @@ export function SiteModal() {
         lang === 'fa' ? 'آیکن سایت با موفقیت دریافت شد' : 'Fetched website favicon'
       );
     } catch (err) {
-      toast(
-        'error',
-        err instanceof Error ? err.message : 'Could not fetch website favicon'
-      );
+      setFeedback({
+        ok: false,
+        message: err instanceof Error ? err.message : 'Could not fetch website favicon',
+      });
     } finally {
       setFetchingFavicon(false);
     }
@@ -468,20 +958,20 @@ export function SiteModal() {
     try {
       const dataUrl = await readImageFileAsIconDataUrl(file);
       if (dataUrl.length > 230_000) {
-        toast('error', 'Icon file is too large (max ~180 KB)');
+        setFeedback({ ok: false, message: 'Icon file is too large (max ~180 KB)' });
         return;
       }
       setIconUrl(dataUrl);
       toast('success', lang === 'fa' ? 'آیکن انتخاب شد' : 'Custom site icon selected');
     } catch (err) {
-      toast('error', err instanceof Error ? err.message : 'Failed to load icon file');
+      setFeedback({
+        ok: false,
+        message: err instanceof Error ? err.message : 'Failed to load icon file',
+      });
     }
   };
 
-  const applyUriPaste = (raw: string) => {
-    setUriDraft(raw);
-    const parsed = parseConnectionUri(raw);
-    if (!parsed) return;
+  const applyUriParsed = (parsed: ParsedConnectionUri) => {
     setProtocol(parsed.protocol);
     setHost(parsed.host);
     setPort(String(parsed.port));
@@ -490,6 +980,7 @@ export function SiteModal() {
     if (parsed.password !== undefined) setPassword(parsed.password);
     if (parsed.remotePath) setDefaultRemoteDir(parsed.remotePath);
     if (parsed.s3Bucket) setS3Bucket(parsed.s3Bucket);
+    setTab('connection');
   };
 
   return (
@@ -520,13 +1011,16 @@ export function SiteModal() {
                 : 'Passwords, SSH keys, and proxy credentials are encrypted with AES-256-GCM.'}
             </p>
           </div>
-          <button
-            type="button"
-            onClick={closeSiteModal}
-            className="rounded-lg p-1.5 opacity-60 hover:opacity-100 hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
-          >
-            <X size={16} />
-          </button>
+          <div className="flex items-center gap-1.5">
+            {!editingSite && <UriImportPopover onApply={applyUriParsed} lang={lang} />}
+            <button
+              type="button"
+              onClick={closeSiteModal}
+              className="rounded-lg p-1.5 opacity-60 hover:opacity-100 hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+            >
+              <X size={16} />
+            </button>
+          </div>
         </div>
 
         {/* Section Tabs */}
@@ -562,80 +1056,12 @@ export function SiteModal() {
         </div>
 
         {/* Body */}
-        <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4 text-[13px]">
+        <div className="flex-1 space-y-3.5 overflow-y-auto px-5 py-4 text-[13px]">
           {tab === 'connection' && (
             <>
-              {/* Quick Paste Connection URI */}
-              {!editingSite && (
-                <div
-                  className="flex items-center gap-2 rounded-xl border px-3 py-2"
-                  style={{
-                    backgroundColor: 'var(--bg-chrome)',
-                    borderColor: 'var(--border-subtle)',
-                  }}
-                >
-                  <LinkSimple size={14} style={{ color: 'var(--accent)' }} className="shrink-0" />
-                  <input
-                    type="text"
-                    value={uriDraft}
-                    onChange={(e) => applyUriPaste(e.target.value)}
-                    placeholder="Auto-fill from URI: ssh root@1.2.3.4, sftp://user@host/var/www, ftps://..., s3://endpoint/bucket"
-                    className="w-full bg-transparent font-mono text-[11.5px] outline-none placeholder:text-[var(--text-muted)]"
-                  />
-                </div>
-              )}
-
-              {/* Categorized Protocol Grid */}
-              <div>
-                <div className="mb-1.5 text-[12px] font-medium" style={{ color: 'var(--text-secondary)' }}>
-                  {tr(lang, 'siteConnectionType')}
-                </div>
-                <div className="grid grid-cols-3 gap-1.5">
-                  {PROTOCOL_CARDS.map((p) => {
-                    const Icon = p.icon;
-                    const active = protocol === p.id;
-                    return (
-                      <button
-                        key={p.id}
-                        type="button"
-                        onClick={() => {
-                          setProtocol(p.id);
-                          setPort(String(defaultPortForProtocol(p.id)));
-                          if (isSshProtocol(p.id) && authType === 'anonymous') setAuthType('password');
-                          if (!isSshProtocol(p.id) && (authType === 'key' || authType === 'agent')) {
-                            setAuthType('password');
-                          }
-                        }}
-                        className="neo-transition flex items-center gap-2 rounded-xl border px-2.5 py-2 text-left cursor-pointer"
-                        style={{
-                          backgroundColor: active ? 'var(--accent-soft)' : 'var(--bg-surface)',
-                          borderColor: active ? 'var(--accent)' : 'var(--border-subtle)',
-                        }}
-                      >
-                        <Icon
-                          size={15}
-                          weight="duotone"
-                          style={{ color: active ? 'var(--accent)' : 'var(--text-muted)' }}
-                        />
-                        <div className="min-w-0">
-                          <div
-                            className="text-[12px] font-semibold leading-tight"
-                            style={{ color: active ? 'var(--accent)' : 'var(--text-primary)' }}
-                          >
-                            {p.label}
-                          </div>
-                          <div className="truncate text-[10px]" style={{ color: 'var(--text-muted)' }}>
-                            {p.desc}
-                          </div>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                <div className="sm:col-span-2">
+              {/* Site Name + Selectable / Creatable Category */}
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-12">
+                <div className="sm:col-span-7">
                   <label className="mb-1 block text-[12px] font-medium" style={{ color: 'var(--text-secondary)' }}>
                     {tr(lang, 'siteName')}
                   </label>
@@ -651,30 +1077,45 @@ export function SiteModal() {
                     }}
                   />
                 </div>
-                <div>
+                <div className="sm:col-span-5">
                   <label className="mb-1 block text-[12px] font-medium" style={{ color: 'var(--text-secondary)' }}>
                     {tr(lang, 'siteGroup')}
                   </label>
-                  <input
-                    type="text"
+                  <GroupSelect
                     value={group}
-                    onChange={(e) => setGroup(e.target.value)}
-                    placeholder="Production"
-                    className="h-9 w-full rounded-lg border px-3 outline-none focus:border-blue-500"
-                    style={{
-                      backgroundColor: 'var(--bg-input)',
-                      borderColor: 'var(--border-subtle)',
-                    }}
+                    onChange={setGroup}
+                    options={groupOptions}
+                    iconMap={settings.siteGroupIcons}
+                    lang={lang}
                   />
                 </div>
               </div>
 
+              {/* Compact Connection Type + Host + Port */}
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-12">
-                <div className="sm:col-span-9">
+                <div className="sm:col-span-4">
                   <label className="mb-1 block text-[12px] font-medium" style={{ color: 'var(--text-secondary)' }}>
-                    {isS3 ? 'S3 Endpoint Host (e.g. s3.amazonaws.com, play.min.io, s3.ir-thr-at1.arvanstorage.ir)' : 'Host name / IP'}
+                    {tr(lang, 'siteConnectionType')}
+                  </label>
+                  <ProtocolSelect
+                    value={protocol}
+                    lang={lang}
+                    onChange={(nextProto) => {
+                      setProtocol(nextProto);
+                      setPort(String(defaultPortForProtocol(nextProto)));
+                      if (isSshProtocol(nextProto) && authType === 'anonymous') setAuthType('password');
+                      if (!isSshProtocol(nextProto) && (authType === 'key' || authType === 'agent')) {
+                        setAuthType('password');
+                      }
+                    }}
+                  />
+                </div>
+                <div className="sm:col-span-6">
+                  <label className="mb-1 block text-[12px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+                    {isS3 ? 'S3 Endpoint Host (e.g. s3.amazonaws.com, play.min.io)' : tr(lang, 'siteHost')}
                   </label>
                   <input
+                    ref={hostInputRef}
                     type="text"
                     required
                     value={host}
@@ -687,7 +1128,7 @@ export function SiteModal() {
                     }}
                   />
                 </div>
-                <div className="sm:col-span-3">
+                <div className="sm:col-span-2">
                   <label className="mb-1 block text-[12px] font-medium" style={{ color: 'var(--text-secondary)' }}>
                     {tr(lang, 'sitePort')}
                   </label>
@@ -1069,6 +1510,16 @@ export function SiteModal() {
                         <span>{lang === 'fa' ? 'انتخاب فایل آیکن...' : 'Browse icon...'}</span>
                       </button>
 
+                      <AvatarColorSelect
+                        color={color}
+                        iconUrl={iconUrl}
+                        lang={lang}
+                        onSelect={(nextColor) => {
+                          setColor(nextColor);
+                          if (iconUrl) setIconUrl('');
+                        }}
+                      />
+
                       {iconUrl && (
                         <button
                           type="button"
@@ -1077,38 +1528,11 @@ export function SiteModal() {
                           style={{ borderColor: 'var(--border-subtle)' }}
                         >
                           <Trash size={12} />
-                          <span>{lang === 'fa' ? 'استفاده از آواتار حروف' : 'Use letter avatar'}</span>
+                          <span>{lang === 'fa' ? 'حذف آیکن' : 'Reset icon'}</span>
                         </button>
                       )}
                     </div>
                   </div>
-                </div>
-
-                {/* 22 Full-Width Avatar Colors */}
-                <div className="grid grid-cols-11 gap-1.5">
-                  {SITE_COLORS.map((c) => (
-                    <button
-                      key={c.id}
-                      type="button"
-                      title={c.label}
-                      onClick={() => {
-                        setColor(c.id);
-                        if (iconUrl) setIconUrl('');
-                      }}
-                      style={{
-                        backgroundColor: c.hex,
-                        border:
-                          c.id === 'black' || c.id === 'charcoal'
-                            ? '1px solid rgba(255,255,255,0.28)'
-                            : '1px solid rgba(0,0,0,0.12)',
-                      }}
-                      className={`h-5 w-full rounded-md cursor-pointer transition-transform ${
-                        !iconUrl && color === c.id
-                          ? 'scale-105 ring-2 ring-offset-1 ring-[var(--accent)] ring-offset-[var(--bg-chrome)]'
-                          : 'opacity-85 hover:opacity-100 hover:scale-105'
-                      }`}
-                    />
-                  ))}
                 </div>
               </div>
             </>
@@ -1627,25 +2051,45 @@ export function SiteModal() {
             </div>
           )}
 
-          {/* Test Result Banner */}
-          {testResult && (
-            <div
-              className="flex items-center gap-2 rounded-xl border px-3.5 py-2.5 text-[12.5px]"
-              style={{
-                backgroundColor: testResult.ok ? 'var(--success-soft)' : 'var(--danger-soft)',
-                borderColor: testResult.ok ? 'var(--success)' : 'var(--danger)',
-                color: testResult.ok ? 'var(--success)' : 'var(--danger)',
-              }}
-            >
-              {testResult.ok ? (
-                <CheckCircle size={16} weight="fill" className="shrink-0" />
-              ) : (
-                <WarningCircle size={16} weight="fill" className="shrink-0" />
-              )}
-              <span className="break-all">{testResult.message}</span>
-            </div>
-          )}
         </div>
+
+        {/* Always-Visible Feedback / Error Banner (pinned above footer, never hidden by scroll) */}
+        {feedback && (
+          <div
+            role={feedback.ok ? 'status' : 'alert'}
+            className="flex items-start gap-2.5 border-t px-5 py-2.5 text-[12.5px]"
+            style={{
+              backgroundColor: feedback.ok ? 'var(--success-soft)' : 'var(--danger-soft)',
+              borderColor: feedback.ok ? 'var(--success)' : 'var(--danger)',
+              color: feedback.ok ? 'var(--success)' : 'var(--danger)',
+            }}
+          >
+            {feedback.ok ? (
+              <CheckCircle size={17} weight="fill" className="mt-0.5 shrink-0" />
+            ) : (
+              <WarningCircle size={17} weight="fill" className="mt-0.5 shrink-0" />
+            )}
+            <div className="max-h-24 min-w-0 flex-1 overflow-y-auto">
+              <div className="font-medium leading-snug break-words">{feedback.message}</div>
+              {feedback.hint && (
+                <div
+                  className="mt-0.5 text-[11.5px] leading-snug"
+                  style={{ color: 'var(--text-primary)' }}
+                >
+                  {feedback.hint}
+                </div>
+              )}
+            </div>
+            <button
+              type="button"
+              aria-label="Dismiss message"
+              onClick={() => setFeedback(null)}
+              className="shrink-0 rounded-md p-1 opacity-70 hover:opacity-100 hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer"
+            >
+              <X size={13} weight="bold" />
+            </button>
+          </div>
+        )}
 
         {/* Footer */}
         <div

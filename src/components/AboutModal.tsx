@@ -6,6 +6,7 @@ import {
   CloudArrowDown,
   GithubLogo,
   Globe,
+  Sparkle,
   SpinnerGap,
   X,
 } from '@phosphor-icons/react';
@@ -19,6 +20,7 @@ export function AboutModal() {
   const {
     aboutModalOpen,
     setAboutModalOpen,
+    openWhatsNew,
     appVersion,
     lang,
     updateInfo,
@@ -128,6 +130,22 @@ export function AboutModal() {
                 >
                   v{appVersion}
                 </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAboutModalOpen(false);
+                    openWhatsNew();
+                  }}
+                  className="neo-transition inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+                  style={{
+                    backgroundColor: 'var(--bg-surface)',
+                    borderColor: 'var(--border-subtle)',
+                    color: 'var(--text-secondary)',
+                  }}
+                >
+                  <Sparkle size={11} weight="duotone" style={{ color: 'var(--accent)' }} />
+                  <span>{lang === 'fa' ? 'تغییرات' : 'What’s new'}</span>
+                </button>
               </div>
               <p className="mt-1 text-[12.5px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
                 {lang === 'fa'

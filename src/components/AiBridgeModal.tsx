@@ -260,7 +260,7 @@ curl -H "Authorization: Bearer ${maskedToken}" \\
           : 'Read-only'
         : isFa
           ? 'خواندن و نوشتن'
-          : 'Read & Write';
+          : 'Read / Write';
 
   return (
     <div
@@ -484,7 +484,7 @@ curl -H "Authorization: Bearer ${maskedToken}" \\
                         id: 'readwrite' as AiMode,
                         icon: TerminalWindow,
                         accent: 'var(--warning)',
-                        title: isFa ? 'خواندن و نوشتن' : 'Read & Write',
+                        title: isFa ? 'خواندن و نوشتن' : 'Read / Write',
                         badge: isFa ? 'دسترسی کامل' : 'Full control',
                         desc: isFa
                           ? 'ویرایش فایل، آپلود/دانلود، Chmod و اجرای دستور SSH.'

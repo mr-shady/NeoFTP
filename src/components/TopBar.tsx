@@ -216,7 +216,7 @@ export function TopBar() {
     <header
       dir="ltr"
       className={`neo-drag flex h-[42px] shrink-0 items-center gap-1.5 border-b select-none ${
-        isMac ? 'pl-[76px] pr-2' : 'pl-2 pr-0'
+        isMac ? 'pl-[76px] pr-2.5' : showWinControls ? 'pl-2 pr-0' : 'pl-2 pr-2.5'
       }`}
       style={{
         backgroundColor: 'var(--bg-chrome)',
@@ -476,14 +476,18 @@ export function TopBar() {
                       <span>{tr(lang, 'aiBridge')}</span>
                     </span>
                     <span
-                      className="rounded px-1.5 py-0.5 font-mono text-[10px] uppercase"
+                      className="rounded px-1.5 py-0.5 font-mono text-[10px] font-medium"
                       style={{
                         backgroundColor:
                           aiMode === 'disabled' ? 'var(--bg-chrome)' : 'var(--accent-soft)',
                         color: aiMode === 'disabled' ? 'var(--text-muted)' : 'var(--accent)',
                       }}
                     >
-                      {aiMode}
+                      {aiMode === 'readwrite'
+                        ? 'Read / Write'
+                        : aiMode === 'readonly'
+                          ? 'Read-Only'
+                          : 'Disabled'}
                     </span>
                   </button>
 
@@ -578,7 +582,7 @@ export function TopBar() {
                           color: lang === 'en' ? 'var(--accent)' : 'var(--text-muted)',
                         }}
                       >
-                        EN
+                        English
                       </button>
                       <button
                         type="button"

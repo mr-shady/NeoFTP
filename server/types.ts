@@ -12,7 +12,9 @@ export type AuthType = 'password' | 'key' | 'agent' | 'anonymous';
 export type SiteColor =
   | 'black'
   | 'charcoal'
+  | 'zinc'
   | 'neutral'
+  | 'crimson'
   | 'red'
   | 'rose'
   | 'pink'
