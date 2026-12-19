@@ -77,7 +77,7 @@ export function FloatingMenu({
         backgroundColor: 'var(--bg-elevated)',
         boxShadow: 'var(--shadow-popover)',
       }}
-      className={`fixed ${zIndexClass} ${className} overflow-y-auto rounded-xl p-1.5 text-[12.5px]`}
+      className={`neo-no-drag fixed ${zIndexClass} ${className} overflow-y-auto rounded-xl p-1.5 text-[12.5px]`}
       onClick={(e) => e.stopPropagation()}
       onContextMenu={(e) => {
         e.preventDefault();

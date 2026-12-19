@@ -31,6 +31,23 @@ export function compareSemver(a: string, b: string): number {
 
 export const RELEASE_NOTES: ReleaseNoteEntry[] = [
   {
+    version: '0.10.3',
+    title: {
+      en: 'Draggable Session Tabs & Clickable Tab Context Menu',
+      fa: 'جابه‌جایی تب‌ها با درگ و رفع مشکل منوی کلیک راست تب',
+    },
+    items: {
+      en: [
+        'Added drag-and-drop reordering for open session tabs in the top bar (persisted in session snapshots and preserved across server broadcasts)',
+        'Fixed the right-click context menu on open session tabs being unclickable in Electron on Windows (excluded FloatingMenu from window drag region)',
+      ],
+      fa: [
+        'امکان تغییر ترتیب تب‌های باز در نوار بالا با کشیدن و رها کردن (ذخیره در اسنپ‌شات و حفظ ترتیب هنگام دریافت به‌روزرسانی از سرور)',
+        'رفع مشکل غیرقابل کلیک بودن گزینه‌های منوی کلیک راست تب‌های باز در نسخه دسکتاپ ویندوز (Electron)',
+      ],
+    },
+  },
+  {
     version: '0.10.2',
     title: {
       en: 'Clear Stale Filters & Explicit Empty-Filter State',

@@ -3,7 +3,7 @@ import fs from 'node:fs';
 
 const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
 const buildDefines = {
-  'process.env.NEOFTP_BUILD_VERSION': JSON.stringify(String(pkg.version || '0.10.2')),
+  'process.env.NEOFTP_BUILD_VERSION': JSON.stringify(String(pkg.version || '0.10.3')),
 };
 
 fs.mkdirSync('dist/electron', { recursive: true });

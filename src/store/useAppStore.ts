@@ -700,6 +700,7 @@ interface AppStore {
     acceptHostKey?: boolean
   ) => Promise<void>;
   selectSession: (sessionId: string) => Promise<void>;
+  moveSessionTab: (fromId: string, toId: string, edge: 'before' | 'after') => void;
   reconnectSession: (
     sessionId: string,
     opts?: { acceptHostKey?: boolean; reloadPath?: string }
@@ -778,7 +779,7 @@ export function subscribeWsEvents(
 
 export const useAppStore = create<AppStore>((set, get) => ({
   ready: false,
-  appVersion: import.meta.env.VITE_APP_VERSION || '0.10.2',
+  appVersion: import.meta.env.VITE_APP_VERSION || '0.10.3',
   themeId: initialThemeId,
   theme: (THEMES.find((t) => t.id === initialThemeId)?.isDark ?? true) ? 'dark' : 'light',
   lang: initialLang,
@@ -1442,7 +1443,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
         (typeof uiPrefs.localCwd === 'string' && uiPrefs.localCwd.trim() ? uiPrefs.localCwd : '');
       const initialLocalDir = savedLocalCwd || boot.localHome;
 
-      const currentVersion = boot.version || import.meta.env.VITE_APP_VERSION || '0.10.2';
+      const currentVersion = boot.version || import.meta.env.VITE_APP_VERSION || '0.10.3';
       const storedSeen =
         localStorage.getItem(STORAGE_LAST_SEEN_VERSION) ||
         (typeof uiPrefs.lastSeenVersion === 'string' && uiPrefs.lastSeenVersion.trim()
@@ -1520,7 +1521,10 @@ export const useAppStore = create<AppStore>((set, get) => ({
           set({ logs: [] });
         } else if (event === 'sessions') {
           const prevList = get().sessions;
-          const list = data as SessionSummary[];
+          const prevOrder = new Map(prevList.map((p, i) => [p.id, i]));
+          const list = [...(data as SessionSummary[])].sort(
+            (a, b) => (prevOrder.get(a.id) ?? Infinity) - (prevOrder.get(b.id) ?? Infinity)
+          );
           const curId = get().activeSessionId;
           const stillExists = list.some((x) => x.id === curId);
           set({
@@ -1756,6 +1760,19 @@ export const useAppStore = create<AppStore>((set, get) => ({
   },
 
   dismissConnectionError: () => set({ connectionError: null }),
+
+  moveSessionTab: (fromId, toId, edge) => {
+    if (fromId === toId) return;
+    const list = [...get().sessions];
+    const fromIdx = list.findIndex((s) => s.id === fromId);
+    if (fromIdx < 0) return;
+    const [moved] = list.splice(fromIdx, 1);
+    const toIdx = list.findIndex((s) => s.id === toId);
+    if (toIdx < 0) return;
+    list.splice(edge === 'after' ? toIdx + 1 : toIdx, 0, moved);
+    set({ sessions: list });
+    saveLastSessionsSnapshot(list, get().sessionTabs, get().activeSessionId, get().remoteCwd);
+  },
 
   reconnectSession: async (sessionId, opts) => {
     const existing = get().sessions.find((s) => s.id === sessionId);

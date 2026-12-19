@@ -84,6 +84,7 @@ export function TopBar() {
     activeSessionId,
     connectingSiteId,
     selectSession,
+    moveSessionTab,
     connectToSite,
     reconnectSession,
     disconnectSession,
@@ -106,6 +107,8 @@ export function TopBar() {
   const [appMenuOpen, setAppMenuOpen] = useState(false);
   const [menuPage, setMenuPage] = useState<'main' | 'panes' | 'theme'>('main');
   const [isMaximized, setIsMaximized] = useState(false);
+  const [dragTabId, setDragTabId] = useState<string | null>(null);
+  const [dropTab, setDropTab] = useState<{ id: string; edge: 'before' | 'after' } | null>(null);
   const [tabCtx, setTabCtx] = useState<{
     x: number;
     y: number;
@@ -213,6 +216,7 @@ export function TopBar() {
     : null;
 
   return (
+    <>
     <header
       dir="ltr"
       className={`neo-drag flex h-[42px] shrink-0 items-center gap-1.5 border-b select-none ${
@@ -260,6 +264,43 @@ export function TopBar() {
           return (
             <div
               key={s.id}
+              draggable
+              onDragStart={(e) => {
+                setDragTabId(s.id);
+                setTabCtx(null);
+                e.dataTransfer.effectAllowed = 'move';
+                e.dataTransfer.setData('text/plain', s.id);
+              }}
+              onDragOver={(e) => {
+                if (!dragTabId || dragTabId === s.id) return;
+                e.preventDefault();
+                e.dataTransfer.dropEffect = 'move';
+                const rect = e.currentTarget.getBoundingClientRect();
+                const edge = e.clientX - rect.left < rect.width / 2 ? 'before' : 'after';
+                if (dropTab?.id !== s.id || dropTab.edge !== edge) {
+                  setDropTab({ id: s.id, edge });
+                }
+              }}
+              onDragLeave={(e) => {
+                if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+                  setDropTab((cur) => (cur?.id === s.id ? null : cur));
+                }
+              }}
+              onDrop={(e) => {
+                if (!dragTabId) return;
+                e.preventDefault();
+                e.stopPropagation();
+                const fromId = dragTabId;
+                const rect = e.currentTarget.getBoundingClientRect();
+                const edge = e.clientX - rect.left < rect.width / 2 ? 'before' : 'after';
+                setDragTabId(null);
+                setDropTab(null);
+                if (fromId !== s.id) moveSessionTab(fromId, s.id, edge);
+              }}
+              onDragEnd={() => {
+                setDragTabId(null);
+                setDropTab(null);
+              }}
               onClick={() => void selectSession(s.id)}
               onContextMenu={(e) => {
                 e.preventDefault();
@@ -267,10 +308,10 @@ export function TopBar() {
               }}
               title={
                 isDisconnected
-                  ? `${s.name} — Disconnected${s.disconnectReason ? `: ${s.disconnectReason}` : ''} (Right-click for options)`
-                  : `${s.name} (${s.protocol.toUpperCase()} · ${s.host}:${s.port}) · Right-click for options`
+                  ? `${s.name} — Disconnected${s.disconnectReason ? `: ${s.disconnectReason}` : ''} (Drag to reorder · Right-click for options)`
+                  : `${s.name} (${s.protocol.toUpperCase()} · ${s.host}:${s.port}) · Drag to reorder · Right-click for options`
               }
-              className="neo-no-drag neo-transition group flex h-[30px] max-w-[220px] shrink-0 items-center gap-1.5 rounded-lg border px-2.5 text-[12.5px] cursor-pointer"
+              className="neo-no-drag neo-transition group relative flex h-[30px] max-w-[220px] shrink-0 items-center gap-1.5 rounded-lg border px-2.5 text-[12.5px] cursor-pointer active:cursor-grabbing"
               style={{
                 backgroundColor: isDisconnected
                   ? 'var(--danger-soft)'
@@ -283,8 +324,18 @@ export function TopBar() {
                   : active
                     ? 'var(--text-primary)'
                     : 'var(--text-secondary)',
+                opacity: dragTabId === s.id ? 0.45 : 1,
               }}
             >
+              {dropTab?.id === s.id && (
+                <span
+                  aria-hidden="true"
+                  className={`pointer-events-none absolute top-0.5 bottom-0.5 w-[2.5px] rounded-full ${
+                    dropTab.edge === 'before' ? '-left-[3px]' : '-right-[3px]'
+                  }`}
+                  style={{ backgroundColor: 'var(--accent)' }}
+                />
+              )}
               {isReconnecting ? (
                 <SpinnerGap size={11} weight="bold" className="shrink-0 animate-spin" style={{ color: 'var(--accent)' }} />
               ) : isDisconnected ? (
@@ -845,8 +896,9 @@ export function TopBar() {
           </div>
         )}
       </div>
+    </header>
 
-      {/* Right-Click Context Menu for Open Session Tabs (same rich actions as Sites sidebar) */}
+      {/* Right-Click Context Menu for Open Session Tabs (outside neo-drag header so clicks aren't swallowed by Electron) */}
       {tabCtx && (
         <FloatingMenu
           x={tabCtx.x}
@@ -980,6 +1032,6 @@ export function TopBar() {
           </div>
         </FloatingMenu>
       )}
-    </header>
+    </>
   );
 }
