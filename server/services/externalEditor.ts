@@ -212,7 +212,8 @@ export function launchLocalInEditor(
   const child = spawn(editor.executable, args, {
     detached: true,
     stdio: 'ignore',
-    windowsHide: true,
+    // Keep SW_HIDE off so GUI editors (VS Code, Notepad, etc.) show their window on cold start.
+    windowsHide: false,
   });
   child.unref();
 }

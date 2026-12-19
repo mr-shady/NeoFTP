@@ -17,6 +17,7 @@ import {
   WarningCircle,
   XCircle,
 } from '@phosphor-icons/react';
+import type { TransferItem } from '../../server/types.js';
 import { useAppStore } from '../store/useAppStore.js';
 import { api } from '../lib/api.js';
 import { formatBytes, formatEta, formatSpeed } from '../lib/format.js';
@@ -24,6 +25,34 @@ import { tr } from '../lib/i18n.js';
 import { useAnchoredPopoverStyle, useDismissPopover } from './ProtocolSelect.js';
 
 const WORKER_OPTIONS = [1, 2, 4, 6, 8, 12];
+
+function describeEditorTransfer(
+  t: TransferItem,
+  lang: 'en' | 'fa'
+): { badge: string | null; subtitle: string } {
+  const isUpload = t.direction === 'upload';
+  const src = t.localPath || '';
+  const isEditDl = src.startsWith('Edit (');
+  const isEditSave = src.startsWith('Save (');
+  const isBuiltin = src.startsWith('Built-in Editor');
+  if (isEditDl || isEditSave || isBuiltin) {
+    const label = isBuiltin ? src : src.split(' · ')[0];
+    return {
+      badge: isUpload
+        ? lang === 'fa'
+          ? 'آپلود ویرایش'
+          : 'Edit upload'
+        : lang === 'fa'
+          ? 'دانلود ویرایش'
+          : 'Edit download',
+      subtitle: `${label} · ${t.remotePath}`,
+    };
+  }
+  return {
+    badge: null,
+    subtitle: isUpload ? t.remotePath : t.localPath,
+  };
+}
 
 function WorkersSelect({
   value,
@@ -362,6 +391,7 @@ export function TransferQueuePane({ showHeader = true }: { showHeader?: boolean 
               const isFailed = t.status === 'failed';
               const isCancelled = t.status === 'cancelled';
               const isFinished = isDone || isFailed || isCancelled;
+              const desc = describeEditorTransfer(t, lang);
               return (
                 <div
                   key={t.id}
@@ -384,31 +414,25 @@ export function TransferQueuePane({ showHeader = true }: { showHeader?: boolean 
                       : 'grid-cols-[28px_1fr_144px_112px_104px_64px]'
                   }`}
                 >
-                  {/* Direction / Result Badge */}
+                  {/* Direction / Result Badge (keep arrow even after Done so Edit downloads vs Save uploads stay obvious) */}
                   <div
                     className="flex h-6 w-6 items-center justify-center rounded-md"
                     style={{
                       backgroundColor: isFailed
                         ? 'var(--danger-soft)'
-                        : isDone
-                          ? 'var(--success-soft)'
-                          : isUpload
-                            ? 'var(--accent-soft)'
-                            : 'var(--success-soft)',
+                        : isUpload
+                          ? 'var(--accent-soft)'
+                          : 'var(--success-soft)',
                       color: isFailed
                         ? 'var(--danger)'
-                        : isDone
-                          ? 'var(--success)'
-                          : isUpload
-                            ? 'var(--accent)'
-                            : 'var(--success)',
+                        : isUpload
+                          ? 'var(--accent)'
+                          : 'var(--success)',
                     }}
                     title={isUpload ? tr(lang, 'upload') : tr(lang, 'download')}
                   >
                     {isFailed ? (
                       <WarningCircle size={14} weight="fill" />
-                    ) : isDone ? (
-                      <CheckCircle size={14} weight="fill" />
                     ) : isUpload ? (
                       <ArrowUp size={13} weight="bold" />
                     ) : (
@@ -422,15 +446,24 @@ export function TransferQueuePane({ showHeader = true }: { showHeader?: boolean 
                       <span
                         className="truncate font-medium"
                         style={{
-                          color: isFailed
-                            ? 'var(--danger)'
-                            : isDone
-                              ? 'var(--text-primary)'
-                              : 'var(--text-primary)',
+                          color: isFailed ? 'var(--danger)' : 'var(--text-primary)',
                         }}
                       >
                         {t.fileName}
                       </span>
+                      {desc.badge && (
+                        <span
+                          className="shrink-0 rounded px-1.5 py-0.5 text-[9.5px] font-semibold"
+                          style={{
+                            backgroundColor: isUpload
+                              ? 'var(--accent-soft)'
+                              : 'var(--success-soft)',
+                            color: isUpload ? 'var(--accent)' : 'var(--success)',
+                          }}
+                        >
+                          {desc.badge}
+                        </span>
+                      )}
                       <span
                         className="shrink-0 rounded px-1.5 py-0.5 font-mono text-[9.5px]"
                         style={{
@@ -443,10 +476,11 @@ export function TransferQueuePane({ showHeader = true }: { showHeader?: boolean 
                     </div>
                     <div
                       dir="ltr"
+                      title={t.error || t.localPath}
                       className="truncate font-mono text-[10.5px]"
                       style={{ color: t.error ? 'var(--danger)' : 'var(--text-muted)' }}
                     >
-                      {t.error || `${isUpload ? t.remotePath : t.localPath}`}
+                      {t.error || desc.subtitle}
                     </div>
                   </div>
 

@@ -31,6 +31,25 @@ export function compareSemver(a: string, b: string): number {
 
 export const RELEASE_NOTES: ReleaseNoteEntry[] = [
   {
+    version: '0.10.1',
+    title: {
+      en: 'Cold-Start External Editor Fix & Clearer Edit Transfers',
+      fa: 'رفع مشکل اجرای VS Code و نمایش واضح انتقال‌های ویرایش در صف',
+    },
+    items: {
+      en: [
+        'Fixed launching VS Code (and other GUI editors) on Windows when the editor is closed (removed SW_HIDE from process spawn)',
+        'Transfer Queue now keeps upload/download arrows after completion and labels Edit downloads & Save uploads clearly with the editor name and remote path',
+        'Automatically opens the hidden Transfer Queue pane when editing or saving a remote file',
+      ],
+      fa: [
+        'رفع مشکل باز نشدن VS Code و سایر ادیتورهای گرافیکی روی ویندوز وقتی برنامه بسته است',
+        'حفظ فلش جهت دانلود/آپلود پس از تکمیل انتقال و نمایش برچسب «دانلود ویرایش» و «آپلود ویرایش» همراه با نام ادیتور و مسیر سرور در صف انتقال',
+        'باز کردن خودکار پنل صف انتقال (در صورت مخفی بودن) هنگام ویرایش یا ذخیره فایل‌های ریموت',
+      ],
+    },
+  },
+  {
     version: '0.10.0',
     title: {
       en: 'Redesigned Site Editor, What’s New & UI Polish',

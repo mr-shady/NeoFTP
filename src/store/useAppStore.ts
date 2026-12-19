@@ -778,7 +778,7 @@ export function subscribeWsEvents(
 
 export const useAppStore = create<AppStore>((set, get) => ({
   ready: false,
-  appVersion: import.meta.env.VITE_APP_VERSION || '0.10.0',
+  appVersion: import.meta.env.VITE_APP_VERSION || '0.10.1',
   themeId: initialThemeId,
   theme: (THEMES.find((t) => t.id === initialThemeId)?.isDark ?? true) ? 'dark' : 'light',
   lang: initialLang,
@@ -1442,7 +1442,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
         (typeof uiPrefs.localCwd === 'string' && uiPrefs.localCwd.trim() ? uiPrefs.localCwd : '');
       const initialLocalDir = savedLocalCwd || boot.localHome;
 
-      const currentVersion = boot.version || import.meta.env.VITE_APP_VERSION || '0.10.0';
+      const currentVersion = boot.version || import.meta.env.VITE_APP_VERSION || '0.10.1';
       const storedSeen =
         localStorage.getItem(STORAGE_LAST_SEEN_VERSION) ||
         (typeof uiPrefs.lastSeenVersion === 'string' && uiPrefs.lastSeenVersion.trim()
@@ -2077,6 +2077,11 @@ export const useAppStore = create<AppStore>((set, get) => ({
       return;
     }
 
+    // Ensure the Transfer Queue pane is visible so remote edit downloads appear live
+    if (scope === 'remote' && !get().panes.transfers) {
+      get().setPaneVisible('transfers', true);
+    }
+
     // For code/text files, launch user's preferred external editor (VS Code by default!) unless built-in is requested
     const preferredEditor = opts?.editorId || get().settings.defaultEditor || 'auto';
     if (!opts?.forceBuiltin && preferredEditor !== 'builtin') {
@@ -2170,6 +2175,9 @@ export const useAppStore = create<AppStore>((set, get) => ({
     const doc = get().editorDoc;
     if (!doc || doc.binary || doc.saving) return;
     set({ editorDoc: { ...doc, saving: true } });
+    if (doc.scope === 'remote' && !get().panes.transfers) {
+      get().setPaneVisible('transfers', true);
+    }
     try {
       const res =
         doc.scope === 'local'

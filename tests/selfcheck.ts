@@ -10,6 +10,7 @@ import ssh2 from 'ssh2';
 import { WebSocket } from 'ws';
 import { createNeoFtpServer } from '../server/index.js';
 import { EncryptedVault } from '../server/security/vault.js';
+import { openRemoteInExternalEditor } from '../server/services/externalEditor.js';
 import {
   compareSemver,
   getReleaseNotesSince,
@@ -625,6 +626,53 @@ async function run() {
     assert.ok(
       qItems.some((t) => t.direction === 'upload' && t.fileName === 'edited.txt' && t.status === 'completed'),
       'Remote file save must be tracked as a completed upload in Transfer Queue'
+    );
+
+    // 4c. External editor edit (download) + save (auto-upload) must both appear in Transfer Queue
+    const extInfo = await openRemoteInExternalEditor(
+      srv.sessions,
+      sessionId,
+      '/welcome.txt',
+      { id: 'test-noop', name: 'Test Editor', executable: process.execPath, args: ['-e', 'process.exit(0)'] },
+      undefined,
+      srv.transfers
+    );
+    await new Promise((r) => setTimeout(r, 120));
+    fs.writeFileSync(extInfo.localFile, 'Updated via external editor!', 'utf8');
+    let extUploadDone = false;
+    for (let i = 0; i < 40; i++) {
+      await new Promise((r) => setTimeout(r, 100));
+      if (
+        srv.transfers
+          .list()
+          .some(
+            (t) =>
+              t.direction === 'upload' &&
+              t.fileName === 'welcome.txt' &&
+              t.localPath.startsWith('Save (Test Editor)') &&
+              t.status === 'completed'
+          )
+      ) {
+        extUploadDone = true;
+        break;
+      }
+    }
+    assert.ok(
+      srv.transfers
+        .list()
+        .some(
+          (t) =>
+            t.direction === 'download' &&
+            t.fileName === 'welcome.txt' &&
+            t.localPath.startsWith('Edit (Test Editor)') &&
+            t.status === 'completed'
+        ),
+      'External editor open must be tracked as a completed download in Transfer Queue'
+    );
+    assert.ok(extUploadDone, 'External editor save must auto-upload and appear as completed in Transfer Queue');
+    assert.equal(
+      fs.readFileSync(path.join(remoteRoot, 'welcome.txt'), 'utf8'),
+      'Updated via external editor!'
     );
 
     // 4d. Live interactive SSH PTY terminal over WebSocket

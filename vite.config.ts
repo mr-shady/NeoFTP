@@ -4,7 +4,7 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 
 const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8')) as { version?: string };
-process.env.VITE_APP_VERSION ??= pkg.version || '0.10.0';
+process.env.VITE_APP_VERSION ??= pkg.version || '0.10.1';
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
