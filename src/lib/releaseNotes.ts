@@ -31,6 +31,23 @@ export function compareSemver(a: string, b: string): number {
 
 export const RELEASE_NOTES: ReleaseNoteEntry[] = [
   {
+    version: '0.10.2',
+    title: {
+      en: 'Clear Stale Filters & Explicit Empty-Filter State',
+      fa: 'پاک‌سازی خودکار فیلتر هنگام تغییر پوشه و تب سرور',
+    },
+    items: {
+      en: [
+        'Automatically clears the file filter when changing directories or switching remote server tabs so a leftover search never hides another server’s files',
+        'Shows a clear “No files match filter” message with a one-click “Clear filter” button inside subfolders too (previously only shown at root)',
+      ],
+      fa: [
+        'پاک شدن خودکار کادر فیلتر هنگام تغییر پوشه یا جابه‌جایی بین تب سرورها تا فیلتر تب قبلی فایل‌های سرور جدید را مخفی نکند',
+        'نمایش پیام واضح «فایلی مطابق فیلتر پیدا نشد» به همراه دکمه «پاک کردن فیلتر» داخل همه زیرپوشه‌ها',
+      ],
+    },
+  },
+  {
     version: '0.10.1',
     title: {
       en: 'Cold-Start External Editor Fix & Clearer Edit Transfers',

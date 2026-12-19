@@ -294,7 +294,8 @@ export function FilePane({ scope }: FilePaneProps) {
 
   useEffect(() => {
     setDeepSearchResults(null);
-  }, [cwd, activeSessionId]);
+    setFilter('');
+  }, [cwd, isLocal ? '' : activeSessionId]);
 
   useEffect(() => {
     if (!ctxMenu) return;
@@ -1995,16 +1996,40 @@ export function FilePane({ scope }: FilePaneProps) {
               setCtxMenu({ x: e.clientX, y: e.clientY, entry: null });
             }}
           >
-            {visibleEntries.length === 0 && atRoot && !loading ? (
+            {visibleEntries.length === 0 && (atRoot || Boolean(filter) || Boolean(deepSearchResults)) && !loading ? (
               <div
                 className="flex h-full flex-col items-center justify-center p-6 text-center text-[13px]"
                 style={{ color: 'var(--text-muted)' }}
               >
-                <div>{filter ? tr(lang, 'noMatchingFiles') : tr(lang, 'emptyDirectory')}</div>
-                {!isLocal && (
-                  <div className="mt-1 text-[12px]">
-                    Drag files here from Local or Explorer to upload with live progress.
-                  </div>
+                <div>
+                  {filter || deepSearchResults
+                    ? lang === 'fa'
+                      ? `فایلی مطابق فیلتر «${filter}» پیدا نشد`
+                      : `No files match filter "${filter}"`
+                    : tr(lang, 'emptyDirectory')}
+                </div>
+                {filter || deepSearchResults ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFilter('');
+                      setDeepSearchResults(null);
+                    }}
+                    className="neo-transition mt-2.5 rounded-lg border px-3 py-1 text-[12px] font-medium cursor-pointer hover:bg-black/5 dark:hover:bg-white/10"
+                    style={{
+                      backgroundColor: 'var(--bg-surface)',
+                      borderColor: 'var(--border-subtle)',
+                      color: 'var(--accent)',
+                    }}
+                  >
+                    {lang === 'fa' ? 'پاک کردن فیلتر' : 'Clear filter'}
+                  </button>
+                ) : (
+                  !isLocal && (
+                    <div className="mt-1 text-[12px]">
+                      Drag files here from Local or Explorer to upload with live progress.
+                    </div>
+                  )
                 )}
               </div>
             ) : viewMode === 'details' || viewMode === 'list-thumbs' ? (
