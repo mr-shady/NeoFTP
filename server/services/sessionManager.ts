@@ -49,7 +49,8 @@ export class SessionManager extends EventEmitter {
   log(
     level: LogEntry['level'],
     source: string,
-    message: string
+    message: string,
+    sessionId?: string
   ): LogEntry {
     const entry: LogEntry = {
       id: crypto.randomUUID(),
@@ -57,6 +58,7 @@ export class SessionManager extends EventEmitter {
       level,
       source,
       message,
+      ...(sessionId ? { sessionId } : {}),
     };
     this.logs.push(entry);
     if (this.logs.length > 500) {
@@ -70,18 +72,19 @@ export class SessionManager extends EventEmitter {
     return this.logs;
   }
 
-  clearLogs(): void {
-    this.logs = [];
-    this.emit('logs:cleared');
+  clearLogs(sessionId?: string): void {
+    this.logs = sessionId ? this.logs.filter((l) => l.sessionId !== sessionId) : [];
+    this.emit('logs:cleared', sessionId);
   }
 
   private buildAdapter(
     site: SiteRecord,
     acceptHostKey?: boolean,
-    onDisconnect?: (reason: string) => void
+    onDisconnect?: (reason: string) => void,
+    sessionId?: string
   ): RemoteAdapter {
     const onLog = (level: 'info' | 'warn' | 'error', msg: string) =>
-      this.log(level, site.name || site.host, msg);
+      this.log(level, site.name || site.host, msg, sessionId);
     const proxy = resolveEffectiveProxy(site.proxy, this.vault.getSettings().defaultProxy);
     if (isSshProtocol(site.protocol)) {
       return new SftpAdapter(site, this.knownHosts, onLog, acceptHostKey, proxy, onDisconnect);
@@ -152,7 +155,8 @@ export class SessionManager extends EventEmitter {
       this.log(
         'warn',
         s.site.name || s.site.host,
-        'Auto-reconnect paused after 6 failed attempts. Click Reconnect to try again.'
+        'Auto-reconnect paused after 6 failed attempts. Click Reconnect to try again.',
+        sessionId
       );
       return;
     }
@@ -247,7 +251,7 @@ export class SessionManager extends EventEmitter {
     existing.status = 'reconnecting';
     existing.disconnectReason = undefined;
     this.emit('sessions', this.listSessions());
-    this.log('info', label, `Reconnecting to ${site.host}:${site.port}...`);
+    this.log('info', label, `Reconnecting to ${site.host}:${site.port}...`, sessionId);
 
     try {
       await existing.adapter.disconnect();
@@ -255,9 +259,14 @@ export class SessionManager extends EventEmitter {
       // ignore stale socket close error
     }
 
-    const adapter = this.buildAdapter(site, options?.acceptHostKey, (reason) => {
-      this.markDisconnected(sessionId, reason);
-    });
+    const adapter = this.buildAdapter(
+      site,
+      options?.acceptHostKey,
+      (reason) => {
+        this.markDisconnected(sessionId, reason);
+      },
+      sessionId
+    );
 
     try {
       const initialCwd = await adapter.connect();
@@ -279,7 +288,7 @@ export class SessionManager extends EventEmitter {
       if (existing.siteId) {
         this.vault.touchSiteConnected(existing.siteId);
       }
-      this.log('success', label, `Reconnected to ${site.host}:${site.port} (${cwd})`);
+      this.log('success', label, `Reconnected to ${site.host}:${site.port} (${cwd})`, sessionId);
       this.emit('sessions', this.listSessions());
       return this.toSummary(existing);
     } catch (err) {
@@ -368,15 +377,21 @@ export class SessionManager extends EventEmitter {
     acceptHostKey?: boolean
   ): Promise<SessionSummary> {
     const label = site.name || site.host;
+    const sessionId = crypto.randomUUID();
     this.log(
       'info',
       label,
-      `Connecting via ${site.protocol.toUpperCase()} to ${site.host}:${site.port}...`
+      `Connecting via ${site.protocol.toUpperCase()} to ${site.host}:${site.port}...`,
+      sessionId
     );
-    const sessionId = crypto.randomUUID();
-    const adapter = this.buildAdapter(site, acceptHostKey, (reason) => {
-      this.markDisconnected(sessionId, reason);
-    });
+    const adapter = this.buildAdapter(
+      site,
+      acceptHostKey,
+      (reason) => {
+        this.markDisconnected(sessionId, reason);
+      },
+      sessionId
+    );
     const initialCwd = await adapter.connect();
     let cwd = initialCwd;
 
@@ -389,7 +404,8 @@ export class SessionManager extends EventEmitter {
         this.log(
           'warn',
           label,
-          `Default remote folder "${wanted}" was not accessible; using "${initialCwd}".`
+          `Default remote folder "${wanted}" was not accessible; using "${initialCwd}".`,
+          sessionId
         );
       }
     }
@@ -407,7 +423,8 @@ export class SessionManager extends EventEmitter {
     this.log(
       'success',
       label,
-      `Connected to ${site.host}:${site.port} (${cwd})`
+      `Connected to ${site.host}:${site.port} (${cwd})`,
+      sessionId
     );
     this.emit('sessions', this.listSessions());
     return this.toSummary(session);
@@ -521,7 +538,7 @@ export class SessionManager extends EventEmitter {
     this.autoReconnectAttempts.delete(sessionId);
     this.sessions.delete(sessionId);
     await s.adapter.disconnect().catch(() => {});
-    this.log('info', s.site.name || s.site.host, 'Disconnected.');
+    this.log('info', s.site.name || s.site.host, 'Disconnected.', sessionId);
     this.emit('sessions', this.listSessions());
     return true;
   }

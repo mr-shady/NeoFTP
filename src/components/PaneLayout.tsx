@@ -1,5 +1,5 @@
 import { useRef, useState, type DragEvent } from 'react';
-import { type ColumnPaneId, useAppStore } from '../store/useAppStore.js';
+import { type ColumnPaneId, getActiveBottomView, useAppStore } from '../store/useAppStore.js';
 import { SiteSidebar } from './SiteSidebar.js';
 import { FilePane } from './FilePane.js';
 import { QuickEditorPane } from './QuickEditorPane.js';
@@ -13,9 +13,12 @@ export function PaneLayout() {
     movePane,
     sizes,
     setSize,
-    bottomView,
+    activeSessionId,
+    sessionTabs,
+    bottomView: defaultBottomView,
     activeBottomTab,
   } = useAppStore();
+  const bottomView = getActiveBottomView({ activeSessionId, sessionTabs, bottomView: defaultBottomView });
   const [dragging, setDragging] = useState<string | null>(null);
   const [paneDropTarget, setPaneDropTarget] = useState<ColumnPaneId | null>(null);
   const centerRef = useRef<HTMLDivElement>(null);

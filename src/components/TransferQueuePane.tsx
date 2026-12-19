@@ -8,6 +8,7 @@ import {
   CaretDown,
   Check,
   CheckCircle,
+  Clock,
   Columns,
   EyeSlash,
   Pause,
@@ -18,7 +19,7 @@ import {
   XCircle,
 } from '@phosphor-icons/react';
 import type { TransferItem } from '../../server/types.js';
-import { useAppStore } from '../store/useAppStore.js';
+import { getActiveBottomView, useAppStore } from '../store/useAppStore.js';
 import { api } from '../lib/api.js';
 import { formatBytes, formatEta, formatSpeed } from '../lib/format.js';
 import { tr } from '../lib/i18n.js';
@@ -150,10 +151,12 @@ type QueueFilter = 'all' | 'active' | 'done' | 'failed';
 export function TransferQueuePane({ showHeader = true }: { showHeader?: boolean }) {
   const {
     transfers,
+    activeSessionId,
+    sessionTabs,
     settings,
     lang,
     panes,
-    bottomView,
+    bottomView: defaultBottomView,
     setBottomView,
     setActiveBottomTab,
     requestHidePane,
@@ -163,17 +166,25 @@ export function TransferQueuePane({ showHeader = true }: { showHeader?: boolean 
     toast,
   } = useAppStore();
 
+  const bottomView = getActiveBottomView({
+    activeSessionId,
+    sessionTabs,
+    bottomView: defaultBottomView,
+  });
   const bothBottom = panes.transfers && panes.console;
   const isTabbed = bothBottom && bottomView === 'tabs';
 
   const [filter, setFilter] = useState<QueueFilter>('all');
 
-  const activeItems = transfers.filter(
+  const tabTransfers = activeSessionId
+    ? transfers.filter((t) => t.sessionId === activeSessionId)
+    : transfers;
+  const activeItems = tabTransfers.filter(
     (t) => t.status === 'running' || t.status === 'queued' || t.status === 'paused'
   );
-  const doneItems = transfers.filter((t) => t.status === 'completed');
-  const failedItems = transfers.filter((t) => t.status === 'failed' || t.status === 'cancelled');
-  const running = transfers.filter((t) => t.status === 'running');
+  const doneItems = tabTransfers.filter((t) => t.status === 'completed');
+  const failedItems = tabTransfers.filter((t) => t.status === 'failed' || t.status === 'cancelled');
+  const running = tabTransfers.filter((t) => t.status === 'running');
   const totalSpeed = running.reduce((acc, t) => acc + t.speedBps, 0);
 
   const visible =
@@ -183,7 +194,7 @@ export function TransferQueuePane({ showHeader = true }: { showHeader?: boolean 
         ? doneItems
         : filter === 'failed'
           ? failedItems
-          : transfers;
+          : tabTransfers;
 
   const handleConcurrency = async (val: number) => {
     try {
@@ -195,7 +206,7 @@ export function TransferQueuePane({ showHeader = true }: { showHeader?: boolean 
   };
 
   const tabs: Array<{ id: QueueFilter; label: string; count: number }> = [
-    { id: 'all', label: tr(lang, 'all'), count: transfers.length },
+    { id: 'all', label: tr(lang, 'all'), count: tabTransfers.length },
     { id: 'active', label: tr(lang, 'active'), count: activeItems.length },
     { id: 'done', label: tr(lang, 'done'), count: doneItems.length },
     { id: 'failed', label: tr(lang, 'failed'), count: failedItems.length },
@@ -311,7 +322,7 @@ export function TransferQueuePane({ showHeader = true }: { showHeader?: boolean 
             <button
               type="button"
               title={tr(lang, 'pauseAll')}
-              onClick={() => void api.pauseAllTransfers()}
+              onClick={() => void api.pauseAllTransfers(activeSessionId ?? undefined)}
               className="neo-transition rounded p-1 hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
             >
               <Pause size={13} />
@@ -319,7 +330,7 @@ export function TransferQueuePane({ showHeader = true }: { showHeader?: boolean 
             <button
               type="button"
               title={tr(lang, 'resumeAll')}
-              onClick={() => void api.resumeAllTransfers()}
+              onClick={() => void api.resumeAllTransfers(activeSessionId ?? undefined)}
               className="neo-transition rounded p-1 hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
             >
               <Play size={13} />
@@ -327,7 +338,7 @@ export function TransferQueuePane({ showHeader = true }: { showHeader?: boolean 
             <button
               type="button"
               title={tr(lang, 'clearDone')}
-              onClick={() => void api.clearTransfers()}
+              onClick={() => void api.clearTransfers(activeSessionId ?? undefined)}
               className="neo-transition rounded p-1 hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
             >
               <Broom size={13} />
@@ -373,7 +384,7 @@ export function TransferQueuePane({ showHeader = true }: { showHeader?: boolean 
             className="flex h-full items-center justify-center px-4 text-center text-[12.5px]"
             style={{ color: 'var(--text-muted)' }}
           >
-            {transfers.length === 0
+            {tabTransfers.length === 0
               ? tr(lang, 'noTransfers')
               : 'No transfers match the selected filter.'}
           </div>
@@ -389,40 +400,55 @@ export function TransferQueuePane({ showHeader = true }: { showHeader?: boolean 
               const isUpload = t.direction === 'upload';
               const isDone = t.status === 'completed';
               const isFailed = t.status === 'failed';
+              const isPaused = t.status === 'paused';
               const isCancelled = t.status === 'cancelled';
-              const isFinished = isDone || isFailed || isCancelled;
+              const isRunning = t.status === 'running';
               const desc = describeEditorTransfer(t, lang);
+              const bgFillWidth = isDone || isFailed ? 100 : isRunning || isPaused ? pct : 0;
+              const bgFillColor = isDone
+                ? 'var(--success-soft)'
+                : isFailed
+                  ? 'var(--danger-soft)'
+                  : isPaused
+                    ? 'var(--warn-soft)'
+                    : 'var(--accent-soft)';
+              const hasControls = !isDone;
               return (
                 <div
                   key={t.id}
+                  title={`${t.fileName} · ${t.error || desc.subtitle}`}
                   style={{
                     borderColor: 'var(--border-subtle)',
                     borderInlineStartColor: isDone
                       ? 'var(--success)'
                       : isFailed
                         ? 'var(--danger)'
-                        : 'transparent',
-                    backgroundColor: isDone
-                      ? 'rgba(16, 185, 129, 0.08)'
-                      : isFailed
-                        ? 'rgba(239, 68, 68, 0.10)'
-                        : 'transparent',
+                        : isPaused
+                          ? 'var(--warn)'
+                          : isRunning
+                            ? 'var(--accent)'
+                            : 'transparent',
                   }}
-                  className={`grid items-center gap-2.5 border-b border-s-2 px-3 py-1.5 text-[12px] hover:brightness-105 ${
-                    isFinished
-                      ? 'grid-cols-[28px_1fr_auto_auto_36px]'
-                      : 'grid-cols-[28px_1fr_144px_112px_104px_64px]'
-                  }`}
+                  className="relative flex h-7 items-center gap-2 overflow-hidden border-b border-s-2 px-2.5 text-[11.5px]"
                 >
-                  {/* Direction / Result Badge (keep arrow even after Done so Edit downloads vs Save uploads stay obvious) */}
-                  <div
-                    className="flex h-6 w-6 items-center justify-center rounded-md"
+                  {/* Full-row background doubles as progress bar */}
+                  {bgFillWidth > 0 && (
+                    <div
+                      aria-hidden="true"
+                      className={`pointer-events-none absolute inset-y-0 start-0 ${
+                        isRunning ? 'transition-[width] duration-150' : ''
+                      }`}
+                      style={{
+                        width: `${bgFillWidth}%`,
+                        backgroundColor: bgFillColor,
+                      }}
+                    />
+                  )}
+
+                  {/* Direction icon */}
+                  <span
+                    className="relative z-10 flex shrink-0 items-center justify-center"
                     style={{
-                      backgroundColor: isFailed
-                        ? 'var(--danger-soft)'
-                        : isUpload
-                          ? 'var(--accent-soft)'
-                          : 'var(--success-soft)',
                       color: isFailed
                         ? 'var(--danger)'
                         : isUpload
@@ -432,40 +458,40 @@ export function TransferQueuePane({ showHeader = true }: { showHeader?: boolean 
                     title={isUpload ? tr(lang, 'upload') : tr(lang, 'download')}
                   >
                     {isFailed ? (
-                      <WarningCircle size={14} weight="fill" />
+                      <WarningCircle size={13} weight="fill" />
                     ) : isUpload ? (
                       <ArrowUp size={13} weight="bold" />
                     ) : (
                       <ArrowDown size={13} weight="bold" />
                     )}
-                  </div>
+                  </span>
 
-                  {/* File & Path (or clear error message on failure) */}
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1.5">
+                  {/* Single-line file name + optional Edit badge + inline path/error */}
+                  <div className="relative z-10 flex min-w-0 flex-1 items-center gap-1.5">
+                    <span
+                      className="shrink-0 max-w-[45%] truncate font-medium"
+                      style={{
+                        color: isFailed ? 'var(--danger)' : 'var(--text-primary)',
+                      }}
+                    >
+                      {t.fileName}
+                    </span>
+                    {desc.badge && (
                       <span
-                        className="truncate font-medium"
+                        className="shrink-0 rounded px-1 py-0 text-[9.5px] font-semibold leading-tight"
                         style={{
-                          color: isFailed ? 'var(--danger)' : 'var(--text-primary)',
+                          backgroundColor: isUpload
+                            ? 'var(--accent-soft)'
+                            : 'var(--success-soft)',
+                          color: isUpload ? 'var(--accent)' : 'var(--success)',
                         }}
                       >
-                        {t.fileName}
+                        {desc.badge}
                       </span>
-                      {desc.badge && (
-                        <span
-                          className="shrink-0 rounded px-1.5 py-0.5 text-[9.5px] font-semibold"
-                          style={{
-                            backgroundColor: isUpload
-                              ? 'var(--accent-soft)'
-                              : 'var(--success-soft)',
-                            color: isUpload ? 'var(--accent)' : 'var(--success)',
-                          }}
-                        >
-                          {desc.badge}
-                        </span>
-                      )}
+                    )}
+                    {!activeSessionId && (
                       <span
-                        className="shrink-0 rounded px-1.5 py-0.5 font-mono text-[9.5px]"
+                        className="shrink-0 rounded px-1 py-0 font-mono text-[9.5px] leading-tight"
                         style={{
                           backgroundColor: 'var(--bg-chrome)',
                           color: 'var(--text-secondary)',
@@ -473,142 +499,134 @@ export function TransferQueuePane({ showHeader = true }: { showHeader?: boolean 
                       >
                         {t.siteName}
                       </span>
-                    </div>
-                    <div
+                    )}
+                    <span
                       dir="ltr"
-                      title={t.error || t.localPath}
-                      className="truncate font-mono text-[10.5px]"
+                      title={t.error || desc.subtitle}
+                      className="min-w-0 flex-1 truncate font-mono text-[10.5px]"
                       style={{ color: t.error ? 'var(--danger)' : 'var(--text-muted)' }}
                     >
                       {t.error || desc.subtitle}
-                    </div>
+                    </span>
                   </div>
 
-                  {/* Active Progress Track — hidden cleanly once Completed/Failed/Cancelled */}
-                  {!isFinished && (
-                    <div className="flex items-center gap-2">
-                      <div
-                        className="h-1.5 flex-1 overflow-hidden rounded-full"
-                        style={{ backgroundColor: 'var(--bg-canvas)' }}
-                      >
-                        <div
-                          className="h-full rounded-full"
-                          style={{
-                            width: `${pct}%`,
-                            backgroundColor:
-                              t.status === 'paused' ? 'var(--warn)' : 'var(--accent)',
-                          }}
-                        />
-                      </div>
-                      <span
-                        className="w-8 text-right font-mono text-[10.5px] tabular-nums"
-                        style={{ color: 'var(--text-secondary)' }}
-                      >
-                        {pct}%
-                      </span>
-                    </div>
+                  {/* Compact inline progress metrics (only while running/paused) */}
+                  {isRunning && (
+                    <span
+                      className="relative z-10 shrink-0 font-mono text-[10.5px] tabular-nums whitespace-nowrap"
+                      style={{ color: 'var(--accent)' }}
+                    >
+                      {pct}% · {formatSpeed(t.speedBps)}
+                      {t.etaSeconds !== null ? ` · ${formatEta(t.etaSeconds)}` : ''}
+                    </span>
+                  )}
+                  {isPaused && (
+                    <span
+                      className="relative z-10 shrink-0 font-mono text-[10.5px] tabular-nums whitespace-nowrap"
+                      style={{ color: 'var(--warn)' }}
+                    >
+                      {pct}%
+                    </span>
                   )}
 
-                  {/* Bytes (clean total size when finished, transferred / total while active) */}
-                  <div
+                  {/* Size */}
+                  <span
                     dir="ltr"
-                    className="text-right font-mono text-[10.5px] tabular-nums whitespace-nowrap"
+                    className="relative z-10 shrink-0 font-mono text-[10.5px] tabular-nums whitespace-nowrap"
                     style={{ color: 'var(--text-secondary)' }}
                   >
                     {isDone
                       ? formatBytes(t.totalBytes || t.bytesTransferred)
                       : `${formatBytes(t.bytesTransferred)} / ${formatBytes(t.totalBytes)}`}
-                  </div>
+                  </span>
 
-                  {/* Status Pill / Speed */}
-                  <div className="flex items-center justify-end font-mono text-[10.5px] tabular-nums">
-                    {t.status === 'running' && (
-                      <span
-                        className="truncate rounded-full px-2 py-0.5"
-                        style={{
-                          backgroundColor: 'var(--accent-soft)',
-                          color: 'var(--accent)',
-                        }}
-                      >
-                        {formatSpeed(t.speedBps)}
-                        {t.etaSeconds !== null ? ` · ${formatEta(t.etaSeconds)}` : ''}
-                      </span>
-                    )}
-                    {isDone && (
-                      <span
-                        className="inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 font-sans text-[11px] font-semibold"
-                        style={{
-                          backgroundColor: 'var(--success-soft)',
-                          borderColor: 'rgba(16, 185, 129, 0.4)',
-                          color: 'var(--success)',
-                        }}
-                      >
-                        <CheckCircle size={12} weight="fill" />
-                        <span>{tr(lang, 'done')}</span>
-                      </span>
-                    )}
-                    {isFailed && (
-                      <span
-                        className="inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 font-sans text-[11px] font-semibold"
-                        style={{
-                          backgroundColor: 'var(--danger-soft)',
-                          borderColor: 'rgba(239, 68, 68, 0.45)',
-                          color: 'var(--danger)',
-                        }}
-                      >
-                        <WarningCircle size={12} weight="fill" />
-                        <span>{tr(lang, 'failed')}</span>
-                      </span>
-                    )}
-                    {t.status === 'paused' && (
-                      <span
-                        className="rounded-full px-2 py-0.5 font-sans text-[10.5px] font-medium"
-                        style={{ backgroundColor: 'var(--warn-soft)', color: 'var(--warn)' }}
-                      >
-                        {tr(lang, 'paused')}
-                      </span>
-                    )}
-                    {t.status === 'queued' && (
-                      <span style={{ color: 'var(--text-muted)' }}>{tr(lang, 'queued')}</span>
-                    )}
-                    {isCancelled && (
-                      <span style={{ color: 'var(--text-muted)' }}>{tr(lang, 'cancelled')}</span>
-                    )}
-                  </div>
+                  {/* Colored status icon only (no redundant Done/Failed text pill) */}
+                  {isDone && (
+                    <span
+                      className="relative z-10 flex shrink-0 items-center"
+                      title={tr(lang, 'done')}
+                      aria-label={tr(lang, 'done')}
+                      style={{ color: 'var(--success)' }}
+                    >
+                      <CheckCircle size={14} weight="fill" />
+                    </span>
+                  )}
+                  {isFailed && (
+                    <span
+                      className="relative z-10 flex shrink-0 items-center"
+                      title={t.error || tr(lang, 'failed')}
+                      aria-label={tr(lang, 'failed')}
+                      style={{ color: 'var(--danger)' }}
+                    >
+                      <WarningCircle size={14} weight="fill" />
+                    </span>
+                  )}
+                  {isPaused && (
+                    <span
+                      className="relative z-10 flex shrink-0 items-center"
+                      title={tr(lang, 'paused')}
+                      aria-label={tr(lang, 'paused')}
+                      style={{ color: 'var(--warn)' }}
+                    >
+                      <Pause size={13} weight="fill" />
+                    </span>
+                  )}
+                  {t.status === 'queued' && (
+                    <span
+                      className="relative z-10 flex shrink-0 items-center"
+                      title={tr(lang, 'queued')}
+                      aria-label={tr(lang, 'queued')}
+                      style={{ color: 'var(--text-muted)' }}
+                    >
+                      <Clock size={13} />
+                    </span>
+                  )}
+                  {isCancelled && (
+                    <span
+                      className="relative z-10 flex shrink-0 items-center"
+                      title={tr(lang, 'cancelled')}
+                      aria-label={tr(lang, 'cancelled')}
+                      style={{ color: 'var(--text-muted)' }}
+                    >
+                      <XCircle size={13} />
+                    </span>
+                  )}
 
-                  {/* Row Controls */}
-                  <div className="flex items-center justify-end gap-0.5">
-                    {(t.status === 'running' || t.status === 'queued') && (
-                      <button
-                        type="button"
-                        title="Pause"
-                        onClick={() => void api.transferAction(t.id, 'pause')}
-                        className="rounded p-1 hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer"
-                      >
-                        <Pause size={12} />
-                      </button>
-                    )}
-                    {(t.status === 'paused' || t.status === 'failed' || t.status === 'cancelled') && (
-                      <button
-                        type="button"
-                        title={t.status === 'failed' ? 'Retry' : 'Resume'}
-                        onClick={() => void api.transferAction(t.id, 'resume')}
-                        className="rounded p-1 hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer"
-                      >
-                        {t.status === 'failed' ? <ArrowClockwise size={12} /> : <Play size={12} />}
-                      </button>
-                    )}
-                    {(t.status === 'running' || t.status === 'queued' || t.status === 'paused') && (
-                      <button
-                        type="button"
-                        title="Cancel"
-                        onClick={() => void api.transferAction(t.id, 'cancel')}
-                        className="rounded p-1 hover:bg-red-500/15 hover:text-red-500 cursor-pointer"
-                      >
-                        <XCircle size={12} />
-                      </button>
-                    )}
-                  </div>
+                  {/* Row Controls (only rendered when row has actions) */}
+                  {hasControls && (
+                    <div className="relative z-10 flex shrink-0 items-center gap-0.5">
+                      {(isRunning || t.status === 'queued') && (
+                        <button
+                          type="button"
+                          title="Pause"
+                          onClick={() => void api.transferAction(t.id, 'pause')}
+                          className="rounded p-0.5 hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer"
+                        >
+                          <Pause size={12} />
+                        </button>
+                      )}
+                      {(isPaused || isFailed || isCancelled) && (
+                        <button
+                          type="button"
+                          title={isFailed ? 'Retry' : 'Resume'}
+                          onClick={() => void api.transferAction(t.id, 'resume')}
+                          className="rounded p-0.5 hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer"
+                        >
+                          {isFailed ? <ArrowClockwise size={12} /> : <Play size={12} />}
+                        </button>
+                      )}
+                      {(isRunning || t.status === 'queued' || isPaused) && (
+                        <button
+                          type="button"
+                          title="Cancel"
+                          onClick={() => void api.transferAction(t.id, 'cancel')}
+                          className="rounded p-0.5 hover:bg-red-500/15 hover:text-red-500 cursor-pointer"
+                        >
+                          <XCircle size={12} />
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </div>
               );
             })}

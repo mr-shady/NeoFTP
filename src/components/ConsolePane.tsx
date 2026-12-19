@@ -13,6 +13,8 @@ import {
 import { isSshProtocol } from '../../server/types.js';
 import {
   type ConsoleTab,
+  getActiveBottomView,
+  getActiveConsoleTab,
   sendWsMessage,
   useAppStore,
 } from '../store/useAppStore.js';
@@ -24,6 +26,7 @@ const SshTerminalHost = lazy(() => import('./SshTerminalHost.js'));
 
 interface CommandOutput {
   id: string;
+  sessionId: string;
   command: string;
   stdout: string;
   stderr: string;
@@ -35,21 +38,32 @@ export function ConsolePane({ showHeader = true }: { showHeader?: boolean }) {
   const {
     logs,
     sessions,
+    sessionTabs,
     activeSessionId,
     remoteCwd,
     themeId,
     lang,
     panes,
-    bottomView,
+    bottomView: defaultBottomView,
     setBottomView,
     setActiveBottomTab,
-    consoleTab,
+    consoleTab: defaultConsoleTab,
     setConsoleTab,
     terminalRequest,
     requestHidePane,
     toast,
   } = useAppStore();
 
+  const bottomView = getActiveBottomView({
+    activeSessionId,
+    sessionTabs,
+    bottomView: defaultBottomView,
+  });
+  const consoleTab = getActiveConsoleTab({
+    activeSessionId,
+    sessionTabs,
+    consoleTab: defaultConsoleTab,
+  });
   const bothBottom = panes.transfers && panes.console;
   const isTabbed = bothBottom && bottomView === 'tabs';
 
@@ -64,10 +78,20 @@ export function ConsolePane({ showHeader = true }: { showHeader?: boolean }) {
   const lastTermReqTs = useRef<number>(0);
   const activeSession = sessions.find((s) => s.id === activeSessionId) || null;
   const canInteractiveTerminal = Boolean(activeSession?.supportsTerminal);
+  const tabLogs = activeSessionId
+    ? logs.filter(
+        (entry) =>
+          entry.sessionId === activeSessionId ||
+          (!entry.sessionId && activeSession && entry.source === activeSession.name)
+      )
+    : logs;
+  const tabOutputs = activeSessionId
+    ? outputs.filter((o) => o.sessionId === activeSessionId)
+    : outputs;
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: 'auto' });
-  }, [logs.length, outputs.length, consoleTab]);
+  }, [tabLogs.length, tabOutputs.length, consoleTab, activeSessionId]);
 
   // When user clicks "Open SSH Terminal here" while already open, cd into target folder cleanly
   useEffect(() => {
@@ -97,6 +121,7 @@ export function ConsolePane({ showHeader = true }: { showHeader?: boolean }) {
         ...prev.slice(-49),
         {
           id: `${Date.now()}`,
+          sessionId: activeSession.id,
           command: raw,
           stdout: res.stdout,
           stderr: res.stderr,
@@ -241,8 +266,11 @@ export function ConsolePane({ showHeader = true }: { showHeader?: boolean }) {
                 type="button"
                 title="Clear output"
                 onClick={() => {
-                  if (consoleTab === 'logs') void api.clearLogs();
-                  else setOutputs([]);
+                  if (consoleTab === 'logs') void api.clearLogs(activeSessionId ?? undefined);
+                  else
+                    setOutputs((prev) =>
+                      activeSessionId ? prev.filter((o) => o.sessionId !== activeSessionId) : []
+                    );
                 }}
                 className="neo-transition rounded p-1 hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
               >
@@ -315,12 +343,12 @@ export function ConsolePane({ showHeader = true }: { showHeader?: boolean }) {
         )
       ) : consoleTab === 'logs' ? (
         <div className="flex-1 overflow-y-auto px-3 py-1.5 font-mono text-[11.5px] leading-relaxed">
-          {logs.length === 0 ? (
+          {tabLogs.length === 0 ? (
             <div className="py-4 text-center" style={{ color: 'var(--text-muted)' }}>
               Activity log is empty.
             </div>
           ) : (
-            logs.map((entry) => (
+            tabLogs.map((entry) => (
               <div key={entry.id} className="flex gap-2 py-0.5">
                 <span
                   className="shrink-0 tabular-nums"
@@ -374,7 +402,7 @@ export function ConsolePane({ showHeader = true }: { showHeader?: boolean }) {
                 ))}
               </div>
             )}
-            {outputs.length === 0 ? (
+            {tabOutputs.length === 0 ? (
               <div
                 className="flex items-center gap-2 py-3 text-[12px]"
                 style={{ color: 'var(--text-muted)' }}
@@ -389,7 +417,7 @@ export function ConsolePane({ showHeader = true }: { showHeader?: boolean }) {
                 </span>
               </div>
             ) : (
-              outputs.map((o) => (
+              tabOutputs.map((o) => (
                 <div key={o.id} className="mb-3">
                   <div
                     className="flex items-center gap-2 font-semibold"

@@ -79,7 +79,7 @@ export async function createNeoFtpServer(options?: {
   };
 
   sessions.on('log', (entry) => broadcast('log', entry));
-  sessions.on('logs:cleared', () => broadcast('logs:cleared', null));
+  sessions.on('logs:cleared', (sessionId?: string) => broadcast('logs:cleared', sessionId ?? null));
   sessions.on('sessions', (list) => broadcast('sessions', list));
   transfers.on('transfer', (item) => broadcast('transfer', item));
   transfers.on('transfer:completed', (item) =>

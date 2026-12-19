@@ -44,7 +44,7 @@ function resolveAppVersion(): string {
   } catch {
     // ignore outside repo cwd
   }
-  return '0.10.3';
+  return '0.10.4';
 }
 
 export const APP_VERSION = resolveAppVersion();
@@ -1024,7 +1024,8 @@ export async function handleApiRequest(
           ctx.sessions.log(
             'success',
             session.site.name,
-            `Saved ${normPath} (${bytes} bytes)`
+            `Saved ${normPath} (${bytes} bytes)`,
+            session.id
           );
           return sendJson(res, 200, {
             path: normPath,
@@ -1044,7 +1045,8 @@ export async function handleApiRequest(
         ctx.sessions.log(
           'info',
           session.site.name,
-          `Created folder ${normalizeRemotePath(body.path)}`
+          `Created folder ${normalizeRemotePath(body.path)}`,
+          session.id
         );
         return sendJson(res, 200, { ok: true });
       }
@@ -1062,7 +1064,8 @@ export async function handleApiRequest(
         ctx.sessions.log(
           'info',
           session.site.name,
-          `Renamed ${body.oldPath} -> ${body.newPath}`
+          `Renamed ${body.oldPath} -> ${body.newPath}`,
+          session.id
         );
         return sendJson(res, 200, { ok: true });
       }
@@ -1115,7 +1118,7 @@ export async function handleApiRequest(
           await copyRecursive(src, dst, Boolean(body.isDir));
         }
 
-        ctx.sessions.log('success', session.site.name, `Copied ${src} -> ${dst}`);
+        ctx.sessions.log('success', session.site.name, `Copied ${src} -> ${dst}`, session.id);
         return sendJson(res, 200, { ok: true });
       }
 
@@ -1127,7 +1130,8 @@ export async function handleApiRequest(
         ctx.sessions.log(
           'warn',
           session.site.name,
-          `Deleted ${normalizeRemotePath(body.path)}`
+          `Deleted ${normalizeRemotePath(body.path)}`,
+          session.id
         );
         return sendJson(res, 200, { ok: true });
       }
@@ -1152,7 +1156,8 @@ export async function handleApiRequest(
         ctx.sessions.log(
           'info',
           session.site.name,
-          `Updated permissions to ${parsedMode.toString(8).padStart(3, '0')} on ${body.path}`
+          `Updated permissions to ${parsedMode.toString(8).padStart(3, '0')} on ${body.path}`,
+          session.id
         );
         return sendJson(res, 200, { ok: true });
       }
@@ -1163,7 +1168,7 @@ export async function handleApiRequest(
           throw new HttpError(400, 'command is required');
         }
         enforceAiPolicy(true, `Executed command on ${session.site.name}: ${body.command}`);
-        ctx.sessions.log('command', session.site.name, `$ ${body.command}`);
+        ctx.sessions.log('command', session.site.name, `$ ${body.command}`, session.id);
         const result = await session.adapter.exec(body.command);
         return sendJson(res, 200, result);
       }
@@ -1310,7 +1315,7 @@ export async function handleApiRequest(
             throw new Error('Transfer aborted');
           }
           tracker.complete(received);
-          ctx.sessions.log('success', session.site.name, `Uploaded ${rawName} (${received} bytes)`);
+          ctx.sessions.log('success', session.site.name, `Uploaded ${rawName} (${received} bytes)`, session.id);
           return sendJson(res, 200, { remotePath: remoteFile, bytes: received });
         } catch (err) {
           tracker.fail(err instanceof Error ? err.message : String(err));
@@ -1524,19 +1529,19 @@ export async function handleApiRequest(
 
     if (method === 'POST' && pathname === '/api/transfers/pause-all') {
       if (role !== 'ui') throw new HttpError(403, 'UI-only endpoint');
-      ctx.transfers.pauseAll();
+      ctx.transfers.pauseAll(url.searchParams.get('sessionId') || undefined);
       return sendJson(res, 200, { ok: true });
     }
 
     if (method === 'POST' && pathname === '/api/transfers/resume-all') {
       if (role !== 'ui') throw new HttpError(403, 'UI-only endpoint');
-      ctx.transfers.resumeAll();
+      ctx.transfers.resumeAll(url.searchParams.get('sessionId') || undefined);
       return sendJson(res, 200, { ok: true });
     }
 
     if (method === 'POST' && pathname === '/api/transfers/clear') {
       if (role !== 'ui') throw new HttpError(403, 'UI-only endpoint');
-      ctx.transfers.clearFinished();
+      ctx.transfers.clearFinished(url.searchParams.get('sessionId') || undefined);
       return sendJson(res, 200, { ok: true });
     }
 
@@ -1605,7 +1610,7 @@ export async function handleApiRequest(
     // Logs
     if (method === 'POST' && pathname === '/api/logs/clear') {
       if (role !== 'ui') throw new HttpError(403, 'UI-only endpoint');
-      ctx.sessions.clearLogs();
+      ctx.sessions.clearLogs(url.searchParams.get('sessionId') || undefined);
       return sendJson(res, 200, { ok: true });
     }
 

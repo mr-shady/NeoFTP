@@ -108,7 +108,25 @@ export interface SessionTabCache {
   entries: FileEntry[];
   history: string[];
   historyIdx: number;
+  filter?: string;
+  deepSearchResults?: FileEntry[] | null;
+  bottomView?: 'split' | 'tabs';
+  consoleTab?: ConsoleTab;
 }
+
+export const getActiveBottomView = (s: {
+  activeSessionId: string | null;
+  sessionTabs: Record<string, SessionTabCache>;
+  bottomView: 'split' | 'tabs';
+}): 'split' | 'tabs' =>
+  (s.activeSessionId ? s.sessionTabs[s.activeSessionId]?.bottomView : undefined) ?? s.bottomView;
+
+export const getActiveConsoleTab = (s: {
+  activeSessionId: string | null;
+  sessionTabs: Record<string, SessionTabCache>;
+  consoleTab: ConsoleTab;
+}): ConsoleTab =>
+  (s.activeSessionId ? s.sessionTabs[s.activeSessionId]?.consoleTab : undefined) ?? s.consoleTab;
 
 export type DialogRequest =
   | {
@@ -650,6 +668,11 @@ interface AppStore {
   setBottomView: (v: 'split' | 'tabs') => void;
   setActiveBottomTab: (tab: 'transfers' | 'console') => void;
   setConsoleTab: (tab: ConsoleTab) => void;
+  setRemoteTabFilter: (
+    sessionId: string,
+    filter: string,
+    deepSearchResults?: FileEntry[] | null
+  ) => void;
   openTerminalAt: (sessionId: string, dir?: string) => void;
   setActivePane: (pane: 'local' | 'remote') => void;
   setViewMode: (scope: 'local' | 'remote', mode: ViewMode) => void;
@@ -779,7 +802,7 @@ export function subscribeWsEvents(
 
 export const useAppStore = create<AppStore>((set, get) => ({
   ready: false,
-  appVersion: import.meta.env.VITE_APP_VERSION || '0.10.3',
+  appVersion: import.meta.env.VITE_APP_VERSION || '0.10.4',
   themeId: initialThemeId,
   theme: (THEMES.find((t) => t.id === initialThemeId)?.isDark ?? true) ? 'dark' : 'light',
   lang: initialLang,
@@ -1181,30 +1204,95 @@ export const useAppStore = create<AppStore>((set, get) => ({
   },
 
   setBottomView: (bottomView) => {
-    localStorage.setItem(STORAGE_BOTTOM_VIEW, bottomView);
-    set({ bottomView });
-    syncUiPrefs({ bottomView }, true);
+    const sid = get().activeSessionId;
+    if (!sid) {
+      localStorage.setItem(STORAGE_BOTTOM_VIEW, bottomView);
+      set({ bottomView });
+      syncUiPrefs({ bottomView }, true);
+      return;
+    }
+    set((s) => {
+      const prev = s.sessionTabs[sid] || {
+        cwd: s.remoteCwd,
+        entries: s.remoteEntries,
+        history: s.remoteHistory,
+        historyIdx: s.remoteHistoryIdx,
+      };
+      return {
+        sessionTabs: {
+          ...s.sessionTabs,
+          [sid]: { ...prev, bottomView },
+        },
+      };
+    });
   },
+  setRemoteTabFilter: (sessionId, filter, deepSearchResults) =>
+    set((s) => {
+      const prev = s.sessionTabs[sessionId] || {
+        cwd: s.activeSessionId === sessionId ? s.remoteCwd : '/',
+        entries: s.activeSessionId === sessionId ? s.remoteEntries : [],
+        history: s.activeSessionId === sessionId ? s.remoteHistory : [],
+        historyIdx: s.activeSessionId === sessionId ? s.remoteHistoryIdx : -1,
+      };
+      return {
+        sessionTabs: {
+          ...s.sessionTabs,
+          [sessionId]: {
+            ...prev,
+            filter,
+            ...(deepSearchResults !== undefined ? { deepSearchResults } : {}),
+          },
+        },
+      };
+    }),
   setActiveBottomTab: (activeBottomTab) => {
     localStorage.setItem(STORAGE_ACTIVE_BOTTOM_TAB, activeBottomTab);
     set({ activeBottomTab });
     syncUiPrefs({ activeBottomTab }, true);
   },
   setConsoleTab: (consoleTab) => {
-    localStorage.setItem(STORAGE_CONSOLE_TAB, consoleTab);
-    set({ consoleTab });
-    syncUiPrefs({ consoleTab }, true);
+    const sid = get().activeSessionId;
+    if (!sid) {
+      localStorage.setItem(STORAGE_CONSOLE_TAB, consoleTab);
+      set({ consoleTab });
+      syncUiPrefs({ consoleTab }, true);
+      return;
+    }
+    set((s) => {
+      const prev = s.sessionTabs[sid] || {
+        cwd: s.remoteCwd,
+        entries: s.remoteEntries,
+        history: s.remoteHistory,
+        historyIdx: s.remoteHistoryIdx,
+      };
+      return {
+        sessionTabs: {
+          ...s.sessionTabs,
+          [sid]: { ...prev, consoleTab },
+        },
+      };
+    });
   },
   openTerminalAt: (sessionId, dir) => {
     if (!get().panes.console) get().setPaneVisible('console', true);
     localStorage.setItem(STORAGE_ACTIVE_BOTTOM_TAB, 'console');
-    localStorage.setItem(STORAGE_CONSOLE_TAB, 'terminal');
-    set({
-      activeBottomTab: 'console',
-      consoleTab: 'terminal',
-      terminalRequest: { sessionId, dir, ts: Date.now() },
+    set((s) => {
+      const prev = s.sessionTabs[sessionId] || {
+        cwd: s.activeSessionId === sessionId ? s.remoteCwd : '/',
+        entries: s.activeSessionId === sessionId ? s.remoteEntries : [],
+        history: s.activeSessionId === sessionId ? s.remoteHistory : [],
+        historyIdx: s.activeSessionId === sessionId ? s.remoteHistoryIdx : -1,
+      };
+      return {
+        activeBottomTab: 'console',
+        terminalRequest: { sessionId, dir, ts: Date.now() },
+        sessionTabs: {
+          ...s.sessionTabs,
+          [sessionId]: { ...prev, consoleTab: 'terminal' },
+        },
+      };
     });
-    syncUiPrefs({ activeBottomTab: 'console', consoleTab: 'terminal' }, true);
+    syncUiPrefs({ activeBottomTab: 'console' }, true);
   },
   setActivePane: (activePane) => set({ activePane }),
 
@@ -1443,7 +1531,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
         (typeof uiPrefs.localCwd === 'string' && uiPrefs.localCwd.trim() ? uiPrefs.localCwd : '');
       const initialLocalDir = savedLocalCwd || boot.localHome;
 
-      const currentVersion = boot.version || import.meta.env.VITE_APP_VERSION || '0.10.3';
+      const currentVersion = boot.version || import.meta.env.VITE_APP_VERSION || '0.10.4';
       const storedSeen =
         localStorage.getItem(STORAGE_LAST_SEEN_VERSION) ||
         (typeof uiPrefs.lastSeenVersion === 'string' && uiPrefs.lastSeenVersion.trim()
@@ -1518,7 +1606,10 @@ export const useAppStore = create<AppStore>((set, get) => ({
         if (event === 'log') {
           set((s) => ({ logs: [...s.logs.slice(-499), data as LogEntry] }));
         } else if (event === 'logs:cleared') {
-          set({ logs: [] });
+          const sid = typeof data === 'string' && data ? data : undefined;
+          set((s) => ({
+            logs: sid ? s.logs.filter((l) => l.sessionId !== sid) : [],
+          }));
         } else if (event === 'sessions') {
           const prevList = get().sessions;
           const prevOrder = new Map(prevList.map((p, i) => [p.id, i]));
@@ -1728,6 +1819,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
     const prevCache: Record<string, SessionTabCache> = { ...get().sessionTabs };
     if (prevId && prevId !== sessionId) {
       prevCache[prevId] = {
+        ...prevCache[prevId],
         cwd: get().remoteCwd,
         entries: get().remoteEntries,
         history: get().remoteHistory,
@@ -1987,11 +2079,15 @@ export const useAppStore = create<AppStore>((set, get) => ({
           history = [...history.slice(0, idx + 1), res.cwd].slice(-60);
           idx = history.length - 1;
         }
+        const prevTab = s.sessionTabs[sid];
+        const cwdChanged = prevTab !== undefined && prevTab.cwd !== res.cwd;
         const tabState: SessionTabCache = {
+          ...prevTab,
           cwd: res.cwd,
           entries: res.entries,
           history,
           historyIdx: idx,
+          ...(cwdChanged ? { filter: '', deepSearchResults: null } : {}),
         };
         return {
           ...(s.activeSessionId === sid

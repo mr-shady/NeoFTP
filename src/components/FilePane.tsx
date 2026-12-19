@@ -156,7 +156,9 @@ export function FilePane({ scope }: FilePaneProps) {
   const {
     sites,
     sessions,
+    sessionTabs,
     activeSessionId,
+    setRemoteTabFilter,
     connectingSiteId,
     setActivePane,
     settings,
@@ -241,7 +243,23 @@ export function FilePane({ scope }: FilePaneProps) {
     ? /^[A-Za-z]:\\?$/.test(cwd)
     : cwd === '/' || cwd === '';
 
-  const [filter, setFilter] = useState('');
+  const [localFilter, setLocalFilter] = useState('');
+  const [localDeepSearchResults, setLocalDeepSearchResults] = useState<FileEntry[] | null>(null);
+  const remoteTabState = !isLocal && activeSessionId ? sessionTabs[activeSessionId] : undefined;
+  const filter = isLocal ? localFilter : remoteTabState?.filter ?? '';
+  const deepSearchResults = isLocal ? localDeepSearchResults : remoteTabState?.deepSearchResults ?? null;
+  const setFilter = (next: string, nextDeep?: FileEntry[] | null) => {
+    if (isLocal) {
+      setLocalFilter(next);
+      if (nextDeep !== undefined) setLocalDeepSearchResults(nextDeep);
+    } else if (activeSessionId) {
+      setRemoteTabFilter(activeSessionId, next, nextDeep);
+    }
+  };
+  const setDeepSearchResults = (next: FileEntry[] | null) => {
+    if (isLocal) setLocalDeepSearchResults(next);
+    else if (activeSessionId) setRemoteTabFilter(activeSessionId, filter, next);
+  };
   const showHiddenFiles = isLocal ? hiddenPrefs.localFiles : hiddenPrefs.remoteFiles;
   const showHiddenFolders = isLocal ? hiddenPrefs.localFolders : hiddenPrefs.remoteFolders;
   const toggleShowHiddenFiles = () => setHiddenPref(scope, 'files', !showHiddenFiles);
@@ -251,7 +269,6 @@ export function FilePane({ scope }: FilePaneProps) {
   const [viewMenuOpen, setViewMenuOpen] = useState(false);
   const [sortMenuOpen, setSortMenuOpen] = useState(false);
   const [dropActive, setDropActive] = useState(false);
-  const [deepSearchResults, setDeepSearchResults] = useState<FileEntry[] | null>(null);
   const [deepSearching, setDeepSearching] = useState(false);
   const [ctxMenu, setCtxMenu] = useState<{
     x: number;
@@ -293,9 +310,11 @@ export function FilePane({ scope }: FilePaneProps) {
   }, [cwd]);
 
   useEffect(() => {
-    setDeepSearchResults(null);
-    setFilter('');
-  }, [cwd, isLocal ? '' : activeSessionId]);
+    if (isLocal) {
+      setLocalDeepSearchResults(null);
+      setLocalFilter('');
+    }
+  }, [isLocal, cwd]);
 
   useEffect(() => {
     if (!ctxMenu) return;
@@ -402,7 +421,10 @@ export function FilePane({ scope }: FilePaneProps) {
   };
 
   const navigateTo = (target: string, recordHistory = true) => {
-    setDeepSearchResults(null);
+    if (isLocal) setLocalDeepSearchResults(null);
+    else if (activeSessionId && target === cwd && deepSearchResults) {
+      setRemoteTabFilter(activeSessionId, filter, null);
+    }
     if (isLocal) void loadLocal(target, { recordHistory });
     else void loadRemote(target, undefined, { recordHistory });
   };
@@ -1426,8 +1448,8 @@ export function FilePane({ scope }: FilePaneProps) {
             type="text"
             value={filter}
             onChange={(e) => {
-              setFilter(e.target.value);
-              if (!e.target.value.trim()) setDeepSearchResults(null);
+              const val = e.target.value;
+              setFilter(val, !val.trim() ? null : undefined);
             }}
             placeholder={isLocal ? tr(lang, 'filterPlaceholder') : tr(lang, 'filterRemotePlaceholder')}
             className="w-full bg-transparent text-[12px] outline-none placeholder:text-[var(--text-muted)]"
@@ -1435,10 +1457,7 @@ export function FilePane({ scope }: FilePaneProps) {
           {(filter || deepSearchResults) && (
             <button
               type="button"
-              onClick={() => {
-                setFilter('');
-                setDeepSearchResults(null);
-              }}
+              onClick={() => setFilter('', null)}
               className="opacity-60 hover:opacity-100 cursor-pointer"
             >
               <X size={11} />
@@ -2011,10 +2030,7 @@ export function FilePane({ scope }: FilePaneProps) {
                 {filter || deepSearchResults ? (
                   <button
                     type="button"
-                    onClick={() => {
-                      setFilter('');
-                      setDeepSearchResults(null);
-                    }}
+                    onClick={() => setFilter('', null)}
                     className="neo-transition mt-2.5 rounded-lg border px-3 py-1 text-[12px] font-medium cursor-pointer hover:bg-black/5 dark:hover:bg-white/10"
                     style={{
                       backgroundColor: 'var(--bg-surface)',

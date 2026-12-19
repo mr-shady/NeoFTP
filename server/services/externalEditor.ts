@@ -309,14 +309,16 @@ export async function openRemoteInExternalEditor(
           sessions.log(
             'success',
             liveSession.site.name,
-            `Auto-uploaded ${fileName} after external save (${editor.name})`
+            `Auto-uploaded ${fileName} after external save (${editor.name})`,
+            sessionId
           );
           onUploaded?.({ sessionId, remotePath: normRemote, fileName });
         } catch (err) {
           sessions.log(
             'error',
             'External Editor',
-            `Auto-upload failed for ${normRemote}: ${err instanceof Error ? err.message : String(err)}`
+            `Auto-upload failed for ${normRemote}: ${err instanceof Error ? err.message : String(err)}`,
+            sessionId
           );
         } finally {
           record.uploading = false;
@@ -330,7 +332,8 @@ export async function openRemoteInExternalEditor(
   sessions.log(
     'info',
     session.site.name,
-    `Opened ${path.posix.basename(normRemote)} in ${editor.name} (auto-upload on save active)`
+    `Opened ${path.posix.basename(normRemote)} in ${editor.name} (auto-upload on save active)`,
+    sessionId
   );
   return { localFile, editorName: editor.name };
 }

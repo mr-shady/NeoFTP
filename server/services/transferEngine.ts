@@ -87,7 +87,8 @@ export class TransferEngine extends EventEmitter {
         this.sessions.log(
           'info',
           session.site.name,
-          `Created empty remote folder ${remoteRoot}`
+          `Created empty remote folder ${remoteRoot}`,
+          sessionId
         );
       }
     } else {
@@ -364,18 +365,20 @@ export class TransferEngine extends EventEmitter {
     return true;
   }
 
-  pauseAll(): void {
-    this.queuePaused = true;
+  pauseAll(sessionId?: string): void {
+    if (!sessionId) this.queuePaused = true;
     for (const job of this.jobs.values()) {
+      if (sessionId && job.item.sessionId !== sessionId) continue;
       if (job.item.status === 'queued' || job.item.status === 'running') {
         this.pause(job.item.id);
       }
     }
   }
 
-  resumeAll(): void {
-    this.queuePaused = false;
+  resumeAll(sessionId?: string): void {
+    if (!sessionId) this.queuePaused = false;
     for (const job of this.jobs.values()) {
+      if (sessionId && job.item.sessionId !== sessionId) continue;
       if (job.item.status === 'paused') {
         job.item.status = 'queued';
         this.emitUpdate(job.item);
@@ -384,8 +387,9 @@ export class TransferEngine extends EventEmitter {
     this.pump();
   }
 
-  clearFinished(): void {
+  clearFinished(sessionId?: string): void {
     for (const [id, job] of this.jobs.entries()) {
+      if (sessionId && job.item.sessionId !== sessionId) continue;
       if (
         job.item.status === 'completed' ||
         job.item.status === 'cancelled' ||
@@ -587,7 +591,8 @@ export class TransferEngine extends EventEmitter {
         this.sessions.log(
           'success',
           item.siteName,
-          `${item.direction === 'upload' ? 'Uploaded' : 'Downloaded'} ${item.fileName}`
+          `${item.direction === 'upload' ? 'Uploaded' : 'Downloaded'} ${item.fileName}`,
+          item.sessionId
         );
         this.emitUpdate(item);
         this.emit('transfer:completed', { ...item });
@@ -604,7 +609,8 @@ export class TransferEngine extends EventEmitter {
         this.sessions.log(
           'error',
           item.siteName,
-          `Transfer failed (${item.fileName}): ${item.error}`
+          `Transfer failed (${item.fileName}): ${item.error}`,
+          item.sessionId
         );
         this.emitUpdate(item);
       }

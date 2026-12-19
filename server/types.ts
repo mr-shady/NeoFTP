@@ -213,6 +213,7 @@ export interface LogEntry {
   level: 'info' | 'success' | 'warn' | 'error' | 'command' | 'ai';
   source: string;
   message: string;
+  sessionId?: string;
 }
 
 export interface DiffEntry {

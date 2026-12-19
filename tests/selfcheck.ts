@@ -1157,6 +1157,43 @@ async function run() {
       'Must not show What’s New on fresh first install'
     );
 
+    // Per-tab log & transfer scoping
+    srv.sessions.clearLogs();
+    srv.sessions.log('info', 'TabA', 'msg-a', 'sess-a');
+    srv.sessions.log('info', 'TabB', 'msg-b', 'sess-b');
+    srv.sessions.log('info', 'System', 'msg-global');
+    srv.sessions.clearLogs('sess-a');
+    assert.deepEqual(
+      srv.sessions.getLogs().map((l) => l.message),
+      ['msg-b', 'msg-global'],
+      'clearLogs(sessionId) must only remove logs belonging to that session'
+    );
+    srv.transfers.clearFinished();
+    const trA = srv.transfers.createTrackedTransfer({
+      sessionId: 'sess-a',
+      siteName: 'TabA',
+      direction: 'download',
+      fileName: 'a.txt',
+      remotePath: '/a.txt',
+      totalBytes: 10,
+    });
+    const trB = srv.transfers.createTrackedTransfer({
+      sessionId: 'sess-b',
+      siteName: 'TabB',
+      direction: 'download',
+      fileName: 'b.txt',
+      remotePath: '/b.txt',
+      totalBytes: 10,
+    });
+    trA.complete(10);
+    trB.complete(10);
+    srv.transfers.clearFinished('sess-a');
+    assert.deepEqual(
+      srv.transfers.list().map((t) => t.sessionId),
+      ['sess-b'],
+      'clearFinished(sessionId) must only remove finished transfers belonging to that session'
+    );
+
     console.log('ALL NEOFTP SELF-CHECKS PASSED:');
     console.log('  - AES-256-GCM encrypted vault + WinSCP .ini import');
     console.log('  - Real SFTP TOFU host-key verification + resumable stream upload + inline edit + SSH exec');

@@ -489,9 +489,12 @@ export const api = {
       'POST',
       `/api/transfers/${encodeURIComponent(id)}/${action}`
     ),
-  pauseAllTransfers: () => request<{ ok: boolean }>('POST', '/api/transfers/pause-all'),
-  resumeAllTransfers: () => request<{ ok: boolean }>('POST', '/api/transfers/resume-all'),
-  clearTransfers: () => request<{ ok: boolean }>('POST', '/api/transfers/clear'),
+  pauseAllTransfers: (sessionId?: string) =>
+    request<{ ok: boolean }>('POST', `/api/transfers/pause-all${sessionId ? `?sessionId=${encodeURIComponent(sessionId)}` : ''}`),
+  resumeAllTransfers: (sessionId?: string) =>
+    request<{ ok: boolean }>('POST', `/api/transfers/resume-all${sessionId ? `?sessionId=${encodeURIComponent(sessionId)}` : ''}`),
+  clearTransfers: (sessionId?: string) =>
+    request<{ ok: boolean }>('POST', `/api/transfers/clear${sessionId ? `?sessionId=${encodeURIComponent(sessionId)}` : ''}`),
 
   // Sync
   compareDirs: (sessionId: string, localDir: string, remoteDir: string) =>
@@ -513,7 +516,8 @@ export const api = {
       direction,
     }),
 
-  clearLogs: () => request<{ ok: boolean }>('POST', '/api/logs/clear'),
+  clearLogs: (sessionId?: string) =>
+    request<{ ok: boolean }>('POST', `/api/logs/clear${sessionId ? `?sessionId=${encodeURIComponent(sessionId)}` : ''}`),
 };
 
 export async function connectWebSocket(

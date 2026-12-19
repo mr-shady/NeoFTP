@@ -31,6 +31,27 @@ export function compareSemver(a: string, b: string): number {
 
 export const RELEASE_NOTES: ReleaseNoteEntry[] = [
   {
+    version: '0.10.4',
+    title: {
+      en: 'Per-Tab Workspace Isolation & Compact Single-Line Queue Rows',
+      fa: 'استقلال کامل وضعیت هر تب و ردیف‌های تک‌خطی و فشرده صف انتقال',
+    },
+    items: {
+      en: [
+        'Each session tab now preserves its own file filter and deep search results (cleared only when changing folders inside that tab)',
+        'Transfer Queue, Activity Log, and Quick Command outputs are isolated per session tab, with session-scoped Pause/Resume/Clear actions',
+        'Bottom dock layout (Side by side vs Tabbed) and active Console sub-tab (SSH Terminal / Activity Log / Quick Command) are now independent per tab',
+        'Compact single-line Transfer Queue rows (~28px) using the row background itself as the progress fill and colored status icons instead of verbose pills',
+      ],
+      fa: [
+        'حفظ مستقل فیلتر و نتایج جستجوی هر تب هنگام جابه‌جایی بین تب‌ها (پاک‌سازی فقط هنگام تغییر پوشه داخل همان تب)',
+        'جداسازی مستقل صف انتقال، لاگ فعالیت و خروجی دستورات سریع برای هر تب همراه با اعمال توقف/ادامه/پاک‌سازی فقط روی تب فعال',
+        'استقلال کامل حالت Side by side / Tabbed و تب فعال کنسول (SSH Terminal / Activity Log / Quick Command) برای هر تب',
+        'ردیف‌های تک‌خطی و فشرده صف انتقال (۲۸ پیکسل) با نمایش پیشرفت روی پس‌زمینه خود ردیف و آیکن رنگی وضعیت به‌جای برچسب متنی',
+      ],
+    },
+  },
+  {
     version: '0.10.3',
     title: {
       en: 'Draggable Session Tabs & Clickable Tab Context Menu',
