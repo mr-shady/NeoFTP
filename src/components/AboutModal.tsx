@@ -81,7 +81,7 @@ export function AboutModal() {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-2 sm:p-4 backdrop-blur-xs"
       onMouseDown={() => setAboutModalOpen(false)}
     >
       <div
@@ -90,7 +90,7 @@ export function AboutModal() {
           backgroundColor: 'var(--bg-elevated)',
           boxShadow: 'var(--shadow-modal)',
         }}
-        className="w-full max-w-lg overflow-hidden rounded-2xl"
+        className="flex max-h-[92vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl"
       >
         {/* Header */}
         <div
@@ -108,7 +108,7 @@ export function AboutModal() {
         </div>
 
         {/* Body */}
-        <div className="space-y-4 p-5 text-[13px]">
+        <div className="flex-1 space-y-4 overflow-y-auto p-4 sm:p-5 text-[13px]">
           {/* Brand + Description */}
           <div className="flex items-start gap-4">
             <img

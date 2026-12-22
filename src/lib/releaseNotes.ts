@@ -31,6 +31,27 @@ export function compareSemver(a: string, b: string): number {
 
 export const RELEASE_NOTES: ReleaseNoteEntry[] = [
   {
+    version: '0.10.5',
+    title: {
+      en: 'Live AI / MCP Log Badges & Upgraded Android Mobile UI',
+      fa: 'نمایش زنده لاگ‌های MCP با بج AI و بازطراحی رابط موبایل اندروید',
+    },
+    items: {
+      en: [
+        'MCP / AI Bridge activity now streams live in Console & Log with session scoping, accent highlight, and a clear AI badge (both audit and outcome logs)',
+        'Android always stays in MobileWorkspace even in landscape orientation instead of squeezing the 4-pane desktop layout',
+        'Upgraded touch targets, bottom navigation indicator, expandable mobile file filter bar, compact Local storage selector, and mobile filter strip in Transfer Queue',
+        'Full-screen mobile sheets for Settings (horizontal tabs instead of crushed sidebar), Add/Edit Site (thumb-zone footer), Sites Manager, AI Bridge, and Sync modals',
+      ],
+      fa: [
+        'نمایش زنده فعالیت‌های MCP و AI Bridge در کنسول و لاگ با تفکیک تب، هایلایت رنگی و بج واضح AI (روی لاگ درخواست و نتیجه)',
+        'حفظ خودکار رابط موبایل در حالت افقی گوشی به‌جای نمایش فشرده چیدمان ۴پنلی دسکتاپ',
+        'ارتقای ابعاد لمسی، نوار پایین با نشانگر فعال، جستجو/فیلتر بازشو در فایل‌منیجر موبایل، کوتاه‌سازی مسیر حافظه Local و نوار فیلتر صف انتقال در موبایل',
+        'تمام‌صفحه شدن مودال‌های تنظیمات (تب‌های افقی به‌جای منوی کناری فشرده)، افزودن/ویرایش سایت، مدیریت سایت‌ها، پل هوش مصنوعی و همگام‌سازی',
+      ],
+    },
+  },
+  {
     version: '0.10.4',
     title: {
       en: 'Per-Tab Workspace Isolation & Compact Single-Line Queue Rows',

@@ -985,7 +985,7 @@ export function SiteModal() {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-0 sm:p-4 backdrop-blur-xs"
       onMouseDown={closeSiteModal}
     >
       <div
@@ -994,29 +994,29 @@ export function SiteModal() {
           backgroundColor: 'var(--bg-elevated)',
           boxShadow: 'var(--shadow-modal)',
         }}
-        className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl"
+        className="flex h-full sm:h-auto max-h-full sm:max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-none sm:rounded-2xl"
       >
         {/* Header */}
         <div
-          className="flex items-center justify-between border-b px-5 py-3.5"
+          className="flex items-center justify-between gap-2 border-b px-4 sm:px-5 py-3 sm:py-3.5"
           style={{ borderColor: 'var(--border-subtle)' }}
         >
-          <div>
-            <h2 className="text-[15.5px] font-semibold">
+          <div className="min-w-0">
+            <h2 className="truncate text-[15.5px] font-semibold">
               {editingSite ? `${tr(lang, 'editSite')} · ${editingSite.name}` : tr(lang, 'newSite')}
             </h2>
-            <p className="text-[12px]" style={{ color: 'var(--text-muted)' }}>
+            <p className="hidden sm:block text-[12px]" style={{ color: 'var(--text-muted)' }}>
               {lang === 'fa'
                 ? 'رمزهای عبور، کلیدهای SSH و اطلاعات پروکسی با رمزنگاری AES-256-GCM ذخیره می‌شوند.'
                 : 'Passwords, SSH keys, and proxy credentials are encrypted with AES-256-GCM.'}
             </p>
           </div>
-          <div className="flex items-center gap-1.5">
+          <div className="flex shrink-0 items-center gap-1.5">
             {!editingSite && <UriImportPopover onApply={applyUriParsed} lang={lang} />}
             <button
               type="button"
               onClick={closeSiteModal}
-              className="rounded-lg p-1.5 opacity-60 hover:opacity-100 hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+              className="flex h-8 w-8 items-center justify-center rounded-lg opacity-70 hover:opacity-100 hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
             >
               <X size={16} />
             </button>
@@ -1025,7 +1025,7 @@ export function SiteModal() {
 
         {/* Section Tabs */}
         <div
-          className="flex gap-1 border-b px-5 pt-2"
+          className="flex shrink-0 gap-1 overflow-x-auto no-scrollbar border-b px-3 sm:px-5 pt-2"
           style={{
             backgroundColor: 'var(--bg-chrome)',
             borderColor: 'var(--border-subtle)',
@@ -1039,7 +1039,7 @@ export function SiteModal() {
                 key={t.id}
                 type="button"
                 onClick={() => setTab(t.id)}
-                className="inline-flex items-center gap-1.5 border-b-2 px-3 pb-2.5 pt-1 text-[12.5px] font-medium cursor-pointer"
+                className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-3 pb-2.5 pt-1 text-[12.5px] font-medium cursor-pointer"
                 style={{
                   borderColor: active ? 'var(--accent)' : 'transparent',
                   color: active ? 'var(--text-primary)' : 'var(--text-muted)',
@@ -1056,7 +1056,7 @@ export function SiteModal() {
         </div>
 
         {/* Body */}
-        <div className="flex-1 space-y-3.5 overflow-y-auto px-5 py-4 text-[13px]">
+        <div className="flex-1 space-y-3.5 overflow-y-auto px-4 sm:px-5 py-4 text-[13px]">
           {tab === 'connection' && (
             <>
               {/* Site Name + Selectable / Creatable Category */}
@@ -2093,7 +2093,7 @@ export function SiteModal() {
 
         {/* Footer */}
         <div
-          className="flex items-center justify-between gap-2 border-t px-5 py-3"
+          className="flex shrink-0 flex-col sm:flex-row sm:items-center justify-between gap-2 border-t px-4 sm:px-5 py-3"
           style={{
             backgroundColor: 'var(--bg-chrome)',
             borderColor: 'var(--border-subtle)',
@@ -2103,7 +2103,7 @@ export function SiteModal() {
             type="button"
             disabled={testing}
             onClick={() => void runTest(false)}
-            className="neo-transition inline-flex h-9 items-center gap-1.5 rounded-lg border px-3 text-[13px] font-medium cursor-pointer disabled:opacity-50"
+            className="neo-transition inline-flex h-10 sm:h-9 w-full sm:w-auto items-center justify-center gap-1.5 rounded-lg border px-3 text-[13px] font-medium cursor-pointer disabled:opacity-50"
             style={{
               backgroundColor: 'var(--bg-surface)',
               borderColor: 'var(--border-subtle)',
@@ -2117,7 +2117,7 @@ export function SiteModal() {
             <button
               type="button"
               onClick={closeSiteModal}
-              className="neo-transition h-9 rounded-lg border px-3.5 text-[13px] font-medium cursor-pointer"
+              className="neo-transition h-10 sm:h-9 flex-1 sm:flex-initial rounded-lg border px-3 text-[13px] font-medium cursor-pointer"
               style={{
                 backgroundColor: 'var(--bg-surface)',
                 borderColor: 'var(--border-subtle)',
@@ -2129,7 +2129,7 @@ export function SiteModal() {
               type="button"
               disabled={saving}
               onClick={() => void handleSubmit(false)}
-              className="neo-transition h-9 rounded-lg border px-3.5 text-[13px] font-medium cursor-pointer disabled:opacity-50"
+              className="neo-transition h-10 sm:h-9 flex-1 sm:flex-initial rounded-lg border px-3 text-[13px] font-medium cursor-pointer disabled:opacity-50"
               style={{
                 backgroundColor: 'var(--bg-surface)',
                 borderColor: 'var(--border-strong)',
@@ -2141,10 +2141,10 @@ export function SiteModal() {
               type="button"
               disabled={saving}
               onClick={() => void handleSubmit(true)}
-              className="neo-transition inline-flex h-9 items-center gap-1.5 rounded-lg px-4 text-[13px] font-medium cursor-pointer disabled:opacity-50"
+              className="neo-transition inline-flex h-10 sm:h-9 flex-[1.4] sm:flex-initial items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-3.5 sm:px-4 text-[13px] font-medium cursor-pointer disabled:opacity-50"
               style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-fg)' }}
             >
-              <Plug size={15} weight="bold" />
+              <Plug size={15} weight="bold" className="shrink-0" />
               <span>{tr(lang, 'saveAndConnect')}</span>
             </button>
           </div>

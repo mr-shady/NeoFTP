@@ -114,7 +114,7 @@ export function SitesManagerModal() {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-0 sm:p-4 backdrop-blur-xs"
       onMouseDown={() => setSitesPopupOpen(false)}
     >
       <div
@@ -123,24 +123,24 @@ export function SitesManagerModal() {
           backgroundColor: 'var(--bg-elevated)',
           boxShadow: 'var(--shadow-modal)',
         }}
-        className="flex h-[650px] max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl"
+        className="flex h-full sm:h-[650px] max-h-full sm:max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-none sm:rounded-2xl"
       >
         {/* Header */}
         <div
-          className="flex items-center justify-between gap-3 border-b px-5 py-3.5"
+          className="flex items-center justify-between gap-2 sm:gap-3 border-b px-4 sm:px-5 py-3 sm:py-3.5"
           style={{ borderColor: 'var(--border-subtle)' }}
         >
-          <div className="flex items-center gap-2.5">
-            <Plug size={19} weight="duotone" style={{ color: 'var(--accent)' }} />
-            <div>
-              <h2 className="text-[15.5px] font-semibold">{tr(lang, 'connectPromptTitle')}</h2>
-              <p className="text-[12px]" style={{ color: 'var(--text-muted)' }}>
+          <div className="flex min-w-0 items-center gap-2.5">
+            <Plug size={19} weight="duotone" className="shrink-0" style={{ color: 'var(--accent)' }} />
+            <div className="min-w-0">
+              <h2 className="truncate text-[14.5px] sm:text-[15.5px] font-semibold">{tr(lang, 'connectPromptTitle')}</h2>
+              <p className="hidden sm:block text-[12px]" style={{ color: 'var(--text-muted)' }}>
                 SSH Terminal · SFTP · SCP · FTP/FTPS · WebDAV · S3 / R2 / MinIO
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             <button
               type="button"
               onClick={() => {
@@ -165,13 +165,13 @@ export function SitesManagerModal() {
 
         {/* Sub-bar */}
         <div
-          className="flex items-center justify-between border-b px-5 pt-2"
+          className="flex flex-wrap items-center justify-between gap-2 border-b px-3 sm:px-5 pt-2"
           style={{
             backgroundColor: 'var(--bg-chrome)',
             borderColor: 'var(--border-subtle)',
           }}
         >
-          <div className="flex gap-1">
+          <div className="flex shrink-0 gap-1">
             {(
               [
                 ['sites', tr(lang, 'savedSites')],
@@ -182,7 +182,7 @@ export function SitesManagerModal() {
                 key={id}
                 type="button"
                 onClick={() => setTab(id)}
-                className="border-b-2 px-3 pb-2 pt-1 text-[13px] font-medium cursor-pointer"
+                className="whitespace-nowrap border-b-2 px-3 pb-2 pt-1 text-[13px] font-medium cursor-pointer"
                 style={{
                   borderColor: tab === id ? 'var(--accent)' : 'transparent',
                   color: tab === id ? 'var(--text-primary)' : 'var(--text-muted)',
@@ -195,19 +195,21 @@ export function SitesManagerModal() {
 
           {tab === 'sites' && (
             <div className="mb-1.5 flex items-center gap-1.5">
-              <button
-                type="button"
-                title="Import hosts from local ~/.ssh/config"
-                onClick={() => void handleImportSshConfig()}
-                className="neo-transition inline-flex h-7 items-center gap-1 rounded-md border px-2 text-[11.5px] font-medium cursor-pointer hover:bg-black/5 dark:hover:bg-white/10"
-                style={{
-                  backgroundColor: 'var(--bg-surface)',
-                  borderColor: 'var(--border-subtle)',
-                }}
-              >
-                <TerminalWindow size={13} style={{ color: 'var(--success)' }} />
-                <span>~/.ssh/config</span>
-              </button>
+              {!window.neoftpAndroid?.isAndroid && (
+                <button
+                  type="button"
+                  title="Import hosts from local ~/.ssh/config"
+                  onClick={() => void handleImportSshConfig()}
+                  className="neo-transition inline-flex h-7 items-center gap-1 rounded-md border px-2 text-[11.5px] font-medium cursor-pointer hover:bg-black/5 dark:hover:bg-white/10"
+                  style={{
+                    backgroundColor: 'var(--bg-surface)',
+                    borderColor: 'var(--border-subtle)',
+                  }}
+                >
+                  <TerminalWindow size={13} style={{ color: 'var(--success)' }} />
+                  <span>~/.ssh/config</span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setImportOpen((o) => !o)}

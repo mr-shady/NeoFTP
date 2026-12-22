@@ -802,7 +802,7 @@ export function subscribeWsEvents(
 
 export const useAppStore = create<AppStore>((set, get) => ({
   ready: false,
-  appVersion: import.meta.env.VITE_APP_VERSION || '0.10.4',
+  appVersion: import.meta.env.VITE_APP_VERSION || '0.10.5',
   themeId: initialThemeId,
   theme: (THEMES.find((t) => t.id === initialThemeId)?.isDark ?? true) ? 'dark' : 'light',
   lang: initialLang,
@@ -1531,7 +1531,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
         (typeof uiPrefs.localCwd === 'string' && uiPrefs.localCwd.trim() ? uiPrefs.localCwd : '');
       const initialLocalDir = savedLocalCwd || boot.localHome;
 
-      const currentVersion = boot.version || import.meta.env.VITE_APP_VERSION || '0.10.4';
+      const currentVersion = boot.version || import.meta.env.VITE_APP_VERSION || '0.10.5';
       const storedSeen =
         localStorage.getItem(STORAGE_LAST_SEEN_VERSION) ||
         (typeof uiPrefs.lastSeenVersion === 'string' && uiPrefs.lastSeenVersion.trim()

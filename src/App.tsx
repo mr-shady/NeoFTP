@@ -20,16 +20,18 @@ import { ConnectionErrorModal } from './components/ConnectionErrorModal.js';
 import { TransferProgressModal } from './components/TransferProgressModal.js';
 
 function useIsMobileViewport(): boolean {
-  const [isMobile, setIsMobile] = useState(() =>
-    typeof window !== 'undefined' ? window.innerWidth < 768 : false
-  );
+  const compute = () =>
+    typeof window !== 'undefined' &&
+    (Boolean(window.neoftpAndroid?.isAndroid) ||
+      window.innerWidth < 768 ||
+      window.innerHeight < 520);
+  const [isMobile, setIsMobile] = useState(compute);
 
   useEffect(() => {
-    const mq = window.matchMedia('(max-width: 767px)');
-    const onChange = () => setIsMobile(mq.matches);
+    const onChange = () => setIsMobile(compute());
     onChange();
-    mq.addEventListener('change', onChange);
-    return () => mq.removeEventListener('change', onChange);
+    window.addEventListener('resize', onChange);
+    return () => window.removeEventListener('resize', onChange);
   }, []);
 
   return isMobile;

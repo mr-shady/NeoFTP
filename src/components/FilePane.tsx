@@ -270,6 +270,7 @@ export function FilePane({ scope }: FilePaneProps) {
   const [sortMenuOpen, setSortMenuOpen] = useState(false);
   const [dropActive, setDropActive] = useState(false);
   const [deepSearching, setDeepSearching] = useState(false);
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [ctxMenu, setCtxMenu] = useState<{
     x: number;
     y: number;
@@ -939,7 +940,7 @@ export function FilePane({ scope }: FilePaneProps) {
             type="button"
             title="Hide Remote pane"
             onClick={() => void requestHidePane('remote')}
-            className="neo-transition inline-flex items-center gap-1 rounded-md border border-transparent px-1.5 py-1 text-[11px] opacity-65 hover:border-[var(--border-subtle)] hover:opacity-100 hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+            className="hidden md:inline-flex neo-transition items-center gap-1 rounded-md border border-transparent px-1.5 py-1 text-[11px] opacity-65 hover:border-[var(--border-subtle)] hover:opacity-100 hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
           >
             <EyeSlash size={13} />
           </button>
@@ -1039,7 +1040,7 @@ export function FilePane({ scope }: FilePaneProps) {
               </div>
 
               {qcProto === 's3' && (
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                   <div>
                     <label className="mb-1 block text-[11.5px] font-medium" style={{ color: 'var(--text-secondary)' }}>
                       Bucket name
@@ -1155,7 +1156,7 @@ export function FilePane({ scope }: FilePaneProps) {
                 <div className="mb-2 text-[12px] font-medium" style={{ color: 'var(--text-muted)' }}>
                   {tr(lang, 'savedSites')}
                 </div>
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                   {sites.slice(0, 4).map((s) => (
                     <button
                       key={s.id}
@@ -1222,9 +1223,9 @@ export function FilePane({ scope }: FilePaneProps) {
       className="@container relative flex h-full min-w-0 flex-1 flex-col overflow-hidden outline-none"
       style={{ backgroundColor: 'var(--bg-surface)' }}
     >
-      {/* Row 1: Larger Explorer Navigation Bar (h-11 + draggable pane grip + bigger nav buttons) */}
+      {/* Row 1: Larger Explorer Navigation Bar (h-12 touch on mobile, h-11 on desktop) */}
       <div
-        className="flex h-11 shrink-0 items-center gap-1.5 border-b px-2 select-none"
+        className="flex h-12 md:h-11 shrink-0 items-center gap-1.5 border-b px-2 select-none"
         style={{
           backgroundColor: 'var(--bg-chrome)',
           borderColor: 'var(--border-subtle)',
@@ -1238,7 +1239,7 @@ export function FilePane({ scope }: FilePaneProps) {
             e.dataTransfer.effectAllowed = 'move';
             e.dataTransfer.setData('application/x-neoftp-pane', scope);
           }}
-          className="flex h-7 w-4 shrink-0 cursor-grab items-center justify-center rounded opacity-45 hover:opacity-100 hover:bg-black/5 dark:hover:bg-white/10 active:cursor-grabbing"
+          className="hidden md:flex h-7 w-4 shrink-0 cursor-grab items-center justify-center rounded opacity-45 hover:opacity-100 hover:bg-black/5 dark:hover:bg-white/10 active:cursor-grabbing"
           style={{ color: 'var(--text-muted)' }}
         >
           <DotsSixVertical size={13} weight="bold" />
@@ -1256,7 +1257,7 @@ export function FilePane({ scope }: FilePaneProps) {
             disabled={!canBack}
             title="Back (Alt+Left)"
             onClick={() => void navigateBack(scope)}
-            className="neo-transition flex h-7 w-7 items-center justify-center rounded-md hover:bg-black/8 dark:hover:bg-white/10 cursor-pointer disabled:opacity-30 disabled:cursor-default"
+            className="neo-transition flex h-8 w-8 md:h-7 md:w-7 items-center justify-center rounded-md hover:bg-black/8 dark:hover:bg-white/10 cursor-pointer disabled:opacity-30 disabled:cursor-default"
           >
             <ArrowLeft size={16} weight="bold" />
           </button>
@@ -1265,7 +1266,7 @@ export function FilePane({ scope }: FilePaneProps) {
             disabled={!canForward}
             title="Forward (Alt+Right)"
             onClick={() => void navigateForward(scope)}
-            className="neo-transition flex h-7 w-7 items-center justify-center rounded-md hover:bg-black/8 dark:hover:bg-white/10 cursor-pointer disabled:opacity-30 disabled:cursor-default"
+            className="neo-transition hidden sm:flex h-8 w-8 md:h-7 md:w-7 items-center justify-center rounded-md hover:bg-black/8 dark:hover:bg-white/10 cursor-pointer disabled:opacity-30 disabled:cursor-default"
           >
             <ArrowRight size={16} weight="bold" />
           </button>
@@ -1274,7 +1275,7 @@ export function FilePane({ scope }: FilePaneProps) {
             disabled={atRoot}
             title="Up one level (Backspace)"
             onClick={() => navigateTo(parentPath(cwd, isWindowsPath))}
-            className="neo-transition flex h-7 w-7 items-center justify-center rounded-md hover:bg-black/8 dark:hover:bg-white/10 cursor-pointer disabled:opacity-30 disabled:cursor-default"
+            className="neo-transition flex h-8 w-8 md:h-7 md:w-7 items-center justify-center rounded-md hover:bg-black/8 dark:hover:bg-white/10 cursor-pointer disabled:opacity-30 disabled:cursor-default"
           >
             <ArrowUp size={16} weight="bold" />
           </button>
@@ -1286,7 +1287,7 @@ export function FilePane({ scope }: FilePaneProps) {
             type="button"
             title={remoteTreeOpen ? 'Hide host directory tree' : 'Show host directory tree'}
             onClick={toggleRemoteTree}
-            className="neo-transition flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border cursor-pointer"
+            className="hidden md:flex neo-transition h-8 w-8 shrink-0 items-center justify-center rounded-lg border cursor-pointer"
             style={{
               backgroundColor: remoteTreeOpen ? 'var(--accent-soft)' : 'var(--bg-surface)',
               borderColor: remoteTreeOpen ? 'var(--accent)' : 'var(--border-subtle)',
@@ -1303,7 +1304,7 @@ export function FilePane({ scope }: FilePaneProps) {
             aria-label="Local drive"
             value={localRoots.find((r) => cwd.toUpperCase().startsWith(r.toUpperCase())) || localRoots[0]}
             onChange={(e) => navigateTo(e.target.value)}
-            className="h-8 shrink-0 rounded-lg border px-2 font-mono text-[12px] font-medium outline-none cursor-pointer"
+            className="h-9 md:h-8 max-w-[104px] sm:max-w-none shrink-0 truncate rounded-lg border px-2 font-mono text-[12px] font-medium outline-none cursor-pointer"
             style={{
               backgroundColor: 'var(--bg-surface)',
               borderColor: 'var(--border-subtle)',
@@ -1311,7 +1312,11 @@ export function FilePane({ scope }: FilePaneProps) {
           >
             {localRoots.map((r) => (
               <option key={r} value={r}>
-                {r}
+                {r === '/storage/emulated/0'
+                  ? 'Internal'
+                  : r.startsWith('/storage/emulated/0/')
+                    ? r.slice('/storage/emulated/0/'.length)
+                    : r}
               </option>
             ))}
           </select>
@@ -1375,7 +1380,7 @@ export function FilePane({ scope }: FilePaneProps) {
             }}
           >
             <span
-              className="shrink-0 rounded px-1.5 py-0.5 font-sans text-[11px] font-semibold"
+              className={`${isLocal ? 'hidden sm:inline' : ''} shrink-0 rounded px-1.5 py-0.5 font-sans text-[11px] font-semibold`}
               style={{
                 backgroundColor: isLocal
                   ? 'var(--bg-hover)'
@@ -1424,12 +1429,36 @@ export function FilePane({ scope }: FilePaneProps) {
                 e.stopPropagation();
                 enterPathEdit();
               }}
-              className="ml-0.5 shrink-0 rounded p-1 opacity-50 hover:opacity-100 hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer"
+              className="ml-0.5 flex h-7 w-7 md:h-auto md:w-auto shrink-0 items-center justify-center rounded md:p-1 opacity-60 hover:opacity-100 hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer"
             >
-              <PencilSimple size={13} />
+              <PencilSimple size={14} />
             </button>
           </div>
         )}
+
+        {/* Compact mobile search toggle (when inline filter box is collapsed) */}
+        <button
+          type="button"
+          aria-label="Filter / Search"
+          onClick={() => setMobileSearchOpen((v) => !v)}
+          className="flex @[470px]:hidden h-9 w-9 shrink-0 items-center justify-center rounded-lg border cursor-pointer"
+          style={{
+            backgroundColor:
+              mobileSearchOpen || filter || deepSearchResults
+                ? 'var(--accent-soft)'
+                : 'var(--bg-surface)',
+            borderColor:
+              mobileSearchOpen || filter || deepSearchResults
+                ? 'var(--accent)'
+                : 'var(--border-subtle)',
+            color:
+              mobileSearchOpen || filter || deepSearchResults
+                ? 'var(--accent)'
+                : 'var(--text-secondary)',
+          }}
+        >
+          <MagnifyingGlass size={15} weight={filter ? 'bold' : 'regular'} />
+        </button>
 
         {/* Filter + Recursive Remote Find */}
         <form
@@ -1469,7 +1498,7 @@ export function FilePane({ scope }: FilePaneProps) {
           type="button"
           title="Refresh"
           onClick={refresh}
-          className="neo-transition flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+          className="neo-transition flex h-9 w-9 md:h-8 md:w-8 shrink-0 items-center justify-center rounded-lg border hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
           style={{
             backgroundColor: 'var(--bg-surface)',
             borderColor: 'var(--border-subtle)',
@@ -1482,15 +1511,72 @@ export function FilePane({ scope }: FilePaneProps) {
           type="button"
           title={`Hide ${isLocal ? 'Local' : 'Remote'} pane`}
           onClick={() => void requestHidePane(scope)}
-          className="neo-transition shrink-0 rounded-md border border-transparent p-1 opacity-65 hover:border-[var(--border-subtle)] hover:opacity-100 hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+          className="hidden md:inline-flex neo-transition shrink-0 rounded-md border border-transparent p-1 opacity-65 hover:border-[var(--border-subtle)] hover:opacity-100 hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
         >
           <EyeSlash size={13} />
         </button>
       </div>
 
+      {/* Expandable mobile filter/search bar */}
+      {(mobileSearchOpen || Boolean(filter) || Boolean(deepSearchResults)) && (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!isLocal && filter.trim()) void runDeepRemoteSearch();
+          }}
+          className="flex @[470px]:hidden shrink-0 items-center gap-2 border-b px-2.5 py-2"
+          style={{
+            backgroundColor: 'var(--bg-chrome)',
+            borderColor: 'var(--border-subtle)',
+          }}
+        >
+          <div
+            className="flex h-9 flex-1 items-center gap-2 rounded-lg border px-2.5"
+            style={{
+              backgroundColor: 'var(--bg-input)',
+              borderColor: deepSearchResults ? 'var(--accent)' : 'var(--border-subtle)',
+            }}
+          >
+            <MagnifyingGlass size={15} style={{ color: 'var(--text-muted)' }} />
+            <input
+              type="text"
+              autoFocus={mobileSearchOpen && !filter}
+              value={filter}
+              onChange={(e) => {
+                const val = e.target.value;
+                setFilter(val, !val.trim() ? null : undefined);
+              }}
+              placeholder={isLocal ? tr(lang, 'filterPlaceholder') : tr(lang, 'filterRemotePlaceholder')}
+              className="w-full bg-transparent text-[13px] outline-none placeholder:text-[var(--text-muted)]"
+            />
+            {(filter || deepSearchResults) && (
+              <button
+                type="button"
+                aria-label="Clear filter"
+                onClick={() => setFilter('', null)}
+                className="flex h-6 w-6 items-center justify-center rounded-md opacity-70 hover:opacity-100"
+              >
+                <X size={13} />
+              </button>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setFilter('', null);
+              setMobileSearchOpen(false);
+            }}
+            className="shrink-0 rounded-lg px-2.5 py-1.5 text-[12px] font-medium"
+            style={{ color: 'var(--text-secondary)' }}
+          >
+            {tr(lang, 'cancel')}
+          </button>
+        </form>
+      )}
+
       {/* Row 2: Permanent Fixed-Height Action & View Bar (ZERO layout shift on click!) */}
       <div
-        className="flex h-9 shrink-0 items-center justify-between gap-2 border-b px-2.5 text-[12px] select-none"
+        className="flex h-11 md:h-9 shrink-0 items-center justify-between gap-2 border-b px-2.5 text-[12px] select-none"
         style={{
           backgroundColor: 'var(--bg-surface)',
           borderColor: 'var(--border-subtle)',
@@ -2092,7 +2178,7 @@ export function FilePane({ scope }: FilePaneProps) {
                         if (!selected.includes(entry.path)) setSelected([entry.path]);
                         setCtxMenu({ x: e.clientX, y: e.clientY, entry });
                       }}
-                      className={`grid cursor-pointer items-center border-b px-3 py-1.5 text-[13px] select-none ${
+                      className={`grid cursor-pointer items-center border-b px-3 py-2.5 md:py-1.5 text-[13.5px] md:text-[13px] select-none ${
                         isLocal
                           ? 'grid-cols-[minmax(120px,1fr)_74px] @[360px]:grid-cols-[minmax(120px,1fr)_78px_112px]'
                           : 'grid-cols-[minmax(120px,1fr)_74px] @[360px]:grid-cols-[minmax(120px,1fr)_78px_112px] @[470px]:grid-cols-[minmax(120px,1fr)_78px_112px_84px]'
@@ -2143,9 +2229,9 @@ export function FilePane({ scope }: FilePaneProps) {
                             if (!selected.includes(entry.path)) setSelected([entry.path]);
                             setCtxMenu({ x: r.left, y: r.bottom, entry });
                           }}
-                          className="md:hidden flex h-7 w-7 shrink-0 items-center justify-center rounded-md opacity-70 hover:opacity-100 hover:bg-black/5 dark:hover:bg-white/10"
+                          className="md:hidden flex h-8 w-8 shrink-0 items-center justify-center rounded-lg opacity-75 hover:opacity-100 hover:bg-black/5 dark:hover:bg-white/10"
                         >
-                          <DotsThreeVertical size={15} weight="bold" />
+                          <DotsThreeVertical size={16} weight="bold" />
                         </button>
                       </div>
                       <div

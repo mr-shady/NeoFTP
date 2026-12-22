@@ -935,6 +935,17 @@ async function run() {
       content: 'Written by AI Bridge',
     });
     assert.equal(aiWriteOk.status, 200);
+    const aiWriteLogs = srv.sessions
+      .getLogs()
+      .filter((l) => l.sessionId === sessionId && l.message.includes('/ai-ok.txt'));
+    assert.ok(
+      aiWriteLogs.some((l) => l.level === 'ai' && l.byAi === true),
+      'AI write audit log must include sessionId and byAi'
+    );
+    assert.ok(
+      aiWriteLogs.some((l) => l.level === 'success' && l.byAi === true),
+      'AI write outcome log must include sessionId and byAi'
+    );
 
     // 8. MCP stdio server end-to-end check
     const tsxCli = path.resolve('node_modules', 'tsx', 'dist', 'cli.mjs');

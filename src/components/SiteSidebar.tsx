@@ -113,43 +113,43 @@ export function SiteSidebar({
           e.dataTransfer.effectAllowed = 'move';
           e.dataTransfer.setData('application/x-neoftp-pane', 'sites');
         }}
-        className="flex h-11 cursor-grab items-center justify-between border-b px-2.5 active:cursor-grabbing"
+        className="flex h-12 md:h-11 cursor-grab items-center justify-between border-b px-3 md:px-2.5 active:cursor-grabbing"
         style={{ borderColor: 'var(--border-subtle)' }}
       >
         <div className="flex items-center gap-1.5">
-          <DotsSixVertical size={13} weight="bold" style={{ color: 'var(--text-muted)' }} className="opacity-55" />
-          <span className="text-[13px] font-semibold">{tr(lang, 'sites')}</span>
+          <DotsSixVertical size={13} weight="bold" style={{ color: 'var(--text-muted)' }} className="hidden md:block opacity-55" />
+          <span className="text-[14px] md:text-[13px] font-semibold">{tr(lang, 'sites')}</span>
         </div>
-        <div className="flex items-center gap-0.5">
+        <div className="flex items-center gap-1 md:gap-0.5">
           <button
             type="button"
             title={tr(lang, 'newSite')}
             onClick={openNewSiteModal}
-            className="neo-transition rounded-md p-1.5 hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+            className="neo-transition flex h-9 w-9 md:h-auto md:w-auto items-center justify-center rounded-md md:p-1.5 hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
           >
-            <Plus size={14} weight="bold" />
+            <Plus size={16} weight="bold" className="md:h-[14px] md:w-[14px]" />
           </button>
           <button
             type="button"
             title={tr(lang, 'importSites')}
             onClick={() => setImportOpen((o) => !o)}
-            className="neo-transition rounded-md p-1.5 hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+            className="neo-transition flex h-9 w-9 md:h-auto md:w-auto items-center justify-center rounded-md md:p-1.5 hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
           >
-            <UploadSimple size={14} />
+            <UploadSimple size={16} className="md:h-[14px] md:w-[14px]" />
           </button>
           <button
             type="button"
             title={tr(lang, 'exportBtn')}
             onClick={() => void exportSitesJson(toast)}
-            className="neo-transition rounded-md p-1.5 hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+            className="neo-transition flex h-9 w-9 md:h-auto md:w-auto items-center justify-center rounded-md md:p-1.5 hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
           >
-            <DownloadSimple size={14} />
+            <DownloadSimple size={16} className="md:h-[14px] md:w-[14px]" />
           </button>
           <button
             type="button"
             title={tr(lang, 'hidePane')}
             onClick={() => void requestHidePane('sites')}
-            className="neo-transition rounded-md border border-transparent p-1.5 opacity-65 hover:border-[var(--border-subtle)] hover:opacity-100 hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+            className="hidden md:inline-flex neo-transition rounded-md border border-transparent p-1.5 opacity-65 hover:border-[var(--border-subtle)] hover:opacity-100 hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
           >
             <EyeSlash size={13} />
           </button>

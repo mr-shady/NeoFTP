@@ -220,7 +220,7 @@ export function SettingsModal() {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-0 sm:p-4 backdrop-blur-xs"
       onMouseDown={() => setSettingsModalOpen(false)}
     >
       <div
@@ -229,10 +229,10 @@ export function SettingsModal() {
           backgroundColor: 'var(--bg-elevated)',
           boxShadow: 'var(--shadow-modal)',
         }}
-        className="flex h-[600px] max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl"
+        className="flex h-full sm:h-[600px] max-h-full sm:max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-none sm:rounded-2xl"
       >
         <div
-          className="flex items-center justify-between border-b px-5 py-3.5"
+          className="flex items-center justify-between border-b px-4 sm:px-5 py-3.5"
           style={{ borderColor: 'var(--border-subtle)' }}
         >
           <div className="flex items-center gap-2">
@@ -248,9 +248,9 @@ export function SettingsModal() {
           </button>
         </div>
 
-        <div className="flex min-h-0 flex-1 overflow-hidden">
+        <div className="flex min-h-0 flex-1 flex-col md:flex-row overflow-hidden">
           <nav
-            className="w-48 shrink-0 space-y-1 border-r p-3"
+            className="flex md:flex-col w-full md:w-48 shrink-0 gap-1 overflow-x-auto no-scrollbar border-b md:border-b-0 md:border-e p-2 md:p-3"
             style={{
               backgroundColor: 'var(--bg-chrome)',
               borderColor: 'var(--border-subtle)',
@@ -264,7 +264,7 @@ export function SettingsModal() {
                   key={item.id}
                   type="button"
                   onClick={() => setTab(item.id)}
-                  className="neo-transition flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-start text-[13px] font-medium cursor-pointer"
+                  className="neo-transition flex shrink-0 md:w-full items-center gap-2 md:gap-2.5 whitespace-nowrap rounded-lg px-3 py-2 text-start text-[12.5px] md:text-[13px] font-medium cursor-pointer"
                   style={{
                     backgroundColor: active ? 'var(--accent-soft)' : 'transparent',
                     color: active ? 'var(--accent)' : 'var(--text-secondary)',
@@ -277,10 +277,10 @@ export function SettingsModal() {
             })}
           </nav>
 
-          <div className="flex-1 space-y-5 overflow-y-auto p-5 text-[13px]">
+          <div className="flex-1 space-y-5 overflow-y-auto p-4 sm:p-5 text-[13px]">
             {tab === 'appearance' && (
               <>
-                <div className="flex items-center justify-between rounded-xl border px-4 py-3" style={{ backgroundColor: 'var(--bg-chrome)', borderColor: 'var(--border-subtle)' }}>
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border px-4 py-3" style={{ backgroundColor: 'var(--bg-chrome)', borderColor: 'var(--border-subtle)' }}>
                   <div>
                     <div className="font-semibold">Interface language / زبان برنامه</div>
                     <div className="text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
@@ -295,7 +295,7 @@ export function SettingsModal() {
                     <button
                       type="button"
                       onClick={() => setLang('en')}
-                      className="rounded-md px-3 py-1 font-semibold cursor-pointer"
+                      className="flex-1 sm:flex-initial rounded-md px-3 py-1.5 sm:py-1 font-semibold cursor-pointer"
                       style={{
                         backgroundColor: lang === 'en' ? 'var(--accent)' : 'transparent',
                         color: lang === 'en' ? 'var(--accent-fg)' : 'var(--text-secondary)',
@@ -306,7 +306,7 @@ export function SettingsModal() {
                     <button
                       type="button"
                       onClick={() => setLang('fa')}
-                      className="rounded-md px-3 py-1 font-semibold cursor-pointer"
+                      className="flex-1 sm:flex-initial rounded-md px-3 py-1.5 sm:py-1 font-semibold cursor-pointer"
                       style={{
                         backgroundColor: lang === 'fa' ? 'var(--accent)' : 'transparent',
                         color: lang === 'fa' ? 'var(--accent-fg)' : 'var(--text-secondary)',
@@ -363,7 +363,7 @@ export function SettingsModal() {
                           key={p.id}
                           type="button"
                           onClick={() => setIconPack(p.id)}
-                          className="neo-transition flex w-full items-center justify-between gap-3 rounded-xl border px-3.5 py-2 text-left cursor-pointer"
+                          className="neo-transition flex flex-col sm:flex-row sm:items-center w-full justify-between gap-2 sm:gap-3 rounded-xl border px-3.5 py-2.5 sm:py-2 text-start cursor-pointer"
                           style={{
                             backgroundColor: active ? 'var(--accent-soft)' : 'var(--bg-chrome)',
                             borderColor: active ? 'var(--accent)' : 'var(--border-subtle)',
@@ -946,7 +946,7 @@ export function SettingsModal() {
         </div>
 
         <div
-          className="flex items-center justify-end gap-2 border-t px-5 py-3"
+          className="flex items-center justify-end gap-2 border-t px-4 sm:px-5 py-3"
           style={{
             backgroundColor: 'var(--bg-chrome)',
             borderColor: 'var(--border-subtle)',
@@ -955,7 +955,7 @@ export function SettingsModal() {
           <button
             type="button"
             onClick={() => setSettingsModalOpen(false)}
-            className="h-9 rounded-lg border px-4 text-[13px] font-medium cursor-pointer"
+            className="h-10 sm:h-9 rounded-lg border px-4 text-[13px] font-medium cursor-pointer"
             style={{
               backgroundColor: 'var(--bg-surface)',
               borderColor: 'var(--border-subtle)',
@@ -967,7 +967,7 @@ export function SettingsModal() {
             type="button"
             disabled={saving}
             onClick={() => void saveAll()}
-            className="h-9 rounded-lg px-4 text-[13px] font-semibold cursor-pointer disabled:opacity-50"
+            className="h-10 sm:h-9 rounded-lg px-4 text-[13px] font-semibold cursor-pointer disabled:opacity-50"
             style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-fg)' }}
           >
             {saving ? '...' : tr(lang, 'saveSettings')}

@@ -50,7 +50,8 @@ export class SessionManager extends EventEmitter {
     level: LogEntry['level'],
     source: string,
     message: string,
-    sessionId?: string
+    sessionId?: string,
+    byAi?: boolean
   ): LogEntry {
     const entry: LogEntry = {
       id: crypto.randomUUID(),
@@ -59,6 +60,7 @@ export class SessionManager extends EventEmitter {
       source,
       message,
       ...(sessionId ? { sessionId } : {}),
+      ...(byAi ? { byAi: true } : {}),
     };
     this.logs.push(entry);
     if (this.logs.length > 500) {

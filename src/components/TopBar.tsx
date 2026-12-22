@@ -219,8 +219,8 @@ export function TopBar() {
     <>
     <header
       dir="ltr"
-      className={`neo-drag flex h-[42px] shrink-0 items-center gap-1.5 border-b select-none ${
-        isMac ? 'pl-[76px] pr-2.5' : showWinControls ? 'pl-2 pr-0' : 'pl-2 pr-2.5'
+      className={`neo-drag flex h-[48px] md:h-[42px] shrink-0 items-center gap-1.5 border-b select-none ${
+        isMac ? 'pl-[76px] pr-2.5' : showWinControls ? 'pl-2 pr-0' : 'pl-2.5 pr-2.5'
       }`}
       style={{
         backgroundColor: 'var(--bg-chrome)',
@@ -233,7 +233,7 @@ export function TopBar() {
           type="button"
           title="Connect to a Server / Site Manager (Ctrl+O)"
           onClick={() => setSitesPopupOpen(true)}
-          className="neo-transition inline-flex h-[30px] items-center gap-1.5 rounded-lg px-2.5 text-[12.5px] font-semibold cursor-pointer active:scale-[0.98]"
+          className="neo-transition inline-flex h-[34px] md:h-[30px] items-center gap-1.5 rounded-lg px-2.5 text-[12.5px] font-semibold cursor-pointer active:scale-[0.98]"
           style={{
             backgroundColor: 'var(--accent)',
             color: 'var(--accent-fg)',
@@ -460,7 +460,7 @@ export function TopBar() {
             title="Panes, Tools, Themes, Language & Settings"
             aria-label="Tools, Themes & Settings"
             onClick={() => setAppMenuOpen((o) => !o)}
-            className="neo-transition relative flex h-[28px] w-[30px] items-center justify-center rounded-lg border cursor-pointer"
+            className="neo-transition relative flex h-[34px] w-[34px] md:h-[28px] md:w-[30px] items-center justify-center rounded-lg border cursor-pointer"
             style={{
               backgroundColor: appMenuOpen ? 'var(--bg-hover)' : 'var(--bg-surface)',
               borderColor: 'var(--border-subtle)',
@@ -479,7 +479,7 @@ export function TopBar() {
           {appMenuOpen && (
             <div
               dir={lang === 'fa' ? 'rtl' : 'ltr'}
-              className="absolute right-0 top-9 z-50 max-h-[calc(100vh-56px)] w-68 overflow-y-auto rounded-xl p-1.5 text-[12.5px]"
+              className="absolute right-0 top-10 md:top-9 z-50 max-h-[calc(100vh-64px)] w-[min(18rem,calc(100vw-20px))] md:w-68 overflow-y-auto rounded-xl p-1.5 text-[13px] md:text-[12.5px]"
               style={{
                 backgroundColor: 'var(--bg-elevated)',
                 boxShadow: 'var(--shadow-popover)',

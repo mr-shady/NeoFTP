@@ -66,8 +66,8 @@ class MainActivity : AppCompatActivity() {
         val knownHosts = KnownHostsStore(dataDir)
         val localFiles = LocalFiles(filesDir)
         val pkgVersion = runCatching {
-            packageManager.getPackageInfo(packageName, 0).versionName ?: "0.10.4"
-        }.getOrDefault("0.10.4")
+            packageManager.getPackageInfo(packageName, 0).versionName ?: "0.10.5"
+        }.getOrDefault("0.10.5")
 
         val engine = LocalHttpServer(pkgVersion, assets, cacheDir, vault, knownHosts, localFiles)
         val port = engine.start()

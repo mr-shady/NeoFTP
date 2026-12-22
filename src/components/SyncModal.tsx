@@ -64,7 +64,7 @@ export function SyncModal() {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-0 sm:p-4 backdrop-blur-xs"
       onMouseDown={() => setSyncModalOpen(false)}
     >
       <div
@@ -73,7 +73,7 @@ export function SyncModal() {
           backgroundColor: 'var(--bg-elevated)',
           boxShadow: 'var(--shadow-modal)',
         }}
-        className="flex max-h-[85vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl"
+        className="flex h-full sm:h-auto max-h-full sm:max-h-[85vh] w-full max-w-3xl flex-col overflow-hidden rounded-none sm:rounded-2xl"
       >
         <div
           className="flex items-center justify-between border-b px-5 py-3.5"
@@ -98,7 +98,7 @@ export function SyncModal() {
         </div>
 
         <div
-          className="flex items-center justify-between border-b px-5 py-2 text-[12px]"
+          className="flex flex-wrap items-center justify-between gap-2 border-b px-4 sm:px-5 py-2 text-[12px]"
           style={{
             backgroundColor: 'var(--bg-chrome)',
             borderColor: 'var(--border-subtle)',

@@ -7,6 +7,7 @@ import {
   FolderSimple,
   PaperPlaneRight,
   Queue,
+  Robot,
   SpinnerGap,
   TerminalWindow,
 } from '@phosphor-icons/react';
@@ -82,7 +83,10 @@ export function ConsolePane({ showHeader = true }: { showHeader?: boolean }) {
     ? logs.filter(
         (entry) =>
           entry.sessionId === activeSessionId ||
-          (!entry.sessionId && activeSession && entry.source === activeSession.name)
+          (!entry.sessionId &&
+            (entry.level === 'ai' ||
+              entry.byAi ||
+              (activeSession && entry.source === activeSession.name)))
       )
     : logs;
   const tabOutputs = activeSessionId
@@ -166,7 +170,7 @@ export function ConsolePane({ showHeader = true }: { showHeader?: boolean }) {
     >
       {showHeader && (
         <div
-          className="flex h-9 shrink-0 items-center justify-between gap-2 border-b px-3 select-none"
+          className="flex h-11 md:h-9 shrink-0 items-center justify-between gap-2 border-b px-3 select-none"
           style={{
             backgroundColor: 'var(--bg-chrome)',
             borderColor: 'var(--border-subtle)',
@@ -176,7 +180,7 @@ export function ConsolePane({ showHeader = true }: { showHeader?: boolean }) {
             {isTabbed && (
               <>
                 <div
-                  className="flex shrink-0 items-center gap-0.5 rounded-md border p-0.5"
+                  className="hidden md:flex shrink-0 items-center gap-0.5 rounded-md border p-0.5"
                   style={{
                     backgroundColor: 'var(--bg-canvas)',
                     borderColor: 'var(--border-subtle)',
@@ -204,7 +208,7 @@ export function ConsolePane({ showHeader = true }: { showHeader?: boolean }) {
                     <span>{tr(lang, 'consoleLog')}</span>
                   </button>
                 </div>
-                <div className="h-4 w-px shrink-0" style={{ backgroundColor: 'var(--border-subtle)' }} />
+                <div className="hidden md:block h-4 w-px shrink-0" style={{ backgroundColor: 'var(--border-subtle)' }} />
               </>
             )}
             {tabs.map((t) => (
@@ -282,7 +286,7 @@ export function ConsolePane({ showHeader = true }: { showHeader?: boolean }) {
                 type="button"
                 title={bottomView === 'tabs' ? tr(lang, 'sideBySide') : tr(lang, 'tabbedView')}
                 onClick={() => setBottomView(bottomView === 'tabs' ? 'split' : 'tabs')}
-                className="neo-transition inline-flex h-6 items-center gap-1 rounded px-1.5 text-[11px] font-medium hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+                className="hidden md:inline-flex neo-transition h-6 items-center gap-1 rounded px-1.5 text-[11px] font-medium hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
                 style={{ color: 'var(--text-secondary)' }}
               >
                 <Columns size={13} />
@@ -295,7 +299,7 @@ export function ConsolePane({ showHeader = true }: { showHeader?: boolean }) {
               type="button"
               title="Hide Console pane"
               onClick={() => void requestHidePane('console')}
-              className="neo-transition rounded border border-transparent p-1 opacity-65 hover:border-[var(--border-subtle)] hover:opacity-100 hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+              className="hidden md:inline-flex neo-transition rounded border border-transparent p-1 opacity-65 hover:border-[var(--border-subtle)] hover:opacity-100 hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
             >
               <EyeSlash size={13} />
             </button>
@@ -348,29 +352,61 @@ export function ConsolePane({ showHeader = true }: { showHeader?: boolean }) {
               Activity log is empty.
             </div>
           ) : (
-            tabLogs.map((entry) => (
-              <div key={entry.id} className="flex gap-2 py-0.5">
+            tabLogs.map((entry) => {
+              const isAi = entry.level === 'ai' || Boolean(entry.byAi);
+              const aiBadge = (
                 <span
-                  className="shrink-0 tabular-nums"
-                  style={{ color: 'var(--text-muted)' }}
+                  className="mt-0.5 inline-flex shrink-0 items-center justify-center gap-0.5 rounded px-1 py-px font-sans text-[9.5px] font-bold uppercase leading-none tracking-wide"
+                  style={{
+                    backgroundColor: 'var(--accent)',
+                    color: 'var(--accent-fg)',
+                  }}
+                  title="AI Bridge / MCP"
                 >
-                  {formatTime(entry.timestamp)}
+                  <Robot size={10} weight="bold" />
+                  <span>AI</span>
                 </span>
-                <span
-                  className="w-12 shrink-0 uppercase font-semibold"
-                  style={{ color: levelColor(entry.level) }}
+              );
+              return (
+                <div
+                  key={entry.id}
+                  className={`flex flex-wrap sm:flex-nowrap items-start gap-x-2 gap-y-0.5 rounded px-1.5 py-1 sm:py-0.5 ${isAi ? 'border-s-2' : ''}`}
+                  style={
+                    isAi
+                      ? {
+                          backgroundColor: 'var(--accent-soft)',
+                          borderInlineStartColor: 'var(--accent)',
+                        }
+                      : undefined
+                  }
                 >
-                  {entry.level}
-                </span>
-                <span
-                  className="shrink-0"
-                  style={{ color: 'var(--text-secondary)' }}
-                >
-                  [{entry.source}]
-                </span>
-                <span className="break-all">{entry.message}</span>
-              </div>
-            ))
+                  <span
+                    className="shrink-0 tabular-nums"
+                    style={{ color: 'var(--text-muted)' }}
+                  >
+                    {formatTime(entry.timestamp)}
+                  </span>
+                  {entry.level === 'ai' ? (
+                    <span className="inline-flex w-12 shrink-0 items-center">{aiBadge}</span>
+                  ) : (
+                    <span
+                      className="w-12 shrink-0 uppercase font-semibold"
+                      style={{ color: levelColor(entry.level) }}
+                    >
+                      {entry.level}
+                    </span>
+                  )}
+                  {isAi && entry.level !== 'ai' && aiBadge}
+                  <span
+                    className="shrink-0"
+                    style={{ color: 'var(--text-secondary)' }}
+                  >
+                    [{entry.source}]
+                  </span>
+                  <span className="break-all">{entry.message}</span>
+                </div>
+              );
+            })
           )}
           <div ref={endRef} />
         </div>

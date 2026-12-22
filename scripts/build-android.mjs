@@ -9,7 +9,7 @@ const webAssetsDest = path.join(androidDir, 'app', 'src', 'main', 'assets', 'web
 const releaseDir = path.join(root, 'release');
 
 const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
-const version = String(pkg.version || '0.10.4');
+const version = String(pkg.version || '0.10.5');
 
 const mode = process.argv.includes('--release')
   ? 'release'

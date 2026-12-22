@@ -214,6 +214,7 @@ export interface LogEntry {
   source: string;
   message: string;
   sessionId?: string;
+  byAi?: boolean;
 }
 
 export interface DiffEntry {

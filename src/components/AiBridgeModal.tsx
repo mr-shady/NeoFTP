@@ -264,7 +264,7 @@ curl -H "Authorization: Bearer ${maskedToken}" \\
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-0 sm:p-4 backdrop-blur-xs"
       onMouseDown={() => setAiModalOpen(false)}
     >
       <div
@@ -273,7 +273,7 @@ curl -H "Authorization: Bearer ${maskedToken}" \\
           backgroundColor: 'var(--bg-elevated)',
           boxShadow: 'var(--shadow-modal)',
         }}
-        className="flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl"
+        className="flex h-full sm:h-auto max-h-full sm:max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-none sm:rounded-2xl"
       >
         {/* Header */}
         <div
@@ -364,10 +364,10 @@ curl -H "Authorization: Bearer ${maskedToken}" \\
 
         {/* Sub-nav */}
         <div
-          className="flex items-center justify-between gap-2 border-b px-5 pt-2"
+          className="flex shrink-0 flex-col sm:flex-row sm:items-center justify-between gap-1.5 sm:gap-2 border-b px-3 sm:px-5 pt-2"
           style={{ borderColor: 'var(--border-subtle)' }}
         >
-          <div className="flex gap-1">
+          <div className="flex w-full sm:w-auto flex-nowrap gap-1 overflow-x-auto no-scrollbar">
             {(
               [
                 ['access', ListChecks, isFa ? 'دسترسی و سایت‌ها' : 'Access & Sites'],
@@ -385,7 +385,7 @@ curl -H "Authorization: Bearer ${maskedToken}" \\
                 key={id}
                 type="button"
                 onClick={() => setTab(id)}
-                className="inline-flex items-center gap-1.5 border-b-2 px-3 pb-2.5 text-[12.5px] font-medium cursor-pointer"
+                className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-3 pb-2.5 text-[12.5px] font-medium cursor-pointer"
                 style={{
                   borderColor: tab === id ? 'var(--accent)' : 'transparent',
                   color: tab === id ? 'var(--text-primary)' : 'var(--text-muted)',
@@ -399,7 +399,7 @@ curl -H "Authorization: Bearer ${maskedToken}" \\
           <button
             type="button"
             onClick={() => void testBridge()}
-            className="neo-transition mb-1.5 inline-flex h-7 items-center gap-1.5 rounded-lg border px-2.5 text-[11.5px] font-medium cursor-pointer hover:border-blue-500/60"
+            className="neo-transition mb-2 sm:mb-1.5 inline-flex h-8 sm:h-7 w-full sm:w-auto shrink-0 items-center justify-center gap-1.5 rounded-lg border px-2.5 text-[11.5px] font-medium cursor-pointer hover:border-blue-500/60"
             style={{
               backgroundColor: 'var(--bg-surface)',
               borderColor: 'var(--border-subtle)',
@@ -443,7 +443,7 @@ curl -H "Authorization: Bearer ${maskedToken}" \\
             <>
               {/* Global AI Permission Mode */}
               <div>
-                <div className="mb-1 flex items-center justify-between">
+                <div className="mb-1.5 flex flex-col sm:flex-row sm:items-center justify-between gap-0.5 sm:gap-3">
                   <span className="font-semibold">
                     {isFa ? 'سطح دسترسی سراسری هوش مصنوعی' : 'Global AI permission level'}
                   </span>

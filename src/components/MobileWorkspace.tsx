@@ -96,7 +96,7 @@ export function MobileWorkspace() {
       {/* Touch Bottom Navigation */}
       <nav
         aria-label="Mobile workspace navigation"
-        className="flex h-13 shrink-0 items-stretch border-t select-none"
+        className="flex h-14 shrink-0 items-stretch border-t select-none"
         style={{
           backgroundColor: 'var(--bg-chrome)',
           borderColor: 'var(--border-subtle)',
@@ -110,24 +110,35 @@ export function MobileWorkspace() {
               key={item.id}
               type="button"
               onClick={() => setTab(item.id)}
-              className="neo-transition relative flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-1 text-[10px] font-medium"
+              className="neo-transition relative flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-1 text-[10.5px] font-medium active:scale-95"
               style={{
                 color: active ? 'var(--accent)' : 'var(--text-secondary)',
-                backgroundColor: active ? 'var(--accent-soft)' : 'transparent',
               }}
             >
-              <div className="relative">
-                <Icon size={18} weight={active ? 'fill' : 'regular'} />
+              {active && (
+                <span
+                  aria-hidden="true"
+                  className="absolute top-0 h-[2.5px] w-9 rounded-b-full"
+                  style={{ backgroundColor: 'var(--accent)' }}
+                />
+              )}
+              <div
+                className="relative flex h-7 w-11 items-center justify-center rounded-full"
+                style={{
+                  backgroundColor: active ? 'var(--accent-soft)' : 'transparent',
+                }}
+              >
+                <Icon size={20} weight={active ? 'fill' : 'regular'} />
                 {item.badge !== undefined && (
                   <span
-                    className="absolute -right-2.5 -top-1 flex h-3.5 min-w-[14px] items-center justify-center rounded-full px-1 font-mono text-[9px] font-bold text-white"
+                    className="absolute right-0.5 top-0 flex h-4 min-w-[16px] items-center justify-center rounded-full px-1 font-mono text-[9.5px] font-bold text-white"
                     style={{ backgroundColor: 'var(--accent)' }}
                   >
                     {item.badge}
                   </span>
                 )}
               </div>
-              <span className="max-w-full truncate">{item.label}</span>
+              <span className="max-w-full truncate leading-none">{item.label}</span>
             </button>
           );
         })}

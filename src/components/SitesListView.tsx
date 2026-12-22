@@ -902,7 +902,7 @@ export function SitesListView({
                                 setCtx({ x: e.clientX, y: e.clientY, site });
                               }}
                               title={tooltip}
-                              className="neo-transition group relative flex items-center gap-2 rounded-md border px-2 py-1 cursor-pointer hover:bg-black/[0.04] dark:hover:bg-white/[0.05]"
+                              className="neo-transition group relative flex items-center gap-2.5 md:gap-2 rounded-lg md:rounded-md border px-2.5 md:px-2 py-2.5 md:py-1 cursor-pointer hover:bg-black/[0.04] dark:hover:bg-white/[0.05]"
                               style={{
                                 backgroundColor: isDisconnected
                                   ? 'var(--danger-soft)'
@@ -927,7 +927,7 @@ export function SitesListView({
                               {/* Custom Site Favicon/Icon or Colored Initial-Letter Avatar with Live Badge */}
                               <div className="relative shrink-0">
                                 <div
-                                  className="flex h-[20px] w-[20px] items-center justify-center overflow-hidden rounded-[5px] text-[10.5px] font-bold text-white"
+                                  className="flex h-7 w-7 md:h-[20px] md:w-[20px] items-center justify-center overflow-hidden rounded-md md:rounded-[5px] text-[12px] md:text-[10.5px] font-bold text-white"
                                   style={{
                                     backgroundColor: site.iconUrl
                                       ? 'var(--bg-elevated)'
@@ -969,7 +969,7 @@ export function SitesListView({
 
                               {/* Single-line Site Name */}
                               <span
-                                className="min-w-0 flex-1 truncate text-[12px] font-normal group-hover:text-[var(--text-primary)]"
+                                className="min-w-0 flex-1 truncate text-[13.5px] md:text-[12px] font-normal group-hover:text-[var(--text-primary)]"
                                 style={{
                                   fontWeight: isConnected || isDisconnected ? 600 : 450,
                                   color: isDisconnected
@@ -1017,9 +1017,9 @@ export function SitesListView({
                                   const r = e.currentTarget.getBoundingClientRect();
                                   setCtx({ x: r.left, y: r.bottom, site });
                                 }}
-                                className="md:hidden flex h-6 w-6 shrink-0 items-center justify-center rounded-md opacity-70 hover:opacity-100 hover:bg-black/5 dark:hover:bg-white/10"
+                                className="md:hidden flex h-8 w-8 shrink-0 items-center justify-center rounded-lg opacity-75 hover:opacity-100 hover:bg-black/5 dark:hover:bg-white/10"
                               >
-                                <DotsThreeVertical size={13} weight="bold" />
+                                <DotsThreeVertical size={16} weight="bold" />
                               </button>
 
                               {/* Play / Pause / Reconnect / Spinner */}
@@ -1045,7 +1045,7 @@ export function SitesListView({
                                     void connectToSite(site.id);
                                   }
                                 }}
-                                className={`neo-transition flex h-5.5 w-5.5 shrink-0 items-center justify-center rounded-md cursor-pointer active:scale-95 ${
+                                className={`neo-transition flex h-8 w-8 md:h-5.5 md:w-5.5 shrink-0 items-center justify-center rounded-lg md:rounded-md cursor-pointer active:scale-95 ${
                                   isConnected || isDisconnected || isConnecting
                                     ? 'opacity-100'
                                     : 'opacity-70 group-hover:opacity-100'

@@ -231,7 +231,7 @@ export function TransferQueuePane({ showHeader = true }: { showHeader?: boolean 
           <div className="flex min-w-0 items-center gap-2">
             {isTabbed ? (
               <div
-                className="flex shrink-0 items-center gap-0.5 rounded-md border p-0.5"
+                className="hidden md:flex shrink-0 items-center gap-0.5 rounded-md border p-0.5"
                 style={{
                   backgroundColor: 'var(--bg-canvas)',
                   borderColor: 'var(--border-subtle)',
@@ -359,7 +359,7 @@ export function TransferQueuePane({ showHeader = true }: { showHeader?: boolean 
                 type="button"
                 title={tr(lang, 'sideBySide')}
                 onClick={() => setBottomView('split')}
-                className="neo-transition inline-flex h-6 items-center gap-1 rounded px-1.5 text-[11px] font-medium hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+                className="hidden md:inline-flex neo-transition h-6 items-center gap-1 rounded px-1.5 text-[11px] font-medium hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
                 style={{ color: 'var(--text-secondary)' }}
               >
                 <Columns size={13} />
@@ -370,11 +370,46 @@ export function TransferQueuePane({ showHeader = true }: { showHeader?: boolean 
               type="button"
               title={tr(lang, 'hidePane')}
               onClick={() => void requestHidePane('transfers')}
-              className="neo-transition rounded border border-transparent p-1 opacity-65 hover:border-[var(--border-subtle)] hover:opacity-100 hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+              className="hidden md:inline-flex neo-transition rounded border border-transparent p-1 opacity-65 hover:border-[var(--border-subtle)] hover:opacity-100 hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
             >
               <EyeSlash size={13} />
             </button>
           </div>
+        </div>
+      )}
+
+      {/* Mobile Filter Strip (hidden on sm+ where pills fit inline in header) */}
+      {showHeader && (
+        <div
+          className="flex sm:hidden shrink-0 items-center gap-1 overflow-x-auto no-scrollbar border-b px-2.5 py-1.5"
+          style={{
+            backgroundColor: 'var(--bg-chrome)',
+            borderColor: 'var(--border-subtle)',
+          }}
+        >
+          {tabs.map((tab) => {
+            const on = filter === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setFilter(tab.id)}
+                className="neo-transition inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11.5px] font-medium"
+                style={{
+                  backgroundColor: on ? 'var(--accent-soft)' : 'var(--bg-surface)',
+                  borderColor: on ? 'var(--accent)' : 'var(--border-subtle)',
+                  color: on ? 'var(--accent)' : 'var(--text-secondary)',
+                }}
+              >
+                <span>{tab.label}</span>
+                {tab.count > 0 && (
+                  <span className="font-mono text-[10px] opacity-80 tabular-nums">
+                    {tab.count}
+                  </span>
+                )}
+              </button>
+            );
+          })}
         </div>
       )}
 
@@ -429,7 +464,7 @@ export function TransferQueuePane({ showHeader = true }: { showHeader?: boolean 
                             ? 'var(--accent)'
                             : 'transparent',
                   }}
-                  className="relative flex h-7 items-center gap-2 overflow-hidden border-b border-s-2 px-2.5 text-[11.5px]"
+                  className="relative flex h-9 md:h-7 items-center gap-2 overflow-hidden border-b border-s-2 px-2.5 text-[12px] md:text-[11.5px]"
                 >
                   {/* Full-row background doubles as progress bar */}
                   {bgFillWidth > 0 && (
@@ -469,7 +504,7 @@ export function TransferQueuePane({ showHeader = true }: { showHeader?: boolean 
                   {/* Single-line file name + optional Edit badge + inline path/error */}
                   <div className="relative z-10 flex min-w-0 flex-1 items-center gap-1.5">
                     <span
-                      className="shrink-0 max-w-[45%] truncate font-medium"
+                      className="min-w-0 flex-1 sm:flex-initial sm:max-w-[45%] truncate font-medium"
                       style={{
                         color: isFailed ? 'var(--danger)' : 'var(--text-primary)',
                       }}
@@ -491,7 +526,7 @@ export function TransferQueuePane({ showHeader = true }: { showHeader?: boolean 
                     )}
                     {!activeSessionId && (
                       <span
-                        className="shrink-0 rounded px-1 py-0 font-mono text-[9.5px] leading-tight"
+                        className="hidden sm:inline shrink-0 rounded px-1 py-0 font-mono text-[9.5px] leading-tight"
                         style={{
                           backgroundColor: 'var(--bg-chrome)',
                           color: 'var(--text-secondary)',
@@ -503,7 +538,7 @@ export function TransferQueuePane({ showHeader = true }: { showHeader?: boolean 
                     <span
                       dir="ltr"
                       title={t.error || desc.subtitle}
-                      className="min-w-0 flex-1 truncate font-mono text-[10.5px]"
+                      className="hidden sm:inline min-w-0 flex-1 truncate font-mono text-[10.5px]"
                       style={{ color: t.error ? 'var(--danger)' : 'var(--text-muted)' }}
                     >
                       {t.error || desc.subtitle}

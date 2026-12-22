@@ -474,3 +474,16 @@ html[lang="fa"] #root {
     transform: none !important;
   }
 }
+
+@media (max-width: 767px) {
+  button,
+  a,
+  [role="button"] {
+    touch-action: manipulation;
+  }
+  .overflow-y-auto,
+  .overflow-x-auto {
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+  }
+}

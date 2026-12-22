@@ -110,7 +110,7 @@ export function QuickEditorPane({
         }}
       >
         <div className="flex min-w-0 items-center gap-1.5">
-          <DotsSixVertical size={13} weight="bold" style={{ color: 'var(--text-muted)' }} className="shrink-0 opacity-55" />
+          <DotsSixVertical size={13} weight="bold" style={{ color: 'var(--text-muted)' }} className="hidden md:block shrink-0 opacity-55" />
           {editorDoc && (editorDoc.mediaKind === 'image' || editorDoc.mediaKind === 'svg') ? (
             <ImageIcon size={15} weight="duotone" style={{ color: 'var(--accent)' }} />
           ) : (

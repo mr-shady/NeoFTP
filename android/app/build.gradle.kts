@@ -4,9 +4,9 @@ plugins {
 }
 
 val appVersionName: String =
-    (project.findProperty("neoftpVersionName") as String?)?.ifBlank { null } ?: "0.10.4"
+    (project.findProperty("neoftpVersionName") as String?)?.ifBlank { null } ?: "0.10.5"
 val appVersionCode: Int =
-    (project.findProperty("neoftpVersionCode") as String?)?.toIntOrNull() ?: 1004
+    (project.findProperty("neoftpVersionCode") as String?)?.toIntOrNull() ?: 1005
 
 android {
     namespace = "ir.rezanemati.neoftp"

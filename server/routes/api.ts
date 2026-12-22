@@ -44,7 +44,7 @@ function resolveAppVersion(): string {
   } catch {
     // ignore outside repo cwd
   }
-  return '0.10.4';
+  return '0.10.5';
 }
 
 export const APP_VERSION = resolveAppVersion();
@@ -398,7 +398,7 @@ export async function handleApiRequest(
   const pathname = url.pathname;
   const settings = ctx.vault.getSettings();
 
-  const enforceAiPolicy = (isWrite: boolean, actionDesc: string) => {
+  const enforceAiPolicy = (isWrite: boolean, actionDesc: string, sessionId?: string) => {
     if (role !== 'ai') return;
     if (settings.aiPolicy.mode === 'disabled') {
       throw new HttpError(403, 'AI Bridge is disabled in NeoFTP settings.');
@@ -409,7 +409,7 @@ export async function handleApiRequest(
         'AI Bridge is currently in Read-Only mode. Enable Read & Write mode in NeoFTP to allow modifications.'
       );
     }
-    ctx.sessions.log('ai', 'AI Bridge', actionDesc);
+    ctx.sessions.log('ai', 'AI Bridge', actionDesc, sessionId, true);
   };
 
   const requireAiAllowedSession = (sessionId: string) => {
@@ -833,8 +833,11 @@ export async function handleApiRequest(
         const site = ctx.vault.getSite(body.siteId);
         if (!site) throw new HttpError(404, 'Site not found');
         if (role === 'ai') {
-          enforceAiPolicy(false, `Connecting to site "${site.name}"`);
+          if (settings.aiPolicy.mode === 'disabled') {
+            throw new HttpError(403, 'AI Bridge is disabled in NeoFTP settings.');
+          }
           if (!site.aiAllowed) {
+            ctx.sessions.log('ai', 'AI Bridge', `Blocked connect to "${site.name}" (AI access disabled)`, undefined, true);
             throw new HttpError(
               403,
               `Site "${site.name}" does not allow AI access.`
@@ -844,6 +847,7 @@ export async function handleApiRequest(
         const session = await ctx.sessions.connectSite(body.siteId, {
           acceptHostKey: role === 'ui' ? Boolean(body.acceptHostKey) : false,
         });
+        enforceAiPolicy(false, `Connected to site "${site.name}" (${session.cwd})`, session.id);
         return sendJson(res, 200, { session });
       }
 
@@ -891,7 +895,7 @@ export async function handleApiRequest(
       if (method === 'DELETE' && !action) {
         if (role === 'ai') {
           requireAiAllowedSession(sessionId);
-          enforceAiPolicy(false, `Disconnected session ${sessionId}`);
+          enforceAiPolicy(false, `Disconnected session ${sessionId}`, sessionId);
         }
         await ctx.sessions.disconnect(sessionId);
         return sendJson(res, 200, { disconnected: true });
@@ -927,7 +931,7 @@ export async function handleApiRequest(
         const targetPath = normalizeRemotePath(
           url.searchParams.get('path') || session.cwd || '/'
         );
-        enforceAiPolicy(false, `Listed remote dir ${session.site.name}:${targetPath}`);
+        enforceAiPolicy(false, `Listed remote dir ${session.site.name}:${targetPath}`, sessionId);
         const entries = await session.adapter.list(targetPath);
         ctx.sessions.setCwd(sessionId, targetPath);
         return sendJson(res, 200, { cwd: targetPath, entries });
@@ -936,7 +940,7 @@ export async function handleApiRequest(
       if (method === 'GET' && action === 'read') {
         const targetPath = url.searchParams.get('path');
         if (!targetPath) throw new HttpError(400, 'path query param is required');
-        enforceAiPolicy(false, `Read remote file ${session.site.name}:${targetPath}`);
+        enforceAiPolicy(false, `Read remote file ${session.site.name}:${targetPath}`, sessionId);
         const maxBytes =
           role === 'ai'
             ? settings.aiPolicy.maxReadBytes
@@ -1003,7 +1007,7 @@ export async function handleApiRequest(
         if (!body.path || typeof body.content !== 'string') {
           throw new HttpError(400, 'path and content are required');
         }
-        enforceAiPolicy(true, `Wrote remote file ${session.site.name}:${body.path}`);
+        enforceAiPolicy(true, `Wrote remote file ${session.site.name}:${body.path}`, sessionId);
         const normPath = normalizeRemotePath(body.path);
         const byteLen = Buffer.byteLength(body.content, 'utf8');
         const tracker =
@@ -1025,7 +1029,8 @@ export async function handleApiRequest(
             'success',
             session.site.name,
             `Saved ${normPath} (${bytes} bytes)`,
-            session.id
+            session.id,
+            role === 'ai'
           );
           return sendJson(res, 200, {
             path: normPath,
@@ -1040,13 +1045,14 @@ export async function handleApiRequest(
       if (method === 'POST' && action === 'mkdir') {
         const body = await readJsonBody<{ path: string }>(req);
         if (!body.path) throw new HttpError(400, 'path is required');
-        enforceAiPolicy(true, `Created remote dir ${session.site.name}:${body.path}`);
+        enforceAiPolicy(true, `Created remote dir ${session.site.name}:${body.path}`, sessionId);
         await session.adapter.mkdir(body.path);
         ctx.sessions.log(
           'info',
           session.site.name,
           `Created folder ${normalizeRemotePath(body.path)}`,
-          session.id
+          session.id,
+          role === 'ai'
         );
         return sendJson(res, 200, { ok: true });
       }
@@ -1058,14 +1064,16 @@ export async function handleApiRequest(
         }
         enforceAiPolicy(
           true,
-          `Renamed ${session.site.name}:${body.oldPath} -> ${body.newPath}`
+          `Renamed ${session.site.name}:${body.oldPath} -> ${body.newPath}`,
+          sessionId
         );
         await session.adapter.rename(body.oldPath, body.newPath);
         ctx.sessions.log(
           'info',
           session.site.name,
           `Renamed ${body.oldPath} -> ${body.newPath}`,
-          session.id
+          session.id,
+          role === 'ai'
         );
         return sendJson(res, 200, { ok: true });
       }
@@ -1081,7 +1089,7 @@ export async function handleApiRequest(
         }
         const src = normalizeRemotePath(body.sourcePath);
         const dst = normalizeRemotePath(body.destPath);
-        enforceAiPolicy(true, `Copied ${session.site.name}:${src} -> ${dst}`);
+        enforceAiPolicy(true, `Copied ${session.site.name}:${src} -> ${dst}`, sessionId);
 
         if (isSshProtocol(session.site.protocol)) {
           const q = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
@@ -1118,20 +1126,21 @@ export async function handleApiRequest(
           await copyRecursive(src, dst, Boolean(body.isDir));
         }
 
-        ctx.sessions.log('success', session.site.name, `Copied ${src} -> ${dst}`, session.id);
+        ctx.sessions.log('success', session.site.name, `Copied ${src} -> ${dst}`, session.id, role === 'ai');
         return sendJson(res, 200, { ok: true });
       }
 
       if (method === 'POST' && action === 'delete') {
         const body = await readJsonBody<{ path: string; isDir?: boolean }>(req);
         if (!body.path) throw new HttpError(400, 'path is required');
-        enforceAiPolicy(true, `Deleted remote ${session.site.name}:${body.path}`);
+        enforceAiPolicy(true, `Deleted remote ${session.site.name}:${body.path}`, sessionId);
         await session.adapter.delete(body.path, Boolean(body.isDir));
         ctx.sessions.log(
           'warn',
           session.site.name,
           `Deleted ${normalizeRemotePath(body.path)}`,
-          session.id
+          session.id,
+          role === 'ai'
         );
         return sendJson(res, 200, { ok: true });
       }
@@ -1150,14 +1159,16 @@ export async function handleApiRequest(
         }
         enforceAiPolicy(
           true,
-          `Chmod ${parsedMode.toString(8)} on ${session.site.name}:${body.path}`
+          `Chmod ${parsedMode.toString(8)} on ${session.site.name}:${body.path}`,
+          sessionId
         );
         await session.adapter.chmod(body.path, parsedMode);
         ctx.sessions.log(
           'info',
           session.site.name,
           `Updated permissions to ${parsedMode.toString(8).padStart(3, '0')} on ${body.path}`,
-          session.id
+          session.id,
+          role === 'ai'
         );
         return sendJson(res, 200, { ok: true });
       }
@@ -1167,8 +1178,8 @@ export async function handleApiRequest(
         if (!body.command || !body.command.trim()) {
           throw new HttpError(400, 'command is required');
         }
-        enforceAiPolicy(true, `Executed command on ${session.site.name}: ${body.command}`);
-        ctx.sessions.log('command', session.site.name, `$ ${body.command}`, session.id);
+        enforceAiPolicy(true, `Executed command on ${session.site.name}: ${body.command}`, sessionId);
+        ctx.sessions.log('command', session.site.name, `$ ${body.command}`, session.id, role === 'ai');
         const result = await session.adapter.exec(body.command);
         return sendJson(res, 200, result);
       }
@@ -1201,7 +1212,7 @@ export async function handleApiRequest(
         const baseDir = normalizeRemotePath(url.searchParams.get('path') || session.cwd || '/');
         const q = (url.searchParams.get('query') || '').trim().toLowerCase();
         if (!q) return sendJson(res, 200, { results: [] });
-        enforceAiPolicy(false, `Searched "${q}" under ${session.site.name}:${baseDir}`);
+        enforceAiPolicy(false, `Searched "${q}" under ${session.site.name}:${baseDir}`, sessionId);
         const results: Array<{ name: string; path: string; type: string; size: number; modifiedAt: number }> = [];
         const walk = async (dir: string, depth: number) => {
           if (depth > 4 || results.length >= 200) return;
@@ -1235,7 +1246,7 @@ export async function handleApiRequest(
       if (method === 'POST' && action === 'checksum') {
         const body = await readJsonBody<{ path: string }>(req);
         if (!body.path) throw new HttpError(400, 'path is required');
-        enforceAiPolicy(false, `Computed checksum for ${session.site.name}:${body.path}`);
+        enforceAiPolicy(false, `Computed checksum for ${session.site.name}:${body.path}`, sessionId);
         const buf = await session.adapter.readBinary(body.path, 50 * 1024 * 1024);
         const sha256 = crypto.createHash('sha256').update(buf).digest('hex');
         const md5 = crypto.createHash('md5').update(buf).digest('hex');
@@ -1489,7 +1500,7 @@ export async function handleApiRequest(
       requireAiAllowedSession(body.sessionId);
       const paths = body.localPaths || (body.localPath ? [body.localPath] : []);
       if (paths.length === 0) throw new HttpError(400, 'localPath(s) required');
-      enforceAiPolicy(true, `Queued ${paths.length} upload(s) to ${body.remoteDir}`);
+      enforceAiPolicy(true, `Queued ${paths.length} upload(s) to ${body.remoteDir}`, body.sessionId);
       const items = [];
       for (const lp of paths) {
         items.push(...(await ctx.transfers.enqueueUpload(body.sessionId, lp, body.remoteDir)));
@@ -1512,7 +1523,7 @@ export async function handleApiRequest(
         body.remoteItems ||
         (body.remotePath ? [{ path: body.remotePath }] : []);
       if (targets.length === 0) throw new HttpError(400, 'remotePath(s) required');
-      enforceAiPolicy(true, `Queued ${targets.length} download(s) to ${body.localDir}`);
+      enforceAiPolicy(true, `Queued ${targets.length} download(s) to ${body.localDir}`, body.sessionId);
       const items = [];
       for (const t of targets) {
         items.push(
@@ -1574,7 +1585,8 @@ export async function handleApiRequest(
       requireAiAllowedSession(body.sessionId);
       enforceAiPolicy(
         false,
-        `Compared ${body.localDir} <-> ${body.remoteDir}`
+        `Compared ${body.localDir} <-> ${body.remoteDir}`,
+        body.sessionId
       );
       const entries = await compareDirectories(
         ctx.sessions,
@@ -1596,7 +1608,7 @@ export async function handleApiRequest(
         throw new HttpError(400, 'sessionId, localDir, remoteDir, and direction are required');
       }
       requireAiAllowedSession(body.sessionId);
-      enforceAiPolicy(true, `Synced (${body.direction}) ${body.localDir} <-> ${body.remoteDir}`);
+      enforceAiPolicy(true, `Synced (${body.direction}) ${body.localDir} <-> ${body.remoteDir}`, body.sessionId);
       const entries = await compareDirectories(
         ctx.sessions,
         body.sessionId,
